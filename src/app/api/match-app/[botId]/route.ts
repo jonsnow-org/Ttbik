@@ -29,6 +29,7 @@ import { chargeMatchUser, PURCHASE_BUSY_TEXT, refundMatchCharge } from "@/lib/ma
 import { prepareRewind } from "@/lib/match/rewindGuard";
 import { BUY_NOW_KEYS, BUY_NOW_PRICE, FIRST_PURCHASE_DISCOUNT, PRICE_REWIND, vipTrialAvailable, effectivePrice, firstPurchaseEligible, isBuyNowKey, purchaseByKey, purchaseRewind, recordPass, shortfallUsd } from "@/lib/match/entitlements";
 import { ANON_EXIT_REASONS, anonTyping, anonContact, anonEnd, anonPoll, anonReport, anonSend, anonStart, anonVoiceGet, anonVoiceSend } from "@/lib/match/anon";
+import { isMemberOf, normChannel } from "@/lib/forcedSub";
 import { fileMatchReport, isMatchAdmin, trackProfileVisit, buildSearchQueue, compatibilityPercent, containsMatchBannedWords, defaultPref, grantReferralReward, notifyAdminNewProfile, notifyMutualLike, plainBackMenu } from "@/lib/matchBotLogic";
 import { publicCardText, scrubContacts } from "@/lib/match/inline";
 import { cardGenderStatus, setCardGender } from "@/lib/match/entitlements";
@@ -116,6 +117,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
 
   const bot = new TelegramBot(botRow.token);
   const action = String(body.action || "me");
+  // same forced subscription as in the chat, checked when the app opens (the owner is never asked)
+  if (action === "me" && !isAdmin && botRow.requiredChannel && tg.id !== botRow.ownerId && !(await isMemberOf(bot, botRow.requiredChannel, tg.id))) {
+    return NextResponse.json({ ok: true, registered: false, reason: "channel", channel: normChannel(botRow.requiredChannel) });
+  }
   const vip = isVipActive(user);
 
   try {
