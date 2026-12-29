@@ -33,6 +33,31 @@ class MarketState:
 PROBATION_WEIGHT = 0.05      # a sleeve on probation never gets more than this share of the user's amount
 
 
+# Idle capital: methods with nothing to do lend their share to tested methods that have a signal (RESEARCH.md 2026-12-29).
+# Methods under watch (4H momentum, alt breakout), copy and indicators are never enlarged.
+IDLE_BOOST_METHODS = frozenset({"trend", "lottery", "breakout4h", "volume4h", "momentum_x", "trend_x"})
+MAX_IDLE_BOOST = 2.0
+
+
+def idle_boost(weights: dict, active: set) -> dict[str, float]:
+    """New weights for this tick. `active` = methods with a fresh signal or an open position; spot sleeves and the grid
+    always keep their reserved share. Never lowers a weight and never spends the cash reserve."""
+    held = set(active) | {"patient", "spotgrid", "grid"}
+    used = 0.0
+    for sid in held:
+        base = PROBATION_WEIGHT if sid == "momentum4h" else BASE_WEIGHT.get(sid, 0.0)
+        used += float(weights.get(sid, 0.0) or 0.0) if sid in weights else (base if sid in active else 0.0)
+    out = dict(weights)
+    if used <= 0:
+        return out
+    factor = min(MAX_IDLE_BOOST, (1.0 - CASH_RESERVE) / used)
+    if factor <= 1.0 + 1e-9:
+        return out
+    for sid in IDLE_BOOST_METHODS & set(active) & set(out):
+        out[sid] = max(out[sid], min(MAX_SINGLE, out[sid] * factor))
+    return out
+
+
 def allocate(picks: list[str], caps: dict[str, float] | None = None) -> dict[str, float]:
     """Split between available sleeves, keeping at least 20% in cash. `caps` limits a sleeve below its base weight."""
     base = {p: min(BASE_WEIGHT[p], (caps or {}).get(p, BASE_WEIGHT[p])) for p in picks if p in BASE_WEIGHT}

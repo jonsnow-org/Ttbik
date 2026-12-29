@@ -24,3 +24,22 @@ class UnblockTests(unittest.TestCase):
                     min_contract_budget=0.36, min_contract_ceiling=0.36, max_total_notional=50.0)
         self.assertEqual(risk.size_trade(**args, min_contract_exposure=50.0), (0.0, "min_contract_too_risky"))
         self.assertEqual(risk.size_trade(**args, min_contract_exposure=3.0), (0.0, "min_contract_too_big"))
+
+
+class IdleShareTests(unittest.TestCase):
+    def test_a_lone_signal_borrows_the_silent_share_up_to_double(self):
+        import regime
+        w = {"breakout4h": 0.10, "trend": 0.50, "copy": 0.30}
+        out = regime.idle_boost(w, {"breakout4h"})
+        self.assertAlmostEqual(out["breakout4h"], 0.20)
+        self.assertEqual((out["trend"], out["copy"]), (0.50, 0.30))
+
+    def test_nothing_is_borrowed_when_the_capital_is_in_use(self):
+        import regime
+        w = {"breakout4h": 0.10, "trend": 0.40, "copy": 0.30}
+        self.assertEqual(regime.idle_boost(w, {"breakout4h", "trend", "copy"}), w)
+
+    def test_watched_methods_and_copy_are_never_enlarged(self):
+        import regime
+        w = {"momentum4h": 0.05, "breakout_alt": 0.05, "copy": 0.30, "indicators": 0.10}
+        self.assertEqual(regime.idle_boost(w, set(w)), w)
