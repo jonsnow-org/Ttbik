@@ -779,7 +779,7 @@ test("29 December Google security incident and WFP Sudan update have bilingual p
   const googleAr = getNewsItem("google-gemini-model-code-intrusion-2026-12-29");
   const googleEn = EN_NEWS.find((item) => item.slug === googleAr?.slug);
   assert.ok(googleAr?.paragraphs.join(" ").includes("أوزان النماذج نفسها"));
-  assert.ok(googleEn?.body.join(" ").includes("model weights were stolen"));
+  assert.ok(googleEn?.body.join(" ").includes("models' weights were stolen"));
   const wfpAr = getNewsItem("wfp-sudan-assistance-reach-falls-december-2026");
   const wfpEn = EN_NEWS.find((item) => item.slug === wfpAr?.slug);
   assert.ok(wfpAr?.paragraphs.join(" ").includes("2.5 مليون"));
