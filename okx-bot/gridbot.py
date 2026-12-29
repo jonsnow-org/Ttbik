@@ -92,3 +92,47 @@ def parse_tag(reason: str) -> dict | None:
         except ValueError:
             return None
     return None
+
+
+# ---------------------------------------------------------------- weekend grid (neutral, gold / commodity / stock perps)
+WEEKEND_CELLS = 6
+WEEKEND_WIDTH = 1.5           # x the average daily range of the last 12 days
+WEEKEND_STOP = 1.5            # stops this many half-widths beyond each edge
+WEEKEND_W_MIN, WEEKEND_W_MAX = 0.005, 0.20
+WEEKEND_MAX_MS = 48 * 3_600_000        # Friday 21:00 UTC -> Sunday 21:00 UTC
+
+
+def weekend_levels(price: float, w: float) -> tuple[float, float, float, float]:
+    """(lo, hi, lower stop, upper stop) of a neutral grid centred on `price`."""
+    lo, hi = price * (1 - w), price * (1 + w)
+    return lo, hi, lo - WEEKEND_STOP * w * price, hi + WEEKEND_STOP * w * price
+
+
+def simulate_neutral(bars: list[Candle], p0: float, lo: float, hi: float, n: int) -> tuple[float, str]:
+    """Paper replay of a neutral grid -> (P&L as a share of the notional, 'stop' | 'running'). Cells under the start
+    price buy low / sell high, cells above sell high / buy low; nothing is held at the start."""
+    w = (hi - lo) / (hi + lo)
+    stop_lo, stop_hi = lo - WEEKEND_STOP * w * p0, hi + WEEKEND_STOP * w * p0
+    step, q = (hi - lo) / n, 1.0 / n
+    cells = [[lo + i * step, lo + (i + 1) * step, 1 if lo + (i + 0.5) * step < p0 else -1, None] for i in range(n)]
+    real, px = 0.0, p0
+
+    def mtm(x: float) -> float:
+        return sum(d * q * (x / e - 1) for _, _, d, e in cells if e)
+
+    for bar in bars:
+        for x in ((bar.o, bar.l, bar.h, bar.c) if bar.c >= bar.o else (bar.o, bar.h, bar.l, bar.c)):
+            up = x > px
+            for c in cells:
+                a, b, d, e = c
+                enter, leave = (a, b) if d > 0 else (b, a)
+                if e is None and ((d > 0 and not up and px > enter >= x) or (d < 0 and up and px < enter <= x)):
+                    c[3] = enter
+                    real -= q * FEE
+                elif e is not None and ((d > 0 and up and px < leave <= x) or (d < 0 and not up and px > leave >= x)):
+                    real += d * q * (leave / e - 1) - q * FEE
+                    c[3] = None
+            px = x
+            if x <= stop_lo or x >= stop_hi:
+                return real + mtm(x) - sum(q * FEE for c in cells if c[3]), "stop"
+    return real + mtm(px), "running"

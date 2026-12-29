@@ -523,11 +523,14 @@ async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool
     return await run_okx(tg_id, "swap", "close", *args, demo=demo)
 
 
-# ---------- OKX native grid bot (contract grid, short) ----------
-def build_grid_args(inst: str, lo: float, hi: float, n: int, margin: float, lever: int, stop_px: float, tick: float) -> list[str]:
+# ---------- OKX native grid bot (contract grid: short, or neutral with a stop on each side) ----------
+def build_grid_args(inst: str, lo: float, hi: float, n: int, margin: float, lever: int, stop_px: float, tick: float,
+                    upper_stop: float | None = None) -> list[str]:
     args = ["create", "--instId", inst, "--algoOrdType", "contract_grid", "--maxPx", fmt_num(round_to_step(hi, tick)),
-            "--minPx", fmt_num(round_to_step(lo, tick)), "--gridNum", str(int(n)), "--runType", "1", "--direction", "short",
+            "--minPx", fmt_num(round_to_step(lo, tick)), "--gridNum", str(int(n)), "--runType", "1", "--direction", "short" if upper_stop is None else "neutral",
             "--lever", str(int(lever)), "--sz", fmt_num(round(margin, 2)), "--slTriggerPx", fmt_num(round_to_step(stop_px, tick))]
+    if upper_stop is not None:                        # the trigger above the range: the neutral grid's second stop
+        args += ["--tpTriggerPx", fmt_num(round_to_step(upper_stop, tick))]
     if config.OKX_AI_BUILDER_CODE:
         args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
     return args
@@ -597,8 +600,9 @@ def _first_row(data: object) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-async def grid_create(tg_id: int, inst: str, lo: float, hi: float, n: int, margin: float, lever: int, stop_px: float, tick: float) -> str:
-    row = _first_row(await run_okx(tg_id, "bot", "grid", *build_grid_args(inst, lo, hi, n, margin, lever, stop_px, tick)))
+async def grid_create(tg_id: int, inst: str, lo: float, hi: float, n: int, margin: float, lever: int, stop_px: float, tick: float,
+                      upper_stop: float | None = None) -> str:
+    row = _first_row(await run_okx(tg_id, "bot", "grid", *build_grid_args(inst, lo, hi, n, margin, lever, stop_px, tick, upper_stop)))
     algo = row.get("algoId") or ""
     if not algo:
         raise OkxError("grid_no_algo_id")

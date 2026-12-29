@@ -121,12 +121,7 @@ TXT["ar"].update({
     "strategy_pick": "اختر طريقة التداول. لا توجد طريقة تضمن ربحاً، واقرأ وصف كل واحدة:",
     "strat_momentum4h": "🧠 احترافي (زخم 4 ساعات)",
     "name_momentum4h": "احترافي (زخم 4 ساعات)",
-    "desc_momentum4h": ("🧠 احترافي: يتبع الزخم على شموع 4 ساعات في 10 عملات سائلة (BTC وETH وSOL وXRP وBNB وDOGE وLINK وADA وAVAX وLTC)، شراء وبيعاً على المكشوف.\n"
-                        "• يدخل عندما يتفق الزخم القصير والمتوسط مع اتجاه المتوسط وقوة الاتجاه (ADX≥20)، ويبقى خارج السوق في التذبذب.\n"
-                        "• يتداول مع اتجاه BTC اليومي فقط: شراء فوق متوسط 100 يوم، وبيع على المكشوف تحته.\n"
-                        "• وقف أولي 2.5×ATR ثم وقف متحرك 2.5×ATR من أفضل إغلاق، وهو أهم جزء في الأبحاث المنشورة.\n"
-                        "• الاختبار التاريخي 2022-2026 بعد الرسوم والتمويل: رابح في كل سنة من الخمس، وأقصى تراجع 20%. حوالي ثلث الصفقات فقط تربح، والنتائج السابقة لا تضمن المستقبل.\n"
-                        "• المخاطرة: 0.75% من مبلغك لكل صفقة، 3 صفقات كحد أقصى، رافعة حتى 3x."),
+    "desc_momentum4h": "🧠 الاحترافي: يتبع الزخم على شموع 4 ساعات في 5 عملات سائلة (BTC وETH وSOL وXRP وDOGE)، شراء فقط حين يكون BTC فوق متوسط 100 يوم. وقف أولي ومتحرك 3.5×ATR. نتائج الاختبار المنشورة خط أساس تاريخي قبل نموذج المخاطر الحالي، ولا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد.",
     "strat_trend": "📈 الاتجاه (Donchian)", "strat_lottery": "🎰 اختراق الميم (يانصيب)", "strat_auto": "🤖 تلقائي (يحلل ويختار)",
     "name_trend": "الاتجاه (Donchian)", "name_lottery": "اختراق الميم (يانصيب)", "name_auto": "التلقائي",
     "desc_trend": ("📈 الاتجاه (Donchian يومي 55/20) على BTC وETH وSOL.\n"
@@ -180,12 +175,7 @@ TXT["en"].update({
     "strategy_pick": "Choose how to trade. No method guarantees profit: read each description:",
     "strat_momentum4h": "🧠 Pro (4H momentum)",
     "name_momentum4h": "Pro (4H momentum)",
-    "desc_momentum4h": ("🧠 Pro: follows momentum on 4-hour candles across 10 liquid coins (BTC, ETH, SOL, XRP, BNB, DOGE, LINK, ADA, AVAX, LTC), long and short.\n"
-                        "• Enters when short and medium momentum agree with the average and trend strength (ADX>=20); stays out in choppy markets.\n"
-                        "• Trades only with the BTC daily regime: longs above the 100-day average, shorts below it.\n"
-                        "• 2.5xATR initial stop, then a 2.5xATR trailing stop from the best close (the part published research finds matters most).\n"
-                        "• Backtest 2022-2026 after fees and funding: profitable in each of the 5 years, max drawdown 20%. Only about a third of trades win, and past results do not guarantee the future.\n"
-                        "• Risk: 0.75% of your amount per trade, at most 3 trades, leverage up to 3x."),
+    "desc_momentum4h": "🧠 Pro: 4-hour momentum on five liquid coins (BTC, ETH, SOL, XRP, DOGE), long only while BTC is above its 100-day average. 3.5xATR initial and trailing stop. Published results are a historical baseline from before the current risk engine, not a return promise.",
     "strat_trend": "📈 Trend (Donchian)", "strat_lottery": "🎰 Meme breakout (lottery)", "strat_auto": "🤖 Auto (analyses and chooses)",
     "name_trend": "Trend (Donchian)", "name_lottery": "Meme breakout (lottery)", "name_auto": "Auto",
     "desc_trend": ("📈 Trend (daily Donchian 55/20) on BTC, ETH and SOL.\n"
@@ -482,7 +472,7 @@ TXT["ar"].update({
     "analytics_by_strategy": "حسب الاستراتيجية:",
     "analytics_note": "هذا تقرير تاريخي لسجل البوت وليس توقعاً أو توصية. بعض الصفقات القديمة المسجلة قبل المصالحة قد لا تتضمن تسوية OKX الكاملة.",
     "btn_support": "💬 دعم الدفع",
-    "desc_momentum4h": "🧠 الاحترافي: زخم 30/90 شمعة على 4 ساعات مع EMA100 وADX ووقف متحرك 2.5×ATR على 10 عقود سائلة، شراءً وبيعاً مع اتجاه BTC اليومي. نتائج 2022-2026 المنشورة خط أساس تاريخي قبل نموذج المخاطر الحالي، ولا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد. يضيف المحرك الآن ميزانية مخاطر للمحفظة وفلاتر سوق لحظية.",
+    "desc_momentum4h": "🧠 الاحترافي: يتبع الزخم على شموع 4 ساعات في 5 عملات سائلة (BTC وETH وSOL وXRP وDOGE)، شراء فقط حين يكون BTC فوق متوسط 100 يوم. وقف أولي ومتحرك 3.5×ATR. نتائج الاختبار المنشورة خط أساس تاريخي قبل نموذج المخاطر الحالي، ولا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد.",
     "desc_trend": "📈 الاتجاه: اختراق قناة Donchian 55/20 على BTC وETH وSOL مع وقف ATR. نتائج الاختبار المنشورة تاريخية وبعينة محدودة؛ يجب انتظار تقرير إعادة الاختبار بعد تحديث أحجام المراكز وميزانية المخاطر قبل الاستناد إليها.",
     "desc_auto": "🤖 التلقائي: لا يوزع المال بأوزان ثابتة فقط. يصنف حالة BTC اليومية إلى صعود أو هبوط أو عرضي أو انتقالي أو تقلب مرتفع أو بيانات غير كافية. يحسب درجة أدلة كمية من ADX (40%) والزخم 20 يوماً (35%) ومحاذاة EMA (25%) ويخفض المخاطرة مع التقلب. يختار Trend وCopy وMeme، ولا يسمح بشبكة البيع إلا في هبوط مؤكد. وقد يضيف زخم 4 ساعات بحصة لا تتجاوز 5% تحت المراقبة، ويُسحب تلقائياً إن ساء أداؤه. يفحص التمويل والسبريد والفائدة المفتوحة قبل الدخول، ويمنع الصفقات عند البيانات المفقودة أو تجاوز مخاطرة المحفظة. يحتفظ بما لا يقل عن 20% نقداً، وقد يبقى نقداً بالكامل. هذا نظام نقاط حتمي قابل للتفسير وليس شبكة عصبية مدربة.",
     "support_unavailable": "تعذر إرسال طلب الدعم حالياً. احتفظ بإيصال Telegram وحاول مجدداً لاحقاً.",
@@ -542,7 +532,7 @@ TXT["en"].update({
     "analytics_by_strategy": "By strategy:",
     "analytics_note": "This is a historical report, not a forecast or recommendation. Some legacy trade records created before exchange reconciliation may not include final OKX settlement.",
     "btn_support": "💬 Payment support",
-    "desc_momentum4h": "🧠 Pro: 4H 30/90-bar momentum with EMA100, ADX and a 2.5×ATR trailing stop across ten liquid perps, long/short with the BTC daily regime. Published 2022-2026 results are a historical baseline from before the current risk engine; they are not results for this revision or a return promise. The engine now adds portfolio risk budgets and live market-quality filters.",
+    "desc_momentum4h": "🧠 Pro: 4-hour momentum on five liquid coins (BTC, ETH, SOL, XRP, DOGE), long only while BTC is above its 100-day average. 3.5xATR initial and trailing stop. Published results are a historical baseline from before the current risk engine, not a return promise.",
     "desc_trend": "📈 Trend: Donchian 55/20 breakouts on BTC, ETH and SOL with an ATR stop. Published results are historical and based on a small sample; wait for the rerun using the current sizing and portfolio-risk model before relying on them.",
     "desc_auto": "🤖 Auto is not just a fixed-weight splitter. It classifies BTC daily conditions as uptrend, downtrend, sideways, transition, high volatility or insufficient data. It computes a transparent evidence score from ADX (40%), 20-day momentum (35%) and EMA alignment (25%), then reduces risk for volatility. It selects Trend, Copy and Meme, and allows Short Grid only in a confirmed downtrend. It may add 4H momentum on probation with at most 5% of your amount; it is removed automatically if its results turn bad. Funding, spread and open interest are checked before entries; missing data or exhausted portfolio risk blocks new entries. At least 20% stays in cash, and Auto may stay entirely in cash. This is deterministic, explainable scoring—not a trained neural network.",
     "support_unavailable": "Payment support could not be forwarded right now. Keep your Telegram receipt and try again later.",
@@ -1177,6 +1167,10 @@ TXT["en"].update({
 
 # ---- volume breakout (under watch) and the two signal-only ideas ----
 TXT["ar"].update({
+    "btn_wgrid": "تشغيل شبكة العطلة على {sym}",
+    "sc_wgrid": "شبكة العطلة على {sym} (السعر {price}): تشتري عند النزول وتبيع عند الصعود داخل نطاق ضيق حتى الأحد 21:00 UTC، مع وقف خسارة من الجهتين.",
+    "wgrid_reason": "شبكة عطلة على OKX: نطاق {lo}–{hi}، {n} خلايا، تُغلق الأحد 21:00 UTC",
+    "name_wgrid": "شبكة العطلة", "side_neutral": "بالاتجاهين",
     "name_deepdip": "صيّاد الانهيار",
     "strat_volume4h": "📊 اختراق الحجم (برافعة حتى 3x)", "name_volume4h": "اختراق الحجم",
     "name_momentum_x": "الزخم القوي", "name_trend_x": "الاتجاه المفلتر",
@@ -1184,6 +1178,10 @@ TXT["ar"].update({
                       "• تحت المراقبة: نحو 8 من كل 10 صفقات تخسر خسارة صغيرة، والربح من القليل الباقي. 2025 كانت خاسرة قليلاً."),
 })
 TXT["en"].update({
+    "btn_wgrid": "Start the {sym} weekend grid",
+    "sc_wgrid": "Weekend grid on {sym} (price {price}): it buys dips and sells rises inside a narrow range until Sunday 21:00 UTC, with a stop on each side.",
+    "wgrid_reason": "weekend grid on OKX: range {lo}-{hi}, {n} cells, closes Sunday 21:00 UTC",
+    "name_wgrid": "Weekend grid", "side_neutral": "Both ways",
     "name_deepdip": "Crash catcher",
     "strat_volume4h": "📊 Volume breakout (leveraged, up to 3x)", "name_volume4h": "Volume breakout",
     "name_momentum_x": "Strong momentum", "name_trend_x": "Filtered trend",

@@ -624,3 +624,17 @@ USDT (5th percentile +38/+5/+35), worst drawdown about 43 USDT, about 4 trades a
 Limits: the threshold was chosen after looking at 13/15/16/18 (13 was positive per trade but lost money once sized).
 Without the 10 best days the result is about zero: it earns from rare crashes. Shorting spikes lost and is not traded.
 Books of thin coins fail the depth check and are skipped. No future profit is implied.
+
+## 2026-12-29: momentum 4H made cost-resistant; weekend grid added
+
+**momentum4h.** The promotion gate kept it out because the replay lost under higher costs (PF 0.94) and thin liquidity (0.91).
+Eleven variants were replayed with the repository's own simulator, overlay and weights (Trend + momentum + Meme, 2022-2026).
+Adopted: long only, BTC/ETH/SOL/XRP/DOGE, 3.5xATR initial and trailing stop: PF 2.19 (high cost 2.12, thin liquidity 2.08,
+2025-26 1.92), every year above 1.1, 481 trades, max drawdown 8%, against 3.31 PF and 47% without momentum at all, 52% with it.
+Chosen among variants on the same data, so expect less live. The gate and the forward-evidence rules are unchanged.
+
+**Weekend grid (`wgrid`).** Neutral OKX grid on 14 gold, gas and stock perps, Friday 21:00 to Sunday 21:00 UTC, range
+1.5 x the average daily range, 6 cells, stops 1.5 half-widths beyond each edge. All-week grids (128 settings) had no edge.
+Weekend settings: 10 of 54 positive in both halves; the best averaged about +0.03% of notional per contract-weekend, worst
+-2%, 15 losing weeks of 87. Hourly bars, about ten months for most contracts, funding approximated, best of many settings:
+the edge is very small and may be zero live.

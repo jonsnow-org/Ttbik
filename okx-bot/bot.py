@@ -861,7 +861,7 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     for p in paper:
         try:
             px = await marketdata.last_price(p["inst"])
-            pnl = (await engine._grid_stop_pnl(marketdata, uid, p, False, px) if p["strategy"] == "grid"
+            pnl = (await engine._grid_stop_pnl(marketdata, uid, p, False, px) if p["strategy"] in engine.GRID_IDS
                    else engine.pnl_of(p, px))
             S().close_position(p["id"], px, pnl, "panic (paper)")
             closed_paper += 1
@@ -970,7 +970,7 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         now = f"{engine.unrealized(p, px):+.2f}" if px else "?"
         how = str(p.get("reason_open") or "")
         how = labels.reason(L, how) if how.startswith("card:") else labels.method(L, p["strategy"])
-        lines.append(t(L, "pos_line", inst=labels.coin(p["inst"]), how=how, side=t(L, "side_" + p["side"]), entry=f"{p['entry']:g}", stop=f"{p['stop']:g}",
+        lines.append(t(L, "pos_line", inst=labels.coin(p["inst"]), how=how, side=t(L, "side_neutral" if p["strategy"] == "wgrid" else "side_" + p["side"]), entry=f"{p['entry']:g}", stop=f"{p['stop']:g}",
                        notional=f"{p['notional']:.2f}", pnl=now, mode=t(L, "mode_" + p["mode"] + "_short")))
     if has_patient:
         try:
@@ -1369,7 +1369,7 @@ def _signal_scan_summary(L: str) -> str:
                 f"لم تتحقق شروط الدخول: {no_signal} | بيانات غير متاحة: {no_data} | شموع قديمة: {stale} | أخطاء: {errors}.",
             ]
             names = {
-                "trend": "الاتجاه", "momentum": "الزخم اليومي", "momentum4h": "Pro أربع ساعات", "breakout4h": "اختراق 4 ساعات", "deepdip": "صيّاد الانهيار", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)",
+                "trend": "الاتجاه", "momentum": "الزخم اليومي", "momentum4h": "Pro أربع ساعات", "breakout4h": "اختراق 4 ساعات", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)",
                 "lottery": "اختراق العملات", "grid": "الشبكة القصيرة", "copy": "نسخ المتداولين",
             }
             reasons = {
@@ -1393,7 +1393,7 @@ def _signal_scan_summary(L: str) -> str:
                 f"No setup: {no_signal} | missing data: {no_data} | stale candles: {stale} | errors: {errors}.",
             ]
             names = {
-                "trend": "Trend", "momentum": "Daily momentum", "momentum4h": "Pro 4H", "breakout4h": "4H breakout", "deepdip": "Crash catcher", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)",
+                "trend": "Trend", "momentum": "Daily momentum", "momentum4h": "Pro 4H", "breakout4h": "4H breakout", "deepdip": "Crash catcher", "wgrid": "Weekend grid", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)",
                 "lottery": "Meme breakout", "grid": "Short grid", "copy": "Copy traders",
             }
             reasons = {
@@ -1640,11 +1640,11 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     learning_names_ar = {
         "trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين",
-        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "deepdip": "صيّاد الانهيار", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
+        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
     }
     learning_names_en = {
         "trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders",
-        "grid": "Grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "deepdip": "Crash catcher", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)", "indicators": "Daily indicators", "patient": "Patient spot",
+        "grid": "Grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "deepdip": "Crash catcher", "wgrid": "Weekend grid", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)", "indicators": "Daily indicators", "patient": "Patient spot",
     }
     lines.append("")
     if L == "ar":
@@ -1794,10 +1794,12 @@ def signal_card(L: str, s) -> tuple[str, InlineKeyboardMarkup]:
         text = t(L, "sc_patient", sym=sym, price=price, tp=marketdata.fmt_price(s.tp))
     elif s.strategy == "grid":
         text = t(L, "sc_grid", sym=sym, price=price, stop=marketdata.fmt_price(s.stop))
+    elif s.strategy == "wgrid":
+        text = t(L, "sc_wgrid", sym=sym, price=price)
     else:
         text = t(L, "sc_perp", name=t(L, "name_" + s.strategy), side=t(L, "side_" + s.side), sym=sym, price=price,
                  stop=marketdata.fmt_price(s.stop))
-    go = InlineKeyboardButton(t(L, "btn_long" if s.side == "long" else "btn_short", sym=sym),
+    go = InlineKeyboardButton(t(L, "btn_wgrid" if s.strategy == "wgrid" else "btn_long" if s.side == "long" else "btn_short", sym=sym),
                               callback_data=f"ms:{s.strategy}:{s.inst}:{'L' if s.side == 'long' else 'S'}")
     return text, InlineKeyboardMarkup([[go]])
 
@@ -1831,7 +1833,7 @@ async def on_signal_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 def close_buttons(L: str, positions: list[dict], lots: list[dict]) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(t(L, "btn_close_one", inst=p["inst"].split("-")[0], side=t(L, "side_" + p["side"])),
+    rows = [[InlineKeyboardButton(t(L, "btn_close_one", inst=p["inst"].split("-")[0], side=t(L, "side_neutral" if p["strategy"] == "wgrid" else "side_" + p["side"])),
                                   callback_data=f"cl:p:{p['id']}")] for p in positions]
     rows += [[InlineKeyboardButton(t(L, "btn_sell_lot", inst=l["inst"].split("-")[0], usdt=f"{float(l.get('cost') or 0):.2f}"),
                                    callback_data=f"cl:l:{l['id']}")] for l in lots]

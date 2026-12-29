@@ -83,6 +83,8 @@ def _seed_oi_history(md, snapshot_store, now_ms: int) -> None:
 
 COST = 0.0014            # paper round-trip cost (fee + slippage), the same figure used in every backtest
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
+# gold / stock perps are there for the weekend grid only: they are not opened to copying
+WEEKEND_ONLY = frozenset(REGISTRY["wgrid"].instruments) - {i for s in REGISTRY.values() if s.id != "wgrid" for i in s.instruments}
 FRESH_MS = 18 * HOUR_MS  # a daily signal is acted on only within 18 h of the bar's close
 BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS, "15m": HOUR_MS // 4}
 # auto = leveraged perps (<=3x); auto1x = no leverage (1x perps and grid); both may use the Patient spot sleeve. auto_smart = the bot picks one of the two
@@ -256,7 +258,7 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
         copy_stats = diagnostics["copy"]
         copy_stats["checked"] = 1
         try:
-            copy_rows = await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS, now_ms)
+            copy_rows = await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS - WEEKEND_ONLY, now_ms)
             for c in copy_rows:
                 scale = 1.0
                 if hasattr(md, "derivatives_context"):
@@ -348,6 +350,16 @@ def paper_stop_check(pos: dict, hourly: list) -> tuple[float | None, str, int]:
     return None, "", nxt
 
 
+GRID_IDS = ("grid", "wgrid")          # both are OKX grid bots with their own lifecycle
+
+
+def _replay_grid(pos: dict, bars: list, g: dict) -> tuple[float, str]:
+    """Paper P&L (share of notional) of either grid on hourly bars."""
+    if pos["strategy"] == "wgrid":
+        return gridbot.simulate_neutral(bars, pos["entry"], g["lo"], g["hi"], g["n"])
+    return gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])
+
+
 async def _grid_unrealized(md, uid: int, pos: dict, live: bool) -> float:
     """A grid holds only the cells it has filled, so it is never valued as a full short of its notional.
     Live: OKX's own figure; paper: the same hourly replay that closes it."""
@@ -359,7 +371,7 @@ async def _grid_unrealized(md, uid: int, pos: dict, live: bool) -> float:
     bars = [c for c in await md.candles(pos["inst"], "1H", 200) if c.ts + HOUR_MS > pos["opened_ts"]]
     if not bars:
         return 0.0
-    return gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])[0] * pos["notional"]
+    return _replay_grid(pos, bars, g)[0] * pos["notional"]
 
 
 def _ledger_positions(store, uid: int, live: bool) -> list[dict]:
@@ -376,7 +388,7 @@ async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, 
         if p.get("mode") != mode:
             continue
         try:
-            if p["strategy"] == "grid":
+            if p["strategy"] in GRID_IDS:
                 unreal += await _grid_unrealized(md, uid, p, mode == "live")
             else:
                 unreal += unrealized(p, await md.last_price(p["inst"]))
@@ -595,7 +607,7 @@ async def _kill_positions(store, md, notify: Notify, u: dict, mode: str) -> None
         try:
             px = await md.last_price(p["inst"])
             grid_pnl = None
-            if p["strategy"] == "grid":
+            if p["strategy"] in GRID_IDS:
                 grid_pnl = await _grid_stop_pnl(md, uid, p, mode == "live", px)
             elif mode == "live":
                 await _close_live_managed(store, notify, L, p, "kill switch")
@@ -974,12 +986,14 @@ async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool,
         return
     now_ms = int(time.time() * 1000)
     age_ms = now_ms - pos["opened_ts"]
+    weekend = pos["strategy"] == "wgrid"
+    max_ms = gridbot.WEEKEND_MAX_MS if weekend else gridbot.MAX_DAYS * 86_400_000
     if not live or g["algo"] == "paper":
         bars = [c for c in await md.candles(pos["inst"], "1H", 200) if c.ts + HOUR_MS > pos["opened_ts"]]
         if not bars:
             return
-        frac, status = gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])
-        if status == "running" and age_ms > gridbot.MAX_DAYS * 86_400_000:
+        frac, status = _replay_grid(pos, bars, g)
+        if status == "running" and age_ms > max_ms:
             status = "time"
         if status != "running":
             reason = {"stop": "grid stop", "target": "grid take profit"}.get(status, "grid time stop")
@@ -989,8 +1003,8 @@ async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool,
     if det["state"] in ("stopped", "no_close_position"):
         await _close(store, notify, L, pos, price, "grid stopped (exchange)", estimated=False, pnl=det["pnl"])
         return
-    target = det["state"] == "running" and det["pnl"] >= gridbot.TAKE_PROFIT * float(pos["notional"])
-    if (target or age_ms > gridbot.MAX_DAYS * 86_400_000) and det["state"] not in ("stopping",):
+    target = not weekend and det["state"] == "running" and det["pnl"] >= gridbot.TAKE_PROFIT * float(pos["notional"])
+    if (target or age_ms > max_ms) and det["state"] not in ("stopping",):
         await okx.grid_stop(uid, pos["inst"], g["algo"])
         det = await okx.grid_details(uid, g["algo"])
         await _close(store, notify, L, pos, price, "grid take profit" if target else "grid time stop",
@@ -1009,7 +1023,7 @@ async def _grid_stop_pnl(md, uid: int, pos: dict, live: bool, price: float) -> f
         if g:
             bars = [c for c in await md.candles(pos["inst"], "1H", 200) if c.ts + HOUR_MS > pos["opened_ts"]]
             if bars:
-                frac, _ = gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])
+                frac, _ = _replay_grid(pos, bars, g)
                 return frac * pos["notional"]
     except Exception as e:
         log.warning("grid pnl lookup failed; refusing to book an estimated live result: %s", e)
@@ -1048,8 +1062,13 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     uid, L = u["tg_id"], u["lang"]
     lev = grid_leverage(u)
     w = float(sig.reason.split(":")[1]); n = int(sig.reason.split(":")[2])
-    lo, hi, stop_px = gridbot.levels(price, w)
-    dist = (stop_px - price) / price
+    neutral = strat.id == "wgrid"
+    upper = None
+    if neutral:
+        lo, hi, stop_px, upper = gridbot.weekend_levels(price, w)
+    else:
+        lo, hi, stop_px = gridbot.levels(price, w)
+    dist = abs(stop_px - price) / price
     portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
     trade_budget = min(alloc * strat.risk_per_trade * max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0))),
                        portfolio_budget)
@@ -1064,14 +1083,15 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
         float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE
         - risk.gross_exposure_used(open_pos) - _finite_exposure(reserved_exposure),
     )
-    notional = min(alloc * lev - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
+    notional = min(alloc * lev - sum(p["notional"] for p in open_pos if p["strategy"] == strat.id),
                    total_exposure_left, trade_budget / (dist + grid_cost_reserve))
-    if notional <= 0:
+    if notional <= 0 or (neutral and len([p for p in open_pos if p["strategy"] == strat.id]) >= strat.max_positions):
         return False
     margin = notional / lev
     need = gridbot.MIN_MARGIN_USDT
     asker = getattr(md, "grid_min_investment", None)          # OKX's real minimum depends on the instrument, the range and the cell count
-    got = await asker(sig.inst, lo, hi, n, lev) if asker is not None else None
+    got = (await asker(sig.inst, lo, hi, n, lev, **({"direction": "neutral"} if neutral else {}))
+           if asker is not None else None)
     if got:
         need = got * 1.1
         try:
@@ -1092,6 +1112,8 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     if margin < need:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "skip_size", f"{sig.inst}: grid_too_small margin={margin:.2f} min={need:.2f}")
+        if neutral:                                      # many contracts are tried at once: no message for each
+            return False
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_too_small", min=f"{need:.1f}")))
         return False
     ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True)
@@ -1110,7 +1132,8 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
                 store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
                 await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_balance")))
                 return False
-            algo = await okx.grid_create(uid, sig.inst, lo, hi, n, margin, lev, stop_px, info["tickSz"])
+            algo = await okx.grid_create(uid, sig.inst, lo, hi, n, margin, lev, stop_px, info["tickSz"],
+                                         **({"upper_stop": upper} if neutral else {}))
         except okx.OkxError as e:
             store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
             store.log(uid, "order_error", f"{sig.inst} grid: {e}")
@@ -1118,12 +1141,12 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
             if algo is None:
                 await notify(uid, t(L, "grid_uncertain" if okx.is_transient(e) else "order_error", inst=sig.inst))
                 return False
-    pos_id = store.add_position(uid, strategy="grid", inst=sig.inst, side="short", mode="live" if live else "paper", notional=notional,
+    pos_id = store.add_position(uid, strategy=strat.id, inst=sig.inst, side="short", mode="live" if live else "paper", notional=notional,
                                 contracts=None, entry=price, stop=stop_px, tp=None, reason=gridbot.grid_tag(algo, lo, hi, n))
     store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
-    store.log(uid, "opened", f"#{pos_id} {sig.inst} short-grid notional={notional:.2f} margin={margin:.2f} range={lo:.6g}-{hi:.6g} n={n}")
-    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_short"), inst=labels.coin(sig.inst),
-                        notional=f"{notional:.2f}", entry=f"{price:g}", stop=f"{stop_px:g}", reason=t(L, "grid_reason", lo=f"{lo:.6g}", hi=f"{hi:.6g}", n=n)))
+    store.log(uid, "opened", f"#{pos_id} {sig.inst} {'weekend' if neutral else 'short'}-grid notional={notional:.2f} margin={margin:.2f} range={lo:.6g}-{hi:.6g} n={n}")
+    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_neutral" if neutral else "side_short"), inst=labels.coin(sig.inst),
+                        notional=f"{notional:.2f}", entry=f"{price:g}", stop=f"{stop_px:g}", reason=t(L, "wgrid_reason" if neutral else "grid_reason", lo=f"{lo:.6g}", hi=f"{hi:.6g}", n=n)))
     return True
 
 
@@ -1235,7 +1258,7 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
         strat = REGISTRY.get(pos["strategy"])
         try:
             price = await md.last_price(pos["inst"])
-            if pos["strategy"] == "grid":                 # an OKX grid bot is not a plain position: it has its own lifecycle
+            if pos["strategy"] in GRID_IDS:               # an OKX grid bot is not a plain position: it has its own lifecycle
                 await manage_grid(store, md, notify, u, pos, pos_live, price)
                 continue
             if pos_live:
@@ -1608,7 +1631,7 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
     amount = float(u["amount"] or 0.0)
 
     if not exchanges.supports(int(u["tg_id"]), "grid"):
-        account_decision = regime.without_patient(regime.without_grid(account_decision))
+        account_decision = regime.without_patient(regime.without_grid(regime.without_weekend_grid(account_decision)))
     # Both Auto paths offer every method; on the no-leverage path the short grid and the perps run at 1x.
     if "grid" in account_decision.strategies and account_decision.weights.get("grid"):
         grids = list(sigs.get("grid", []) or [])
@@ -1681,7 +1704,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     signal_learning_scale = learning_scale if apply_learning else 1.0
     signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0) * signal_learning_scale))
     factor_scale = 1.0
-    if is_auto(u) and strat.id != "grid":
+    if is_auto(u) and strat.id not in GRID_IDS:
         factor_scale, factor_names = await factor_adoption.live_scale(
             store, md, strat, sig, now_ms, open_positions=open_pos,
             baseline_closed=forward_paper.baseline_closed(store),
@@ -1706,7 +1729,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         store.log(uid, "risk_budget", f"{sig.inst}: portfolio risk budget exhausted")
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_portfolio_risk")))
         return False
-    if strat.id == "grid":
+    if strat.id in GRID_IDS:
         grid_learning_scale = learning_scale if apply_learning else 1.0
         return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price,
                                 risk_scale * grid_learning_scale, reserved_exposure)
@@ -2533,6 +2556,7 @@ def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, dec
                     len(local_sigs.get("grid", [])),
                     breakout_signals=len(local_sigs.get("breakout4h", [])),
                     deepdip_signals=len(local_sigs.get("deepdip", [])),
+                    wgrid_signals=len(local_sigs.get("wgrid", [])),
                     volume_signals=len(local_sigs.get("volume4h", [])),
                     breakout_alt_signals=len(local_sigs.get("breakout_alt", [])),
                     momentum_x_signals=len(local_sigs.get("momentum_x", [])),
@@ -2659,6 +2683,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         len(sigs.get("grid", [])),
         momentum4h_signals=len(sigs.get("momentum4h", [])),
         deepdip_signals=len(sigs.get("deepdip", [])),
+        wgrid_signals=len(sigs.get("wgrid", [])),
         pro_promoted=pro_promoted,
         pro_probation=pro_probation,
         indicator_signals=len(sigs.get("indicators", [])),

@@ -82,6 +82,11 @@ class TimeSeriesMomentum4H(TimeSeriesMomentum):
     """
     id = "momentum4h"
     bar = "4H"
+    # 2026-12-29: the 10-coin, two-way version lost under higher costs (PF 0.94). Long only on the five most liquid coins
+    # with a wider stop kept PF above 2 under the same stress, so costs are a small part of each trade's risk (RESEARCH.md).
+    instruments = ("BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "DOGE-USDT-SWAP")
+    shorts = False
+    STOP_K, TRAIL_K = 3.5, 3.5
     FAST, SLOW, EMA_N = 30, 90, 100
     risk_per_trade = 0.0075
     btc_filter = True
