@@ -11,10 +11,17 @@ from .model import Qalam
 
 def joint_loss(model: Qalam, ids: torch.Tensor, tldm_weight: float = 0.15, aux_weight: float = 0.01, block: int = 16,
                cycle_dropout: bool = True, generator: torch.Generator | None = None, z_weight: float = 1e-4,
-               loss_mask: torch.Tensor | None = None, segments: torch.Tensor | None = None) -> tuple[torch.Tensor, dict]:
+               loss_mask: torch.Tensor | None = None, segments: torch.Tensor | None = None,
+               next_latent: torch.nn.Module | None = None, next_weight: float = 0.05) -> tuple[torch.Tensor, dict]:
     """`cycle_dropout`: each step runs a random number of cycles, so the model is valid at every depth (this is what makes adaptive depth real)."""
     cyc = random.randint(1, model.cfg.cycles) if cycle_dropout else model.cfg.cycles
-    logits, aux = model(ids[:, :-1], cycles=cyc, segments=None if segments is None else segments[:, :-1])
+    held: list = []
+    hook = model.final_norm.register_forward_hook(lambda _m, _i, out: held.append(out)) if next_latent is not None else None
+    try:
+        logits, aux = model(ids[:, :-1], cycles=cyc, segments=None if segments is None else segments[:, :-1])
+    finally:
+        if hook is not None:
+            hook.remove()                                                # only the causal pass: the T-LDM passes use final_norm too
     lf = logits.reshape(-1, logits.shape[-1]).float()
     per = F.cross_entropy(lf, ids[:, 1:].reshape(-1), reduction="none")
     valid = ids[:, 1:] != model.cfg.special_id("PAD")                    # padding is never a target
@@ -29,7 +36,12 @@ def joint_loss(model: Qalam, ids: torch.Tensor, tldm_weight: float = 0.15, aux_w
                  if tldm_weight > 0 else causal.new_zeros(()))
     aux = model.aux_loss()                                               # balance over every application of the causal AND the T-LDM passes
     total = causal + tldm_weight * diffusion + aux_weight * aux + z_weight * zloss
-    return total, {"causal": float(causal.detach()), "tldm": float(diffusion.detach()), "aux": float(aux.detach()), "cycles": cyc}
+    info = {"causal": float(causal.detach()), "tldm": float(diffusion.detach()), "aux": float(aux.detach()), "cycles": cyc}
+    if next_latent is not None:
+        ahead = next_latent(held[0], None if segments is None else segments[:, :-1])
+        total = total + next_weight * ahead
+        info["next"] = float(ahead.detach())
+    return total, info
 
 
 def train_steps(model: Qalam, batches, steps: int, lr: float = 3e-4, weight_decay: float = 0.01, max_grad_norm: float = 1.0,

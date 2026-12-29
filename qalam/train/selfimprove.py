@@ -39,6 +39,7 @@ from qalam.dataquality import assess  # noqa: E402
 from qalam.decompose import Policy, append_ledger, decompose_round, live_check, merge, rollback, row_losses  # noqa: E402
 from qalam.lora import weights_hash  # noqa: E402
 from qalam.tokenizer import QalamTokenizer  # noqa: E402
+from qalam.predict import NextLatent  # noqa: E402
 from qalam.training import joint_loss  # noqa: E402
 
 STATE = Path(os.environ.get("QALAM_STATE", ROOT / "artifacts" / "state"))
@@ -274,6 +275,10 @@ def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s:
             opt.load_state_dict(opt_box["state"])
         opt_box["opt"] = opt
     rng, g = random.Random(steps_done), torch.Generator().manual_seed(1000 + steps_done)
+    # next-part prediction (qalam/predict.py, owner 2026-12-29: native in Qalam). Its own optimizer, so the copy's saved optimizer state keeps its shape; the predictor lives
+    # for one round. What the copy gains or loses is still measured by the round's gate before anything is merged. QALAM_NEXT_LATENT=0 turns it off.
+    ahead = NextLatent(cand.cfg.width) if os.environ.get("QALAM_NEXT_LATENT", "1").strip() != "0" else None
+    ahead_opt = torch.optim.AdamW(ahead.parameters(), lr=LR) if ahead is not None else None
     t0, n, last = time.time(), 0, 0.0
     while time.time() - t0 < budget_s and (max_steps is None or n < max_steps):
         if "long" in domains and LONG_EVERY and (n + 1) % LONG_EVERY == 0:
@@ -290,13 +295,17 @@ def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s:
             for gp in opt.param_groups:
                 gp["lr"] = lr_now
         tl = 3.0 + (0.15 - 3.0) * min(1.0, (steps_done + n) / 18000)          # the T-LDM writer learns late: weight falls over the first 18k steps
-        loss, info = joint_loss(cand, ids, tldm_weight=tl, segments=seg, loss_mask=lm * (seg >= 0))
+        if ahead_opt is not None:
+            ahead_opt.zero_grad(set_to_none=True)
+        loss, info = joint_loss(cand, ids, tldm_weight=tl, segments=seg, loss_mask=lm * (seg >= 0), next_latent=ahead)
         if not torch.isfinite(loss):
             say("non-finite loss: the copy stops here (nothing of it is merged unless it measures better)")
             break
         loss.backward()
         torch.nn.utils.clip_grad_norm_(cand.parameters(), 1.0)
         opt.step()
+        if ahead_opt is not None:
+            ahead_opt.step()
         n += 1
         last = info["causal"]
         if n % 20 == 0:
