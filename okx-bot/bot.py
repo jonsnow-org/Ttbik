@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timezone
 
 from telegram import BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, ReplyKeyboardMarkup, Update
-from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes,
+from telegram.ext import (Application, BaseUpdateProcessor, CallbackQueryHandler, CommandHandler, ContextTypes,
                           MessageHandler, PreCheckoutQueryHandler, filters)
 
 import config
@@ -726,6 +726,31 @@ async def protection_usage(u: dict, now: float) -> tuple[float, float] | None:
     return day, max(0.0, peak - equity) / peak
 
 
+STATUS_WAIT_S = 6      # the status screen never waits longer than this for the exchange
+
+
+class PerUserProcessor(BaseUpdateProcessor):
+    """Different users are served at the same time; one user's taps still run one by one, in the order sent."""
+
+    def __init__(self, limit: int = 128):
+        super().__init__(limit)
+        self._locks: dict[int, asyncio.Lock] = {}
+
+    async def do_process_update(self, update, coroutine) -> None:
+        user = getattr(update, "effective_user", None)
+        if user is None:
+            await coroutine
+            return
+        async with self._locks.setdefault(user.id, asyncio.Lock()):
+            await coroutine
+
+    async def initialize(self) -> None:
+        pass
+
+    async def shutdown(self) -> None:
+        pass
+
+
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Dashboard: what is running, with which settings, whether the engine is alive, and what is happening."""
     uid = await guard(update)
@@ -745,12 +770,17 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         engine_line = t(L, "dash_engine_never")
     open_pos = S().open_positions(uid)
     unreal = 0.0
-    for index, p in enumerate(open_pos, start=1):
-        try:
-            unreal += engine.unrealized(p, await marketdata.last_price(p["inst"]))
-        except Exception:
-            pass
-        await draft.update(t(L, "stream_status_progress", done=index, total=len(open_pos)))
+    prices = await _prices_for([p["inst"] for p in open_pos])
+    for p in open_pos:
+        if prices.get(p["inst"]):
+            unreal += engine.unrealized(p, prices[p["inst"]])
+    asked = {"limits": asyncio.create_task(protection_usage(u, now))}
+    if u["connected"]:
+        asked["bal"] = asyncio.create_task(okx.usdt_balance(uid))
+        asked["pos"] = asyncio.create_task(okx.open_positions(uid))
+    ready, late = await asyncio.wait(asked.values(), timeout=STATUS_WAIT_S)
+    for task in late:                      # left to finish on its own: cancelling would orphan the CLI process
+        task.add_done_callback(lambda done: done.cancelled() or done.exception())
     closed = S().closed_positions(uid, 200, mode=u["mode"])
     day_start = int(now // 86400 * 86400 * 1000)
     today_pnl = sum(p["pnl"] or 0.0 for p in closed if (p["exit_ts"] or 0) >= day_start)
@@ -764,7 +794,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else "")]
-    used = await protection_usage(u, now)
+    used = asked["limits"].result() if asked["limits"] in ready else None
     if used:
         lines.append(t(L, "dash_limits", day=f"{used[0]:.1%}", daycap=f"{risk.DAILY_LOSS_CAP_PCT:.0%}",
                        dd=f"{used[1]:.1%}", kill=f"{risk.KILL_DRAWDOWN_PCT:.0%}"))
@@ -786,11 +816,13 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if u["paused"] and not (u["amount"] and u["strategy"]):
         lines.append(t(L, "need_setup"))
     if u["connected"]:
-        try:
-            bal = await okx.usdt_balance(uid)
-            lines.append(t(L, "status_bal", avail=f"{bal['available']:.2f}", pos=len(await okx.open_positions(uid))).strip())
-        except okx.OkxError as e:
-            S().log(uid, "status_error", str(e))
+        if asked["bal"] in ready and asked["pos"] in ready:
+            try:
+                lines.append(t(L, "status_bal", avail=f"{asked['bal'].result()['available']:.2f}", pos=len(asked["pos"].result())).strip())
+            except okx.OkxError as e:
+                S().log(uid, "status_error", str(e))
+        else:
+            lines.append(t(L, "status_slow"))
     final_text = "\n".join(lines)
     await draft.update(final_text)
     await reply(update, final_text, info=True)
@@ -996,12 +1028,10 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     realized = sum(p["pnl"] or 0.0 for p in closed)
     unreal = 0.0
     open_pos = [p for p in S().open_positions(uid) if p["mode"] == u["mode"]]
-    for index, p in enumerate(open_pos, start=1):
-        try:
-            unreal += engine.unrealized(p, await marketdata.last_price(p["inst"]))
-        except Exception:
-            pass
-        await draft.update(t(L, "stream_report_progress", done=index, total=len(open_pos)))
+    prices = await _prices_for([p["inst"] for p in open_pos])
+    for p in open_pos:
+        if prices.get(p["inst"]):
+            unreal += engine.unrealized(p, prices[p["inst"]])
     final_text = t(L, "report", mode=t(L, "mode_" + u["mode"] + "_short"), alloc=f"{u['amount']:g}", n=len(closed),
                    wins=sum(1 for p in closed if (p["pnl"] or 0) > 0), realized=f"{realized:+.2f}", unreal=f"{unreal:+.2f}",
                    equity=f"{u['amount'] + realized + unreal:.2f}")
@@ -2139,7 +2169,7 @@ async def _post_init(app: Application):
 def build_app() -> Application:
     global store
     store = Store(config.DATA_DIR / "bot.sqlite3")
-    app = Application.builder().token(config.TOKEN).post_init(_post_init).post_stop(_post_stop).build()
+    app = Application.builder().token(config.TOKEN).concurrent_updates(PerUserProcessor()).post_init(_post_init).post_stop(_post_stop).build()
     for name, fn in [("start", cmd_start), ("disclaimer", cmd_disclaimer), ("connect", cmd_connect), ("amount", cmd_amount),
                      ("help", cmd_help), ("cancel", cmd_cancel),
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),

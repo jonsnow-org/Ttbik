@@ -169,6 +169,7 @@ _READ_ONLY_SUB = {("bot", "grid"): {"details", "orders"}, ("swap", "algo"): {"or
 # Extra OKX API domains tried when the default route fails with a network/5xx error (aws.okx.com does not resolve).
 FALLBACK_BASE_URLS = ("https://www.okx.com", "https://app.okx.com", "https://my.okx.com")
 READ_ATTEMPTS = 3
+READ_TIMEOUT_S = 20.0      # a hung read holds this user's connection: fail it early; orders keep the longer limit
 
 
 def _is_read_only(module: str, action: str, args: tuple) -> bool:
@@ -191,7 +192,8 @@ async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool =
         for i in range(attempts):
             base = bases[i % len(bases)] if i else None
             try:
-                rc, out, err = await _exec(cmd, tg_id, env_extra={"OKX_API_BASE_URL": base} if base else None)
+                rc, out, err = await _exec(cmd, tg_id, env_extra={"OKX_API_BASE_URL": base} if base else None,
+                                           **({"timeout": READ_TIMEOUT_S} if attempts > 1 else {}))
             except OkxError as e:                      # timeout: the CLI was killed
                 rc, out, err = 1, "", str(e)
             if rc == 0:

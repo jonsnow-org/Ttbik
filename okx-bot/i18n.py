@@ -1256,3 +1256,6 @@ TXT["en"].update({
     "exchange_busy": "The bot is still managing real positions. Close them before changing exchange.",
     "method_okx_only": "This method is not available on Binance yet. Choose another one.",
 })
+
+TXT["ar"]["status_slow"] = "⏳ المنصة بطيئة الآن فلم يظهر رصيدك. صفقاتك وأوقافها على المنصة كما هي؛ اضغط «الحالة» بعد قليل."
+TXT["en"]["status_slow"] = "⏳ The exchange is slow right now, so the balance is not shown. Your positions and stops stay on the exchange; tap Status again shortly."
