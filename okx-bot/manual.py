@@ -19,7 +19,7 @@ from strategies.base import Signal
 
 log = logging.getLogger("tgbot.manual")
 
-SIGNAL_STRATEGIES = ("deepdip", "trend", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "momentum4h", "copy", "grid", "indicators")
+SIGNAL_STRATEGIES = ("deepdip", "trend", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "momentum4h", "copy", "grid", "wgrid", "indicators")
 CARDS_PER_DAY = 20
 PATIENT_BUCKET_MS = 6 * 3_600_000      # at most one Patient dip card per coin in this window
 LATEST: dict[tuple[str, str, str], Signal] = {}     # what a tapped card refers to; replaced on every engine tick
@@ -105,8 +105,8 @@ async def open_signal(store, md, notify, uid: int, sid: str, inst: str, side: st
     open_pos = engine._ledger_positions(store, uid, live)
     if any(p["inst"] == inst for p in open_pos):
         return "already_open"
-    if sid == "grid":
-        ok = await engine._open_grid(store, md, notify, u, REGISTRY["grid"], dataclasses.replace(sig, entry=price), live,
+    if sid in engine.GRID_IDS:
+        ok = await engine._open_grid(store, md, notify, u, REGISTRY[sid], dataclasses.replace(sig, entry=price), live,
                                      open_pos, float(u["amount"]), price)
     else:
         ok = await engine._open(
@@ -125,7 +125,7 @@ async def close_position(store, md, notify, uid: int, pos_id: int) -> str:
     live = pos.get("mode") == "live"
     try:
         price = await md.last_price(pos["inst"])
-        if pos["strategy"] == "grid":
+        if pos["strategy"] in engine.GRID_IDS:
             pnl = await engine._grid_stop_pnl(md, uid, pos, live, price)
             await engine._close(store, notify, L, pos, price, "closed by user", pnl=pnl)
         elif live:

@@ -15,7 +15,7 @@ from exchanges import binance
 DEFAULT = "okx"
 ADAPTERS = {"binance": binance}
 NAMES = {"okx": "OKX", "binance": "Binance"}
-OKX_ONLY_METHODS = frozenset({"grid", "patient"})        # OKX's native grid bot; spot orders are not built elsewhere
+OKX_ONLY_METHODS = frozenset({"grid", "wgrid", "patient"})        # OKX's native grid bot; spot orders are not built elsewhere
 USER_OPERATIONS = frozenset(
     name for name, fn in vars(okx_client).items()
     if inspect.isfunction(fn) and next(iter(inspect.signature(fn).parameters), None) == "tg_id")
