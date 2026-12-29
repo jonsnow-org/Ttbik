@@ -310,8 +310,11 @@ def first_choice(model, wrapped: list[int], text_vocab: int, temperature: float 
     # top-k over the allowed ids, but a media start is never cut by it when the model really prefers it (it is kept if it is in the top-k)
     top = torch.topk(logits, k)
     probs = torch.softmax(top.values, dim=-1)
-    pick = torch.multinomial(probs, 1, generator=generator)
-    return int(top.indices[pick])
+    pick = int(top.indices[torch.multinomial(probs, 1, generator=generator)])
+    if pick in MEDIA_STARTS:
+        # Which KIND of media is the model's strongest one, not a dice roll: live 2026-12-29 «اعطني فديو ارنب» (video 62%, sound 9%) drew the sound and answered «silent audio».
+        pick = max(MEDIA_STARTS, key=lambda t: float(logits[t]))
+    return pick
 
 
 @torch.no_grad()
