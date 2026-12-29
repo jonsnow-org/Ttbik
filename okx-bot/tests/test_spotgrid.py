@@ -95,6 +95,7 @@ class AutoCoversEveryMethodTests(unittest.TestCase):
         btc = MD(int(time.time() * 1000)).btc
         d = regime.choose(btc, 1, 1, 1, 1, 1, pro_probation=True, indicator_signals=1, breakout_signals=1,
                           volume_signals=1, momentum_x_signals=1, trend_x_signals=1, breakout_alt_signals=1, deepdip_signals=1, wgrid_signals=1)
+        d = regime.with_expansion(d, list(risk.EXPANSION_METHODS))
         state = regime.classify_market(btc).name
         expected = set(REGISTRY) | {"patient", "spotgrid"}
         if state != "downtrend":
@@ -107,7 +108,9 @@ class NotIdleTests(unittest.TestCase):
     def test_every_auto_method_can_afford_the_smallest_order_on_a_small_account(self):
         """A method with a tiny sleeve and no account floor shows in the split but never trades."""
         for sid in REGISTRY:
-            if sid not in ("grid", "wgrid"):                    # OKX grid bots have their own minimum-margin rule
+            if sid in risk.AUTO_FIXED_RISK:
+                self.assertGreaterEqual(risk.AUTO_FIXED_MIN_CONTRACT_RISK, 0.005, sid)
+            elif sid not in ("grid", "wgrid"):                    # OKX grid bots have their own minimum-margin rule
                 self.assertGreaterEqual(risk.MIN_CONTRACT_ACCOUNT_RISK_PCT.get(sid, 0), 0.005, sid)
         self.assertLessEqual(max(risk.MIN_CONTRACT_ACCOUNT_RISK_PCT.values()), 0.0075)
 

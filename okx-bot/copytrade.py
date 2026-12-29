@@ -99,6 +99,17 @@ def select_traders(histories: dict[str, list[dict]], *, min_trades: int = MIN_TR
     return [(code, mean, n) for _, code, mean, n in ranked[:top]]
 
 
+def position_side(r: dict) -> str:
+    """Side of an open lead position. In one-way mode OKX reports posSide "net" and the sign of subPos gives the side."""
+    side = r.get("posSide")
+    if side == "net":
+        try:
+            return "short" if float(r.get("subPos") or 0) < 0 else "long"
+        except (TypeError, ValueError):
+            return "long"
+    return "long" if side == "long" else "short"
+
+
 def fresh_signals(current: dict[str, list[dict]], allowed: frozenset | set, now_ms: int, code_meta: dict | None = None) -> list[dict]:
     """Pure. Positions a followed trader opened recently on an allowed instrument -> plain dicts the engine turns into Signals."""
     out = []
@@ -112,7 +123,7 @@ def fresh_signals(current: dict[str, list[dict]], allowed: frozenset | set, now_
                 continue
             if inst not in allowed or not (0 <= now_ms - opened <= FRESH_MS) or px <= 0:
                 continue
-            side = "long" if r.get("posSide") == "long" else "short"
+            side = position_side(r)
             stop = px * (1 - STOP_PCT) if side == "long" else px * (1 + STOP_PCT)
             out.append({"inst": inst, "side": side, "entry": px, "stop": stop, "opened": opened, "code": code, "sub_id": r.get("subPosId", "")})
     return out
@@ -162,7 +173,7 @@ def holds_losers(closed_mean: float, closed_n: int, rows: list[dict] | None) -> 
         except (KeyError, TypeError, ValueError):
             continue
         if r.get("instId") and entry > 0 and mark > 0:
-            open_rets.append((-1 if r.get("posSide") == "short" or float(r.get("subPos") or 0) < 0 else 1) * (mark / entry - 1))
+            open_rets.append((-1 if position_side(r) == "short" else 1) * (mark / entry - 1))
     if not open_rets:
         return False
     total = closed_mean * closed_n + sum(x - COST for x in open_rets)
@@ -189,11 +200,18 @@ async def refresh(get) -> list[str]:
         await asyncio.sleep(0.1)
     # Some leaders hide their open positions from the public API (rows without an instrument). They can never produce a
     # signal, so their place goes to the next qualified trader. The qualification rule itself is unchanged.
-    chosen = []
+    chosen, unchecked = [], False
     for item in select_traders(histories, top=len(histories)):
         if len(chosen) >= MAX_TRADERS:
             break
-        rows = (await current_positions(get, [item[0]])).get(item[0])
+        gone: set = set()
+        rows = (await current_positions(get, [item[0]], gone)).get(item[0])
+        if rows is None and not gone:                      # one retry: an unread book cannot be checked for open losses
+            await asyncio.sleep(1.0)
+            rows = (await current_positions(get, [item[0]], gone)).get(item[0])
+        if rows is None:
+            unchecked = unchecked or not gone
+            continue
         if hides_positions(rows):
             log.debug("lead trader %s hides open positions", item[0])
             continue
@@ -202,9 +220,11 @@ async def refresh(get) -> list[str]:
             continue
         chosen.append(item)
         await asyncio.sleep(0.1)
+    if unchecked and not chosen and _state["codes"]:
+        raise RuntimeError("no lead trader's open positions could be read")
     _state["codes"] = [c for c, _, _ in chosen]
     _state["meta"] = {c: {"mean": m, "n": n, "name": cands[c].get("nickName", "")} for c, m, n in chosen}
-    _state["ts"] = time.time()
+    _state["ts"] = time.time() - (REFRESH_S - 600 if unchecked else 0)     # look again soon at those left unchecked
     return _state["codes"]
 
 
@@ -226,13 +246,15 @@ def ensure_refresh(get) -> None:
     asyncio.get_event_loop().create_task(run())
 
 
-async def current_positions(get, codes: list[str]) -> dict[str, list[dict]]:
+async def current_positions(get, codes: list[str], gone: set | None = None) -> dict[str, list[dict]]:
     async def one(code):
         try:
             return code, await get("/api/v5/copytrading/public-current-subpositions", {"instType": "SWAP", "uniqueCode": code, "limit": "100"}, 10.0)
         except Exception as e:
             if "59269" in str(e):                          # gone since the last refresh: stop polling it
                 log.debug("lead trader %s is gone: %s", code, e)
+                if gone is not None:
+                    gone.add(code)
                 _state["codes"] = [c for c in _state["codes"] if c != code]
             else:
                 log.warning("current %s failed: %s", code, e)

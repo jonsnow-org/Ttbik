@@ -347,3 +347,24 @@ def without_patient(decision: "Decision", mode_note: tuple[str, str] | None = No
     return Decision(picks, decision.adx, decision.btc_above_ema50, decision.trend_signals, decision.lottery_signals,
                     decision.copy_signals, weights, why_ar, why_en, decision.btc_bias, decision.market_state,
                     decision.risk_scale, decision.btc_atr_pct, decision.confidence_pct)
+
+
+EXPANSION_NAMES = {"trend_x_wide": ("الاتجاه المفلتر الموسّع", "Wide filtered trend"),
+                   "momentum4h_wide": ("زخم 4 ساعات الموسّع", "Wide 4H momentum"),
+                   "breakout1h": ("اختراق الساعة", "Hourly breakout")}
+
+
+EXPANSION_NOTE = (" طرق إضافية بمخاطرة 0.1% للصفقة: ", " Extra methods at 0.1% risk per trade: ")
+
+
+def with_expansion(decision: "Decision", active: list[str]) -> "Decision":
+    """Add the fixed-risk expansion sleeves after the original ones. They take no share of the split, so the copy and
+    spot sleeves keep their size; their trades are sized by risk.AUTO_FIXED_RISK."""
+    if not active or decision.market_state == "unknown" or decision.btc_bias is None:
+        return decision
+    result = copy.copy(decision)
+    result.strategies = [*decision.strategies, *(s for s in active if s not in decision.strategies)]
+    result.weights = dict(decision.weights)
+    result.why_ar += EXPANSION_NOTE[0] + "، ".join(EXPANSION_NAMES[s][0] for s in active) + "."
+    result.why_en += EXPANSION_NOTE[1] + ", ".join(EXPANSION_NAMES[s][1] for s in active) + "."
+    return result

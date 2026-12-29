@@ -20,8 +20,8 @@ class BreakevenTests(unittest.TestCase):
         self.assertLess(level([bar(H4, 101, 95.0)], side="short", stop=105.0), 100.0)
         self.assertIsNone(level([bar(H4, 200.0, 99)], sid="copy"))          # copy follows its leader: untouched
 
-    def test_cap_is_eight(self):
-        self.assertEqual(risk.MAX_SAME_SIDE_POSITIONS, 8)
+    def test_cap_is_ten(self):
+        self.assertEqual(risk.MAX_SAME_SIDE_POSITIONS, 10)
         self.assertNotIn("grid", risk.SIGNAL_METHODS)
 
 
