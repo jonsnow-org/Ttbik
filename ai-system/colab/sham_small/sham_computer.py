@@ -167,6 +167,8 @@ class Computer:
 
     def _path(self, p: str | None, default: str = ".") -> Path:
         rel = (p or default).strip() or default
+        if rel == str(self.home) or rel.startswith(str(self.home) + "/"):
+            rel = rel[len(str(self.home)):] or "."               # the workspace's own absolute path, as the shell prints it
         target = (self.home / rel.lstrip("/")).resolve()          # an absolute path is taken as relative to the workspace
         if target != self.home and self.home not in target.parents:
             raise ValueError("path is outside the workspace")
@@ -190,13 +192,16 @@ class Computer:
             wd = self._path(cwd)
         except ValueError as e:
             return f"error: {e}"
+        note = ""
+        if not wd.is_dir():                                        # live 2026-12-29: cwd="/home/user" failed every command of a task (FileNotFoundError)
+            note, wd = f"(folder {cwd} does not exist here; ran in the workspace root)\n", self.home
         timeout = max(1.0, min(float(timeout or 30), 90.0))
         try:
             p = subprocess.Popen(argv, cwd=wd, env=self._env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  preexec_fn=_limits(self.cpu_s, self.mem_mb, self.drop))
             try:
                 out, _ = p.communicate(timeout=timeout)
-                return f"exit code {p.returncode}\n" + _clip(out.decode("utf-8", "replace")).rstrip()
+                return f"exit code {p.returncode}\n" + note + _clip(out.decode("utf-8", "replace")).rstrip()
             except subprocess.TimeoutExpired:
                 try:
                     os.killpg(p.pid, signal.SIGKILL)

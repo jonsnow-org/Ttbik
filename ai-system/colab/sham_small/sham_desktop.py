@@ -482,11 +482,17 @@ def run_tool(args: dict, session: str, **inject) -> str:
         if not enabled():
             return "error: the desktop is switched off here"
         action = str((args or {}).get("action") or "status").lower()
+        app, url = str((args or {}).get("app") or ""), str((args or {}).get("url") or "")
+        if action in ("open", "navigate", "goto"):                 # live 2026-12-29: «open» was unknown and «start» ignored the page, so it was repeated eight times
+            action, app = "launch", app or "browser"
         d = desktop_for(session, create=action == "start", **inject)
         if d is None:
             return "error: the desktop is not running; call desktop with action=start" if action != "start" else f"error: at most {MAX_SESSIONS} desktops run at once; stop one first"
         if action == "start":
             reply = d.start(args.get("width"), args.get("height"))
+            if d.running and (app or url):                          # «start the desktop with this page»: do both and say so
+                opened = d.launch(app or "browser", url)
+                reply = {**reply, "opened": url or app} if opened.get("ok") else {**reply, "open_error": opened.get("error")}
         elif action == "stop":
             reply = d.stop()
         elif action == "status":
@@ -494,7 +500,7 @@ def run_tool(args: dict, session: str, **inject) -> str:
         elif action in ("state", "look", "frame"):
             reply = d.state()               # the model reads the screen as text; the picture is for the human
         elif action == "launch":
-            reply = d.launch(str(args.get("app") or ""), str(args.get("url") or ""))
+            reply = d.launch(app, url)
         elif action == "show":
             reply = d.status() if d.running else {"ok": False, "error": "the desktop is not running; call desktop with action=start"}
             if d.running:
