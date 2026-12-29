@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://bingo-reach-acoustic-rarely.trycloudflare.com", "t": 1798541015, "started": 1798540296, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798541030, "started": 1798541030, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
