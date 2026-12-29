@@ -131,16 +131,18 @@ async function shamAgentRunInner(opts: {
   const prof = resolveProfile({ model: variant === "v2" ? "sham_v2" : "sham", pref: opts.mode?.accuracy, auto: opts.mode?.auto, thinkSwitch: opts.mode?.think, policy: opts.mode?.policy, text: opts.text, force: forcedMode(variant === "v2" ? "sham_v2" : "sham"), canThink: variant === "v2" });
   const effMode: ShamMode = { ...(opts.mode || {}), accuracy: prof.mode, think: prof.think || prof.thinkAct, thinkCap: prof.thinkTokens * 3 || undefined, temperature: opts.mode?.temperature };
   const k = shamKnobs(effMode, variant);
+  // a thought for the plan only (adaptive multi-step work): once a tool has answered, the later steps write straight away
+  const planThoughtDone = () => { if (!prof.thinkAct && messages.some((m) => (m as { role?: string }).role === "tool")) effMode.think = false; };
   const maxNew = Math.max(20, opts.maxNew ?? (variant === "v2" ? 4096 : 160));
   const v2 = variant === "v2";
   const rawAsk: ShamAsk = opts.ask || ((p, n, t) => shamModeCtx.run(effMode, () => shamGenerateAny(p, n, t, { bypassContentHeuristics: Boolean(opts.ctx.owner) })));
-  // A real thought only when the profile allows it (Sham v2 was never trained to think). Any request that is actual work still
+  // A real thought only when the profile allows it (modes.ts). Any request that is actual work still
   // gets one "working" beat, so a lazily-opened progress card has a first real event even when no tool is called.
   const announceThinking = () => { if (prof.think || prof.thinkAct || requiresProgressCard(opts.text)) opts.onStep?.({ type: "think" }); };
   const ask: ShamAsk = (p, n, t) => { announceThinking(); return rawAsk(p, n, t); };      // direct conversation path
   const rawAgentAsk: (p: string, n: number, t: number, activeTools?: CoderTool[]) => Promise<ShamReply | null> =
     opts.agentAsk || (!opts.ask && v2
-      ? ((p, n, t, activeTools = opts.tools) => shamModeCtx.run(effMode, async () => {
+      ? ((p, n, t, activeTools = opts.tools) => shamModeCtx.run((planThoughtDone(), effMode), async () => {
           // Keep a compatibility fallback during Studio redeploys; the new endpoint is preferred and never routes to v1/Nova.
           const deadline = Date.now() + t;
           const structured = await shamGenerateAgentStep(p, activeTools, n, t, `${opts.ctx.chatId}:${opts.ctx.modelId}`);
