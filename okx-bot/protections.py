@@ -9,6 +9,7 @@ STOP_WINDOW_H, STOP_LIMIT, STOP_PAUSE_H = 12, 2, 12       # 2 stop-outs within 1
 DD_WINDOW_H, DD_LIMIT_PCT, DD_PAUSE_H = 48, 0.08, 24      # realized drawdown > 8% of the amount within 48h pauses 24h
 COOLDOWN_H = 24                                           # no re-entry on the same instrument within 24h of its last close
 WIN_COOLDOWN_H = 2                                        # ... but only 2h when that last close was profitable (a win is not a warning sign)
+FLAT_LOSS_PCT = 0.0025                                    # a close that lost no more than about its fees (not a stop) is flat, not a warning
 LOWPROFIT_DAYS, LOWPROFIT_MIN_TRADES, LOWPROFIT_LOCK_H = 7, 3, 48    # instrument with >= 3 trades and net loss in 7 days: locked 48h
 MAX_TRADES_PER_DAY = 6                                    # entries (opened in the last 24h) per user
 
@@ -16,6 +17,11 @@ MAX_TRADES_PER_DAY = 6                                    # entries (opened in t
 def _is_stop(p: dict) -> bool:
     reason = (p.get("reason_close") or "").lower()
     return "stop" in reason or ("exchange" in reason and (p.get("pnl") or 0) < 0 and "take" not in reason)
+
+
+def _is_flat(p: dict) -> bool:
+    notional = float(p.get("notional") or 0.0)
+    return notional > 0 and not _is_stop(p) and float(p.get("pnl") or 0.0) >= -FLAT_LOSS_PCT * notional
 
 
 SLOW = {
@@ -60,7 +66,7 @@ def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float
     if same:
         last = max(same, key=lambda p: p["exit_ts"])
         cooldown_h = COOLDOWN_H
-        if (last.get("pnl") or 0) > 0:                     # a winning close keeps only a short cooldown
+        if (last.get("pnl") or 0) > 0 or _is_flat(last):    # a winning or break-even close keeps only a short cooldown
             cooldown_h = min(COOLDOWN_H, WIN_COOLDOWN_H)
         if now_ms - last["exit_ts"] < cooldown_h * HOUR:
             return False, "prot_cooldown"
