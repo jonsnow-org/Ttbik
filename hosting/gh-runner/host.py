@@ -856,6 +856,39 @@ def local_status(token: str) -> dict:
         return {"phase": f"unreachable:{type(e).__name__}:{getattr(e, 'code', '')}:{body}"}
 
 
+def stop_earlier_qalam(script: str = "qalam/serve/server.py", grace_s: float = 15.0) -> int:
+    """Live 2026-12-29: an earlier Qalam server outlived «pkill» (a plain TERM, not waited for), kept port 7865, every new one died on «Address already in use» and the host was
+    restarted every ~12 minutes. Stop every earlier server and WAIT until it is gone (KILL when TERM is not enough). Returns how many were stopped."""
+    me = os.getpid()
+    old = []
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) == me:
+            continue
+        try:
+            argv = (d / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if any(a.decode(errors="ignore").endswith(script) for a in argv):      # the server's own argument, not a shell that mentions it
+            old.append(int(d.name))
+
+    def running(pid: int) -> bool:
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except (OSError, IndexError):
+            return False
+
+    for sig, wait in ((15, grace_s), (9, 5.0)):
+        for pid in [p for p in old if running(p)]:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+        end = time.time() + wait
+        while time.time() < end and any(running(p) for p in old):
+            time.sleep(0.2)
+    return len(old)
+
+
 def launch_qalam(token: str) -> subprocess.Popen:
     """Qalam's own server (qalam/serve/server.py, stdlib; torch is imported only at the first message). The key is the host's derived token, CRON_SECRET never enters the box."""
     sh(f"{sys.executable} -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch", check=False)
@@ -864,7 +897,9 @@ def launch_qalam(token: str) -> subprocess.Popen:
     state.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in ("CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN") and not k.startswith("HOST_TOKEN")}
     env.update(QALAM_PORT=str(PORT), QALAM_KEY=token, QALAM_STATE_DIR=str(state), QALAM_THREADS=os.environ.get("QALAM_THREADS", "2"), PYTHONUNBUFFERED="1")
-    sh("pkill -f 'qalam/serve/server.py' || true", check=False)
+    stopped = stop_earlier_qalam()
+    if stopped:
+        log(f"stopped {stopped} earlier qalam server(s)")
     p = subprocess.Popen([sys.executable, str(ROOT / "qalam/serve/server.py")], env=env, stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "qalam"))
     log(f"qalam server started on {PORT}")
     return p
