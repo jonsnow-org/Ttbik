@@ -333,3 +333,12 @@ def report(store, now_ms: int) -> dict:
         "lifetime": state.get("lifetime") if isinstance(state.get("lifetime"), dict) else {},
         "probation_active": bool(probation),
     }
+
+
+# owner decision Dec 30 2026: residual momentum trades live in Auto outside this governor.
+# It is the only exception; this module's rules for every other method are unchanged.
+OWNER_EXEMPT = {"resmom": "owner decision Dec 30 2026"}
+
+
+def owner_exempt(strategy_id: str) -> bool:
+    return strategy_id in OWNER_EXEMPT

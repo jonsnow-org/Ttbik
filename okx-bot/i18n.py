@@ -393,12 +393,12 @@ TXT["en"].update({
 
 # ---- copy-trading method + portfolio auto mode ----
 TXT["ar"].update({
-    "strat_copy": "👥 نسخ المتداولين", "name_copy": "نسخ المتداولين",
+    "strat_copy": "👥 نسخ المتداولين", "name_copy": "نسخ المتداولين", "name_resmom": "الزخم المتبقي",
     "desc_copy": "👥 نسخ المتداولين: يتابع البوت متداولين معلنين في نسخ التداول على OKX (يختار من سجلّهم العلني الذي يتحقق منه بنفسه: 15 صفقة على الأقل ومتوسط صافٍ موجب بعد الرسوم) وعندما يفتح أحدهم صفقة يفتح البوت صفقة مماثلة بحجمه هو ووقف خسارة ثابت 8% على المنصة، ويغلقها حين يغلق المتداول صفقته. اختبار على 90 يوماً: عامل الربح 1.56 بوقف 8% (1.82 في النصف الأول و1.29 في الثاني) وزال الأفضل مع وقف 2-3%. ليس مضموناً، وهو لا ينسخ بوتات مغلقة مثل جروك لأنها لا تنشر صفقاتها.",
     "strat_auto": "🤖 تلقائي (يقسّم المبلغ)", "name_auto": "التلقائي",
 })
 TXT["en"].update({
-    "strat_copy": "👥 Copy traders", "name_copy": "Copy traders",
+    "strat_copy": "👥 Copy traders", "name_copy": "Copy traders", "name_resmom": "Residual momentum",
     "desc_copy": "👥 Copy traders: the bot follows public OKX copy-trading lead traders (picked from their public history, which it checks itself: at least 15 trades and a positive net mean after fees). When one opens a position the bot opens a similar one at its own size with a fixed 8% exchange-side stop, and closes it when the lead closes theirs. 90-day test: profit factor 1.56 with the 8% stop (1.82 first half, 1.29 second half); the edge vanished with a 2-3% stop. Not guaranteed. It cannot copy closed bots such as Grok because they publish no trades.",
     "strat_auto": "🤖 Auto (splits your amount)", "name_auto": "Auto",
 })

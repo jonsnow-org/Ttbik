@@ -646,3 +646,39 @@ The grid never reached the exchange minimum from its 12% sleeve, even at 1000 US
 Hourly replay 2022-2026 with the live entry rule: 4 cells vs the old 2w/1.5% (about 18): BTC+ETH+SOL PF 1.25 vs 1.11
 (1.08 vs 0.95 with 0.2% extra cost per grid), better on each of BTC, ETH, SOL and DOGE; DOGE added. 2023 lost and 2024 was
 flat to losing in every variant. Cell count chosen on the same data.
+
+## 2026-12-30: residual momentum live in Auto (owner decision Dec 30 2026)
+
+`resmom` (`resmom.py`) is a permanent live sleeve of the three Auto modes on OKX accounts. It does **not** pass the full
+acceptance rule (PF >= 1.30 in only 2 of 5 years). The owner decided on Dec 30 2026 to run it live anyway; the exception
+covers this method alone (`strategy_governor.OWNER_EXEMPT`).
+
+**Rule.** Daily UTC bars. Universe: the 40 most liquid crypto USDT perpetuals (OKX instCategory 1) by 30-day median quote
+volume, above 2M USDT, listed at least 90 days; pegged and legacy tickers excluded; LAB is ranked but never held.
+Market = equal-weight mean log return (clipped at 50%) of the previous day's 20 most liquid. Residual = return minus the
+previous day's 60-day beta times the market. Score = 28-day sum of residuals / their 30-day standard deviation.
+Weekly: long the top 4, short the bottom 4; a holding stays while inside the top 8 of its side. Fixed stop at 3x the
+30-day daily volatility, between 3% and 50%. A stopped or missed target is retried on the next day.
+
+**Size.** 0.15% of the account per position, 1.2% for the sleeve, smallest contract allowed up to 0.5%. The other Auto
+perpetual methods (including copy and deepdip) get 60% of their risk budget and of their smallest-contract allowance.
+Grids, spot sleeves, single methods and manual trades are unchanged. Daily loss cap, kill switch, leverage cap, the 3%
+portfolio risk cap and the gross exposure cap are unchanged and shared.
+
+**Evidence** (OKX archive including delisted coins, fees, slippage, funding and contract minimums, 70 USDT, mean of the
+seven weekdays). At 0.3% risk: 2025-26 PF 1.44, 0.84%/month, drawdown 9.2%, 17 trades/month; 2022-24 PF 1.28. Yearly PF
+0.83, 1.70, 1.11, 1.15, 1.80. At the live 0.15%: 2025-26 PF 1.40, 0.38%/month, drawdown 5.9%, 14 trades/month.
+On the bot's own coin list alone PF was 1.09, which is why the full universe is used. All 2025-26 profit came from shorts,
+and 28 days was the best of its neighbours.
+
+**Combined estimate.** 0.6 x the equity curve of the wider book of PR #2396 plus the sleeve curve: 0.98%/month in both
+cases, drawdown 10.1% -> 7.9% (2025-26); 2.75% -> 2.19%/month, 15.7% -> 9.9% (2023-24). That baseline is #2396's
+configuration, not the configuration before it, and it ignores shared coins and the shared 3% cap.
+
+Replaying the cut with real contract sizes (other methods only, 2025-26): before #2396 0.39% -> 0.34%/month, drawdown
+7.5% -> 6.3%; with #2396 1.01% -> 0.51%, 10.2% -> 9.3%. In 2023-24: 2.90% -> 1.45% and 2.61% -> 2.57%.
+
+**Differences from the replay.** One weekday (decide on Wednesday's close). Coins delisted inside the lookback are absent
+from the market factor. Leverage is lowered so liquidation stays about twice as far as the stop. Spread, funding and OI
+entry checks apply, with a depth floor scaled to the order. The volatility and correlation overlay is not applied to this
+sleeve. Loss guards are shared with the account; slots and the daily trade count are separate. No future profit is implied.

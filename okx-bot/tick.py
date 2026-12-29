@@ -24,6 +24,7 @@ async def main():
         # A scheduled one-shot process exits immediately after main tick work.
         # Flush only after every existing position has already been managed.
         await engine.await_forward_paper()
+        await engine.resmom.flush()
         print(f"tick done, users processed: {n}")
 
 

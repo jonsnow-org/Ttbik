@@ -78,3 +78,7 @@ def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float
     if opened_last_24h >= MAX_TRADES_PER_DAY:
         return False, "prot_frequency"
     return True, "ok"
+
+
+# Residual momentum opens up to its eight positions on rebalance day; loss guards and cooldowns are the usual ones.
+PROFILES["resmom"] = {**SLOW, "max_per_day": 8}
