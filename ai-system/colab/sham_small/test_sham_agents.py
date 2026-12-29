@@ -53,6 +53,21 @@ class ChildrenTest(unittest.TestCase):
                 self.assertEqual(C.run_tool_call(computer, {"name": name, "arguments": {"command": "ls"}}), "ok")
         self.assertEqual(seen, [("browser", "t-embedded"), ("desktop", "t-embedded"), ("computer_run", "t-embedded")])
 
+    def test_each_user_has_their_own_computer_and_an_unknown_one_gets_a_throwaway(self):
+        import sham_studio_chat as S
+        text, modes = S.split_modes("[[sham sid=0123456789abcdef temp=0.2]]\nhello")
+        self.assertEqual((text, modes["sid"]), ("hello", "0123456789abcdef"))
+        self.assertNotIn("sid", S.split_modes("[[sham sid=../../x]]\nhello")[1])
+        mine, temp = S.session_computer("0123456789abcdef")
+        other, _ = S.session_computer("fedcba9876543210")
+        self.assertFalse(temp)
+        self.assertNotEqual(mine.home, other.home)
+        one, temp_one = S.session_computer("")
+        two, _ = S.session_computer("")
+        self.assertTrue(temp_one)
+        self.assertNotEqual(one.home, two.home)
+        self.assertFalse(one.embedded)
+
 
 if __name__ == "__main__":
     unittest.main()

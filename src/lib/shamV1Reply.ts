@@ -54,7 +54,7 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
     if (w && looksLikeDebris(w)) { trace?.(`${name}: debris discarded (${w.length} chars)`); return ""; }
     return w;
   };
-  // Evidence from the live traces (2026-11-30): chat_memory answers null on this Studio (no such endpoint); a plain chat_auto sample often came back as a bare tool call or debris,
+  // Evidence from the live traces (2026-11-30): chat_memory answered null (the endpoint had been lost from app.py; restored 2026-12-29); a plain chat_auto sample often came back as a bare tool call or debris,
   // while the calm samples (temp header + text=1, no tools) gave words. So the calm samples go first and the plain call is the last try.
   // The model decides whether its answer is words, a picture, a sound or a video (generate_any with the plain message, no text=1 header): when it answers with media that IS the answer.
   // Verified live 2026-12-06: «قم بتوليد صورة ارنب» through generate_any returns an image (16 s); the words-only chain below used to throw it away and say nothing understood.
@@ -73,7 +73,7 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
     }
   }
   let out = "";
-  if (memArgs && process.env.SHAM_V1_CHAT_MEMORY === "1") out = await good("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }));
+  if (memArgs && process.env.SHAM_V1_CHAT_MEMORY !== "0") out = await good("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("chat_auto calm 0.30", () => shamChatAuto(calm(0.3), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("generate_any calm 0.20", () => shamGenerateAny(calm(0.2), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("chat_auto plain", () => shamChatAuto(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));

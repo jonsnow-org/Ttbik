@@ -348,15 +348,16 @@ def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str
     Text unless the MODEL itself starts a picture / sound / clip: see the module docstring."""
     from sham_decoding import chat_prompt_ids
     from sham_studio_chat import build_user_text, studio_generate
-    stripped = prompt.strip()
     from sham_studio_chat import split_modes
+    said = split_modes(prompt)[0]               # the app's header line (settings, user key) is not part of what the user said
+    stripped = said.strip()
     if split_modes(prompt)[1].get("text"):      # words only: the app retries this way after the model's own first choice (a picture) failed the quality gate on a plain message
         return {"type": "text", "text": studio_generate(model, tokenizer, prompt, max_new_tokens, today)}
     if stripped.startswith("#pmedia "):      # diagnostic for the owner: how likely is it that the model, by itself, starts a picture / sound / clip for this text?
         return {"type": "text", "text": media_preference(model, tokenizer, stripped[8:], today)}
     if stripped == "#info" or stripped.startswith("#raw "):
         return {"type": "text", "text": studio_generate(model, tokenizer, prompt, max_new_tokens, today)}
-    ids = tokenizer.encode(build_user_text(prompt, today))[-384:]
+    ids = tokenizer.encode(build_user_text(said, today))[-384:]
     wrapped = chat_prompt_ids(ids)
     first = choose(model, wrapped, tokenizer.vocab_size)
     guard = media_model or (lambda: contextlib.nullcontext(model))

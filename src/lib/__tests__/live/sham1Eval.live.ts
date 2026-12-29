@@ -1,6 +1,6 @@
 /** LIVE read-only eval of Sham 1's own writing (no reply chain, no tools): raw generation on fixed prompts by kind, so its weak points are read from what it writes. Writes nothing. */
 import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
-import { shamGenerateAny, shamLastFailure, shamVariant } from "@/lib/shamStudio";
+import { shamChatMemory, shamGenerateAny, shamLastFailure, shamVariant } from "@/lib/shamStudio";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 import { qalamChat } from "@/lib/qalamHost";
 
@@ -46,6 +46,19 @@ it("Sham 1 several at once", async () => {
     console.log(`S1EVAL | serial | total ${Date.now() - t0}ms | ${serial.join(" , ")}`);
     t0 = Date.now(); const together = await Promise.all(qs.map(one));
     console.log(`S1EVAL | together | total ${Date.now() - t0}ms | ${together.join(" , ")}`);
+  });
+});
+
+// Sham 1's per-user memory (restored 12-29): say a fact, then ask for it; another user must not get it.
+it("Sham 1 remembers", async () => {
+  await syncEndpointEnv();
+  await shamVariant.run("v1", async () => {
+    const ask = async (userId: string, q: string) => {
+      const r = await shamChatMemory(q, { userId, history: [], summary: "", facts: {} }, 60, 90_000).catch(() => null);
+      return r ? `${r.type}: ${String((r as any).text || "").replace(/\s+/g, " ").slice(0, 160)}` : `null (${shamLastFailure?.() ?? ""})`;
+    };
+    const me = `eval-${Date.now()}`;
+    for (const [who, q] of [[me, "اسمي سامي وأعيش في حلب"], [me, "ما اسمي؟"], [`${me}-other`, "ما اسمي؟"], [me, "انسَ معلوماتي"]]) console.log(`S1EVAL | memory | ${who === me ? "same" : "other"} | ${q} | ${await ask(who, q)}`);
   });
 });
 

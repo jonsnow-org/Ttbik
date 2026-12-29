@@ -1472,6 +1472,68 @@ def generate_text(prompt: str, max_new_tokens: float = 60) -> str:
     return tok.decode(new)
 
 
+def _memory():
+    """Sham 1's own per-user memory (sham_memory.py). None for Sham Pro (its turns come with the conversation) or when it cannot load."""
+    if _V2:
+        return None
+    if not Path("/mnt/workspace").is_dir():                 # a host running from the repository: /tmp would forget everyone at each reboot
+        os.environ.setdefault("SHAM_MEMORY_DIR", str(Path.home() / ".sham_memory"))
+    try:
+        import sham_memory
+    except Exception as exc:  # noqa: BLE001
+        print(f"sham_memory unavailable ({type(exc).__name__})", flush=True)
+        return None
+    return sham_memory if sham_memory.memory_enabled() else None
+
+
+def chat_memory(prompt: str, max_new_tokens: float = 60, user_id: str = "", history: str = "", summary: str = "", facts: str = "") -> str:
+    """chat_auto WITH the user's memory: recent turns, the site's summary and facts, older turns recalled by meaning. Without a user id it answers like chat_auto.
+    (Wired 2026-10-14, then lost from this file in a later merge while sham_memory.py and the app's call stayed; restored 2026-12-29.)"""
+    mem = _memory()
+    who = (user_id or "").strip()
+    if mem is None or not who:
+        return chat_auto(prompt, max_new_tokens)
+    if mem.is_forget_command(prompt):
+        mem.UserMemory(who).forget()
+        return json.dumps({"type": "notice", "text": "تم. حذفت كل ما أتذكّره عنك.", "forgotten": True, "route": "forget"}, ensure_ascii=False)
+    if STATE["phase"] != "ready" or prompt.strip().startswith("#"):
+        return chat_auto(prompt, max_new_tokens)
+
+    def parsed(text, default):
+        try:
+            value = json.loads(text) if (text or "").strip() else default
+            return value if isinstance(value, type(default)) else default
+        except ValueError:
+            return default
+
+    import serve
+    turns = None
+    if (history or "").strip():
+        turns = [{"q": str(t.get("q", ""))[:2000], "a": str(t.get("a", ""))[:2000]} for t in parsed(history, []) if isinstance(t, dict)][-60:]
+    if not _LOCK.acquire(timeout=_busy_wait()):
+        return _busy()
+    try:
+        res = mem.memory_answer(serve._state["model"], serve._state["text_tokenizer"], who, prompt, int(max(1, min(200, max_new_tokens))),
+                                history=turns, summary=(summary or "")[:1500], site_facts=parsed(facts, {}))
+    except Exception as exc:  # noqa: BLE001
+        print(f"chat_memory failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+        res = None
+    finally:
+        _LOCK.release()
+    if res is None or (res.get("type") == "text" and not res.get("text")):
+        return chat_auto(prompt, max_new_tokens)
+    res["route"] = "memory"
+    return json.dumps(res, ensure_ascii=False)
+
+
+def memory_forget(user_id: str) -> str:
+    """Delete everything the model keeps for this user."""
+    mem = _memory()
+    who = (user_id or "").strip()
+    gone = bool(mem.UserMemory(who).forget()) if mem and who else False
+    return json.dumps({"type": "notice", "forgotten": gone}, ensure_ascii=False)
+
+
 def build_ui():
     import gradio as gr
     chat = gr.Interface(generate_text, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)],
@@ -1508,8 +1570,12 @@ def build_ui():
     auto = gr.Interface(chat_auto, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
                         api_name="chat_auto", flagging_mode="never", concurrency_limit=8)
     st = gr.Interface(status, None, gr.Textbox(label="status"), api_name="status", flagging_mode="never")
-    interfaces = [chat, anyk, media, legacy, read, web, auto, st]
-    labels = ["شام", "شام (نص أو وسائط)", "وسائط بطلب", "وسائط (واجهة قديمة)", "فهم وسائط", "بحث حي", "رسالة عادية (توجيه تلقائي)", "الحالة"]
+    remember = gr.Interface(chat_memory, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60), gr.Textbox(label="user_id"),
+                                          gr.Textbox(label="history"), gr.Textbox(label="summary"), gr.Textbox(label="facts")],
+                            gr.Textbox(label="json"), api_name="chat_memory", flagging_mode="never", concurrency_limit=8)
+    forget = gr.Interface(memory_forget, [gr.Textbox(label="user_id")], gr.Textbox(label="json"), api_name="memory_forget", flagging_mode="never")
+    interfaces = [chat, anyk, media, legacy, read, web, auto, remember, forget, st]
+    labels = ["شام", "شام (نص أو وسائط)", "وسائط بطلب", "وسائط (واجهة قديمة)", "فهم وسائط", "بحث حي", "رسالة عادية (توجيه تلقائي)", "محادثة بذاكرة", "مسح الذاكرة", "الحالة"]
     if _V2:
         native_chat = gr.Interface(
             generate_chat,
