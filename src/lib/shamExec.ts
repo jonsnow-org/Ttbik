@@ -280,6 +280,15 @@ async function publishComputerChanges(
 /** GitHub tools that only READ: they work on public repositories without a linked account (live 2026-12-17: «حلّل مستودعي ttbik» ended on a tool error). */
 export const SHAM_GITHUB_READ_TOOLS: ReadonlySet<string> = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci"]);
 
+const LIST_WHOLE = 200;
+/** A large repository listed whole was 4,000 lines the model then had to read: on a CPU body the next step never finished (live 2026-12-29). The root first, a folder on request. */
+export function repoTop(paths: string[], truncated = false): string {
+  const roots = paths.filter((p) => !p.includes("/"));
+  const dirs = new Map<string, number>();
+  for (const p of paths) if (p.includes("/")) { const d = p.slice(0, p.indexOf("/")); dirs.set(d, (dirs.get(d) || 0) + 1); }
+  return `${paths.length} files${truncated ? " (truncated)" : ""} — the root only; give path=<folder> to list one folder\nfolders: ${[...dirs].map(([d, n]) => `${d}/ (${n})`).join(", ")}\nroot files: ${roots.join(", ") || "-"}`;
+}
+
 async function githubTool(ctx: ShamCtx, name: string, a: Record<string, any>): Promise<string> {
   if (!ctx.githubToken && !SHAM_GITHUB_READ_TOOLS.has(name)) return "error: GitHub is not connected in this chat";
   if (!repoOk(a.repo)) return "error: repo must be owner/name";
@@ -293,7 +302,7 @@ async function githubTool(ctx: ShamCtx, name: string, a: Record<string, any>): P
       }
       const r = await gh(ctx, "GET", `${R}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
       const items = (r.data?.tree || []).filter((x: any) => x.type === "blob").map((x: any) => x.path);
-      return clip(`${items.length} files${r.data?.truncated ? " (truncated)" : ""}\n${items.slice(0, 1500).join("\n")}`);
+      return clip(a.all || items.length <= LIST_WHOLE ? `${items.length} files${r.data?.truncated ? " (truncated)" : ""}\n${items.slice(0, 1500).join("\n")}` : repoTop(items, Boolean(r.data?.truncated)));
     }
     case "github_read_files": {
       const paths = Array.isArray(a.paths)
@@ -343,7 +352,7 @@ async function githubTool(ctx: ShamCtx, name: string, a: Record<string, any>): P
         dirs = root.data.filter((x: any) => x.type === "dir").map((x: any) => String(x.path)).slice(0, 40);
         files = roots; roots = roots.slice(0, 40);
       } else {
-        const top = await githubTool(ctx, "github_list_files", { repo: a.repo, path: "" });
+        const top = await githubTool(ctx, "github_list_files", { repo: a.repo, path: "", all: true });
         files = top.split("\n").slice(1).map((f) => f.trim());
         roots = files.filter((f) => !f.includes("/")).slice(0, 40); dirs = [...new Set(files.filter((f) => f.includes("/")).map((f) => f.split("/")[0]))].slice(0, 40);
       }
