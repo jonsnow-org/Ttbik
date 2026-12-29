@@ -152,6 +152,23 @@ def hides_positions(rows: list[dict] | None) -> bool:
     return bool(rows) and not any(r.get("instId") for r in rows)
 
 
+def holds_losers(closed_mean: float, closed_n: int, rows: list[dict] | None) -> bool:
+    """A record of closed trades looks good while the losers are simply kept open. True when the open positions are, on
+    average, past our own stop, or when closing them now would erase the trader's positive average."""
+    open_rets = []
+    for r in rows or []:
+        try:
+            entry, mark = float(r["openAvgPx"]), float(r["markPx"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if r.get("instId") and entry > 0 and mark > 0:
+            open_rets.append((-1 if r.get("posSide") == "short" or float(r.get("subPos") or 0) < 0 else 1) * (mark / entry - 1))
+    if not open_rets:
+        return False
+    total = closed_mean * closed_n + sum(x - COST for x in open_rets)
+    return sum(open_rets) / len(open_rets) < -STOP_PCT or total / (closed_n + len(open_rets)) <= 0
+
+
 async def refresh(get) -> list[str]:
     """Rebuild the followed list from public data. `get(path, params, ttl)` is marketdata._get."""
     cands: dict[str, dict] = {}
@@ -179,6 +196,9 @@ async def refresh(get) -> list[str]:
         rows = (await current_positions(get, [item[0]])).get(item[0])
         if hides_positions(rows):
             log.debug("lead trader %s hides open positions", item[0])
+            continue
+        if holds_losers(item[1], item[2], rows):
+            log.debug("lead trader %s is holding large open losses", item[0])
             continue
         chosen.append(item)
         await asyncio.sleep(0.1)

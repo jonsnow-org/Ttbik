@@ -21,8 +21,8 @@ services:
       - /var/lib/ttbik/okxbot:/data            # per-user OAuth state + SQLite; mode 700
       - /var/lib/ttbik/okxbot-machine-id:/etc/machine-id:ro              # created once by deploy.sh, kept across rebuilds
       - /var/lib/ttbik/okxbot-machine-id:/var/lib/dbus/machine-id:ro
-    mem_limit: 384m
-    cpus: 0.5
+    mem_limit: 768m
+    cpus: 1.0
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     logging:
