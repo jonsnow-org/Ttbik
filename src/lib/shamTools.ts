@@ -216,6 +216,8 @@ export function validateShamCall(call: CoderToolCall, tools: CoderTool[]): strin
 
 /** A `<tool_call>` that is still in the words after parsing is a call Sham tried to write and did not get right (bad JSON, unknown tool). */
 export function brokenCallAttempt(leftover: string): boolean {
+  // the tool list's own line given back as the answer («computer_run(command, cwd?)», live 2026-12-29 on a desktop request): a call named, never made
+  if (/^[\s"'`«]*(?:[a-z]+_[a-z_]+|desktop|browser|delegate)\([^()\n"']*\)[\s"'`».]*$/.test(leftover)) return true;
   // also a call that was CUT OFF by the Studio's answer limit (`{"name": "sandbox_write_file", "arguments": {"path": ...` with no end): it is shown to the user as raw JSON otherwise
   return /<tool_call>|<function=[\w.-]+>/.test(leftover) || /^\s*(?:(?:شام|sham)\s*[:：]\s*)?(?:```(?:json)?\s*)?\{\s*"(?:name|tool)"\s*:\s*"[A-Za-z_][\w-]*"/i.test(leftover);
 }

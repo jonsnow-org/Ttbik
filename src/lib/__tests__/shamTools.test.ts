@@ -132,3 +132,13 @@ describe("Sham Pro default sampling is colder than Sham 1's (live suite 2026-12-
     expect(shamKnobs(undefined, "v2").temperature).toBe(0.3);
   });
 });
+
+describe("a tool's signature given back as the answer", () => {
+  it("counts as a broken call, words that mention a tool do not", async () => {
+    const { brokenCallAttempt } = await import("@/lib/shamTools");
+    expect(brokenCallAttempt('"computer_run(command, cwd?)"')).toBe(true);
+    expect(brokenCallAttempt("desktop(action, app?, url?)")).toBe(true);
+    expect(brokenCallAttempt("شغّلت الأمر بواسطة computer_run(command) ونجح.")).toBe(false);
+    expect(brokenCallAttempt("النتيجة print(5)")).toBe(false);
+  });
+});
