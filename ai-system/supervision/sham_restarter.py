@@ -242,6 +242,8 @@ def resolve_tracks(api, tracks: list[str], workdir: Path, log=print) -> dict[str
 EXTRA_KERNELS = {
     # Owner's order 2026-12-09 (path A): Sham 1 trains in ONE line: this notebook, one checkpoint dataset (sham-one-checkpoint) that is also what the served Sham 1 loads.
     "jonsnowjonsnow/sham-one": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_one",
+    # 2026-12-29 (owner: train the fast writer in parallel): Sham 1's answer writer, free CPU only, its own dataset; it serves nothing.
+    "jonsnowjonsnow/sham-answer-writer": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_answer_writer",
     # (2026-11-23, owner: Kaggle is only for the original Sham; Sham Pro and Nova train on the Chinese ModelScope) the Sham v2 base notebook is no longer watched or pushed.
     # 2026-11-29 (owner: "the monitor cycles the notebooks, add them"): Sham Pro's focused stages join the cycle (CPU only, resume from their own lineage dataset).
     "jonsnowjonsnow/sham-v2-tools-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_tools",
