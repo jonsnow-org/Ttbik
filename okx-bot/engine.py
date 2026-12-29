@@ -84,7 +84,7 @@ def _seed_oi_history(md, snapshot_store, now_ms: int) -> None:
 COST = 0.0014            # paper round-trip cost (fee + slippage), the same figure used in every backtest
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
 FRESH_MS = 18 * HOUR_MS  # a daily signal is acted on only within 18 h of the bar's close
-BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS}
+BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS, "15m": HOUR_MS // 4}
 # auto = leveraged perps (<=3x); auto1x = no leverage (1x perps and grid); both may use the Patient spot sleeve. auto_smart = the bot picks one of the two
 AUTO_IDS = ("auto", "auto1x", "auto_smart")
 SMART_MIN_CONFIDENCE = 60.0        # leverage only in a clear BTC trend; fixed beforehand, never tuned
@@ -117,7 +117,7 @@ def is_auto(u) -> bool:
     return str(u.get("strategy") or "") in AUTO_IDS
 
 
-FRESH = {"1D": FRESH_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}   # a signal older than this is stale (the move already happened)
+FRESH = {"1D": FRESH_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000, "15m": 10 * 60_000}   # a signal older than this is stale (the move already happened)
 HISTORY = 300            # candles per request (OKX maximum); the backtests use the same depth
 
 
@@ -164,7 +164,10 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
             if now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
                 stats["stale"] += 1
                 return sid, None
-            sig = strat.signal_from(inst, cs)
+            if getattr(strat, "live", False):              # judged against the current price, not a closed bar
+                sig = strat.live_signal(inst, cs, prices.get(inst) or 0.0)
+            else:
+                sig = strat.signal_from(inst, cs)
             if not sig:
                 stats["no_signal"] += 1
                 return sid, None
@@ -176,6 +179,8 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
             }
             if hasattr(md, "derivatives_context"):
                 context = await md.derivatives_context(inst)
+                if getattr(strat, "catches_unwind", False) and context.get("oi_change_10m_pct") is None:
+                    context = {**context, "oi_change_10m_pct": 0.0}     # a crash cannot wait 10 minutes of history
                 if snapshot_store is not None:
                     try:
                         sample_key = context.get("oi_sample_ts")
@@ -186,6 +191,8 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                     except Exception:
                         log.warning("market-context snapshot write failed for %s", inst)
                 allowed, scale, reason = intelligence.evaluate_derivatives_signal(sig.side, context)
+                if not allowed and getattr(strat, "catches_unwind", False) and reason in ("open_interest_unwind", "adverse_order_flow"):
+                    allowed, scale, reason = True, 0.7, "crash_entry"     # expected in a crash; spread, depth, funding still apply
                 snapshot.update({"derivatives": context, "allowed": bool(allowed),
                                  "risk_scale": float(scale), "gate_reason": reason})
                 if not allowed:
@@ -232,6 +239,13 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
             log.warning("signal scan %s failed: %s", inst, e)
             return sid, None
 
+    prices: dict[str, float] = {}
+    if getattr(md, "get_ok", None) is not None:             # one bulk request for every perpetual (test doubles have none)
+        try:
+            prices = {r["instId"]: float(r["last"]) for r in
+                      await md.get_ok("/api/v5/market/tickers", {"instType": "SWAP"}, ttl=5.0) if r.get("last")}
+        except Exception:
+            log.warning("live prices unavailable; live-price strategies skipped this tick")
     out: dict[str, list] = {sid: [] for sid in REGISTRY}
     jobs = [one(sid, strat, inst) for sid, strat in REGISTRY.items() for inst in strat.instruments]
     for sid, sig in await asyncio.gather(*jobs):
@@ -614,7 +628,7 @@ async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: floa
 
 
 # ---------------------------------------------------------------- quantitative overlay and trailing stops
-CLOSED_BAR_STRATEGIES = ("trend", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "indicators")     # size these on closed bars only
+CLOSED_BAR_STRATEGIES = ("deepdip", "trend", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "indicators")     # size these on closed bars only
 
 
 async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
@@ -1634,6 +1648,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
                 reserved_exposure: float = 0.0, apply_learning: bool = True, level: float = 1.0) -> bool:
     """Size against the strategy sleeve, learned strategy quality and whole-portfolio budgets."""
     uid, L = u["tg_id"], u["lang"]
+    if getattr(strat, "whole_account", False):
+        sleeve_share = None
     alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None else 1.0)
     price = await md.last_price(sig.inst)
     if (sig.side == "long" and price <= sig.stop) or (sig.side == "short" and price >= sig.stop):
@@ -2516,6 +2532,7 @@ def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, dec
                     len(local_sigs.get("copy", [])),
                     len(local_sigs.get("grid", [])),
                     breakout_signals=len(local_sigs.get("breakout4h", [])),
+                    deepdip_signals=len(local_sigs.get("deepdip", [])),
                     volume_signals=len(local_sigs.get("volume4h", [])),
                     breakout_alt_signals=len(local_sigs.get("breakout_alt", [])),
                     momentum_x_signals=len(local_sigs.get("momentum_x", [])),
@@ -2641,6 +2658,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         len(sigs.get("copy", [])),
         len(sigs.get("grid", [])),
         momentum4h_signals=len(sigs.get("momentum4h", [])),
+        deepdip_signals=len(sigs.get("deepdip", [])),
         pro_promoted=pro_promoted,
         pro_probation=pro_probation,
         indicator_signals=len(sigs.get("indicators", [])),

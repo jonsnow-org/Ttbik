@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import asyncio
 import time
 from dataclasses import dataclass
 
@@ -24,16 +25,35 @@ class Candle:
     vq: float    # quote volume
 
 
+_gates: dict = {}
+
+
+def _gate() -> asyncio.Semaphore:
+    """One limiter per event loop."""
+    loop = asyncio.get_running_loop()
+    if loop not in _gates:
+        _gates[loop] = asyncio.Semaphore(16)
+    return _gates[loop]
+
+
 async def _get(path: str, params: dict, ttl: float = 30.0) -> list:
     key = (path, tuple(sorted(params.items())))
     now = time.time()
     hit = _cache.get(key)
     if hit and now - hit[0] < ttl:
         return hit[1]
-    async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.get(BASE + path, params=params)
-        r.raise_for_status()
-        data = r.json().get("data", [])
+    async with _gate():                                    # OKX allows 40 candle requests per 2 s per address
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        async with httpx.AsyncClient(timeout=15) as client:
+            for attempt in range(4):
+                r = await client.get(BASE + path, params=params)
+                if getattr(r, "status_code", 200) != 429:
+                    break
+                await asyncio.sleep(0.5 * (attempt + 1))
+            r.raise_for_status()
+            data = r.json().get("data", [])
     _cache[key] = (now, data)
     return data
 

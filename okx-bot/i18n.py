@@ -1177,12 +1177,14 @@ TXT["en"].update({
 
 # ---- volume breakout (under watch) and the two signal-only ideas ----
 TXT["ar"].update({
+    "name_deepdip": "صيّاد الانهيار",
     "strat_volume4h": "📊 اختراق الحجم (برافعة حتى 3x)", "name_volume4h": "اختراق الحجم",
     "name_momentum_x": "الزخم القوي", "name_trend_x": "الاتجاه المفلتر",
     "desc_volume4h": ("📊 اختراق الحجم على 4 ساعات، شراء فقط في صعود BTC، على 10 عملات: قفزة حجم 3 أضعاف ثم وقف متحرك واسع.\n"
                       "• تحت المراقبة: نحو 8 من كل 10 صفقات تخسر خسارة صغيرة، والربح من القليل الباقي. 2025 كانت خاسرة قليلاً."),
 })
 TXT["en"].update({
+    "name_deepdip": "Crash catcher",
     "strat_volume4h": "📊 Volume breakout (leveraged, up to 3x)", "name_volume4h": "Volume breakout",
     "name_momentum_x": "Strong momentum", "name_trend_x": "Filtered trend",
     "desc_volume4h": ("📊 4H volume breakout, long only while BTC trends up, 10 coins: a 3x volume burst, then a wide trailing stop.\n"

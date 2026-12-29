@@ -18,7 +18,7 @@ import httpx
 from marketdata import Candle
 
 BASE = "https://www.okx.com"
-BAR_MS = {"1D": 86_400_000, "4H": 14_400_000, "1H": 3_600_000}
+BAR_MS = {"1D": 86_400_000, "4H": 14_400_000, "1H": 3_600_000, "15m": 900_000}
 
 
 def _fetch(inst: str, bar: str, since_ms: int, client: httpx.Client) -> list[Candle]:
