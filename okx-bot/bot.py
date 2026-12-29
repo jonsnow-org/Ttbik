@@ -108,7 +108,7 @@ def more_kb(L: str, u: dict | None = None) -> ReplyKeyboardMarkup:
         first,
         [t(L, "btn_activity"), t(L, "btn_analytics")],
         [t(L, "btn_plans"), t(L, "btn_help")],
-        [t(L, "btn_connect")],
+        *([[t(L, "btn_connect")]] if u and u["connected"] else []),     # unlinked users have it on the main menu
         [t(L, "btn_home")],
     ])
 
