@@ -8,7 +8,8 @@
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
 import { loadShamPrefs, shamPolicyFor, CATEGORY_AR, type PrefRule } from "@/lib/shamPrefs";
 import { isActionGoal, isSayGoal } from "@/lib/shamFinishGate";
-import { computerFirstRedirect, markRepoOnComputer, repoFromRequest, repoTaskNote } from "@/lib/shamComputerFirst";
+import { computerFirstRedirect, markRepoFailed, markRepoOnComputer, repoFromRequest, repoTaskNote } from "@/lib/shamComputerFirst";
+import { routesNote } from "@/lib/shamRoutes";
 import { docsHintsAfterRepo } from "@/lib/shamGoalHints";
 import { afterCall as stallAfterCall, afterText as stallAfterText, beforeCall as stallBeforeCall, logStall as stallLog, newStallState, recoveryMessage as stallRecovery } from "@/lib/shamStall";
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
@@ -848,14 +849,15 @@ async function shamAgentRunInner(opts: {
         failCount.set(sig, (failCount.get(sig) || 0) + 1);
         if (failCount.get(sig)! >= 3) {
           deadTools.add(c.function.name);
-          messages.push({ role: "user", content: `[تصحيح من المحرك] الأداة ${c.function.name} فشلت ثلاث مرات ولن تُستدعى ثانية في هذه المهمة. أكمل بأداة أخرى، أو أخبر المستخدم أنها لا تعمل الآن ولا تدّعِ أنك استعملتها.` });
+          messages.push({ role: "user", content: `[تصحيح من المحرك] الأداة ${c.function.name} فشلت ثلاث مرات ولن تُستدعى ثانية في هذه المهمة. أكمل بأداة أخرى، أو أخبر المستخدم أنها لا تعمل الآن ولا تدّعِ أنك استعملتها.${routesNote(c.function.name, opts.tools.map((t) => t.function.name), deadTools)}` });
           continue;
         }
       }
       // a step that ended in an error: fix THAT call (live mission 2026-12-12: the clone failed on a mistyped URL and the model went to four web searches instead). A repository clone gets the exact URL.
+      if (failed && c.function.name === "computer_repo") markRepoFailed(opts.ctx.runId);
       if (failed && (messages[messages.length - 1] as { role?: string }).role !== "user") {
         const named = c.function.name === "computer_repo" ? repoFromRequest(opts.text) : "";
-        messages.push({ role: "user", content: `[تصحيح من المحرك] فشلت الخطوة الأخيرة (${c.function.name}) بخطأ. اقرأ رسالة الخطأ وأعد الاستدعاء مصحّحًا؛ لا تتجه إلى بحث الويب بدل إصلاحه.${named ? ` العنوان الصحيح بالضبط: computer_repo(url="https://github.com/${named}")` : ""}` } as CoderMessage);
+        messages.push({ role: "user", content: `[تصحيح من المحرك] فشلت الخطوة الأخيرة (${c.function.name}) بخطأ. اقرأ رسالة الخطأ وأعد الاستدعاء مصحّحًا؛ لا تتجه إلى بحث الويب بدل إصلاحه.${named ? ` العنوان الصحيح بالضبط: computer_repo(url="https://github.com/${named}")` : ""}${routesNote(c.function.name, opts.tools.map((t) => t.function.name), deadTools)}` } as CoderMessage);
       }
       continue;
     }
@@ -1086,6 +1088,7 @@ async function shamAgentRunInner(opts: {
       else if (toComputer) result = toComputer.replace(/^\[harness\]\s*/, "[تصحيح من المحرك] ");
       else try { result = c.function.name === "delegate" ? await runDelegate(c) : await exec(c, opts.ctx); } catch (e) { result = `error: ${(e as Error).message || "tool failed"}`; }
       if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
+      if (c.function.name === "computer_repo" && !skipped && !toComputer && /^error/i.test(String(result))) markRepoFailed(opts.ctx.runId);
       if (c.function.name === "computer_repo" && !skipped && !toComputer && typeof result === "string" && /repository ready in/.test(result)) {
         markRepoOnComputer(opts.ctx.runId);
         if (v2 && opts.ctx.owner) {           // which project does the owner mean? his own words searched over the repository docs, appended to the result (no model step)
