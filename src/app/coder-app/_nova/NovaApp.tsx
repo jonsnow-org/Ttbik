@@ -359,6 +359,7 @@ export function Home({ c, firstName, models, modelsError, modelsLoading, reloadM
             )}
           </>
         )}
+        {c.bind.family === "qalam" && <Card cap={lang === "ar" ? "قلم قيد التدريب: يصله نص رسالتك وحده. الذاكرة والأدوات والمهارات والحاسوب لا تدخل في ردوده بعد." : "Qalam is still training: it receives only your message. Memory, tools, skills and the computer do not reach its replies yet."}>{null}</Card>}
         <Head lang={lang} title={n.highlights} />
         <Card>
           {me.features?.computer && <Row icon="💻" title={`${lang === "ar" ? "حاسوب" : "Computer of"} ${modelName(models, lang)}`} sub={c.bind.computer.home === "embedded"
