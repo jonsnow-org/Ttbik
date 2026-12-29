@@ -574,3 +574,12 @@ Break-even stop after +1R with at most 4 positions per side: 2023-24 +4.59, -6.9
 Break-even values 0.75 to 1.5 all helped. Partial profit taking and a monthly halt did not improve both periods.
 Limits: the simulator moves the stop at bar close (as the bot does); copy trading and the grids are not included; the
 methods themselves were chosen on this data, so absolute results are optimistic.
+
+## 2026-12-29: position counts were the idle cause
+
+On the owner's account all 6 slots were full and 4 shorts were open from 2026-12-28 21:26 to 29 03:35 UTC, so nothing new
+could open, while open positions risked under 2% (limit 3%). Joint simulation of all signal methods, 72 USDT, one book,
+portfolio risk 3%: 6 positions / 4 per side: 2023-24 +3.20/month, 2025-26 -0.62; 12 / 8 (same as 10/6 and 14/8):
++4.52 and -0.22, 22.5 trades a month against 20.6, worst month -7.9 against -6.8, drawdown about the same.
+Changed to 12 / 8. The money-at-risk limit is unchanged. The joint simulation is harsher than the earlier per-group one:
+with current rules 2025-26 is slightly negative, not +1.5.
