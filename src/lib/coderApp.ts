@@ -519,6 +519,8 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       return { ok: true, rules: (await loadPrefs(chatId, db)).map(({ chat_key: _k, ...r }: any) => r) };
     }
     case "tasks": {
+      // a Sham task whose server restarted goes on before stale rows are closed
+      if (db === prismaDb) await import("@/lib/shamRun").then((m) => m.shamResumeLost(chatId)).catch(() => 0);
       await (await import("@/lib/coderTasks")).reapStaleTasks(chatId, db);
       const scope = await taskScope(chatId, (await loadState(chatId, db)).model, selectedModel, db);
       const tasks = await scope(await listTasks(chatId, { limit: Number(body.limit) || 30, before: body.before || undefined }, db));

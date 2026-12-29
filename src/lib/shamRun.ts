@@ -1,6 +1,6 @@
 import type { Db } from "@/lib/runSteer";
 import { addRunNote, isStopMessage, runningShamRun, stopRunningRun, takeRunNotes } from "@/lib/runSteer";
-import { shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
+import { shamCheckpoint, shamClaimLostRuns, shamClearCheckpoint, shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
 import { stepStart, stepEnd, renderSteps, type StepLog } from "@/lib/stepStream";
 import type { ShamAgentResult, ShamStepEvent } from "@/lib/shamAgent";
 import type { ShamReply } from "@/lib/shamStudio";
@@ -129,6 +129,29 @@ export async function shamKickNextLeg(botId: string, chatId: number, runId: stri
   } catch (e) {
     return { ok: false, uncertain: true, reason: String((e as Error)?.message || e).slice(0, 140) };
   }
+}
+
+const SHAM_RESUMES = 2;
+/** Long tasks survive a server restart: a lost leg is saved again and handed to a new one. Called on the tick, on the chat's next message and when the app asks for the task list.
+ *  Returns how many were taken up again. Never throws. */
+export async function shamResumeLost(chatId?: number): Promise<number> {
+  let taken = 0;
+  try {
+    for (const { run, resumes } of await shamClaimLostRuns(chatId)) {
+      if (resumes > SHAM_RESUMES) {                       // a task that keeps killing its worker is closed, and says so
+        await shamClearCheckpoint(run.runId, run.leg);
+        await ev(run.runId, "failed", "انقطع العامل الخلفي أكثر من مرة؛ أُغلقت المهمة. أعد إرسال طلبك.");
+        await st(run.runId, "failed");
+        continue;
+      }
+      await (await host()).task.touch(run.runId).catch(() => null);
+      await ev(run.runId, "info", "🔁 انقطع العامل الخلفي (غالبًا بسبب تحديث الخادم)؛ أعيد المرحلة الأخيرة من بدايتها.");
+      await shamSaveRun(run);
+      await shamKickNextLeg(run.botId, run.chatId, run.runId, run.leg);
+      taken++;
+    }
+  } catch { /* the next caller tries again */ }
+  return taken;
 }
 
 /** The line shown while a request waits its turn on the Studio. */
@@ -581,6 +604,7 @@ export async function shamContinueRun(surfaceFor: (run: ShamRun) => ShamSurface,
   const P = await host();
   const run = await shamTakeRun(chatId, runId);
   if (!run) return;
+  await shamCheckpoint(run).catch(() => null);
   await shamVariant.run(run.variant, () => shamModeCtx.run(run.mode as never, async () => {
     const s = surfaceFor(run);
     const stream = s.stream();
@@ -626,6 +650,7 @@ export async function shamContinueRun(surfaceFor: (run: ShamRun) => ShamSurface,
       }
     } finally {
       clearInterval(heartbeat);
+      await shamClearCheckpoint(run.runId, run.leg).catch(() => null);      // not reached when the server dies: that is what resumes it
     }
   }));
 }
@@ -645,6 +670,7 @@ export async function shamChatTurn(s: ShamSurface, chatId: number, text: string,
     if (variant === "v2") {
       s.trace("agent-on path (durable task)");
       if (!(await claim())) return;                          // Telegram re-delivered this very message (same update id): it is already being handled
+      await shamResumeLost(chatId);                          // a task cut off by a server restart goes on first; this message then joins it
       // a task of this chat is working right now: the message joins it (shamSteer.ts) instead of starting a second task on the same single model host
       const working = await runningShamRun(chatId, "v2");
       if (working && isStopMessage(text)) {

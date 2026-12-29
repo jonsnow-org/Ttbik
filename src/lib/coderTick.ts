@@ -21,6 +21,8 @@ export async function runCoderTick(db: Db = prismaDb, now = new Date()): Promise
       if (botRow?.isActive) await resumeOrphan(o.chatId, o.run_id, o.slot, botRow, db).catch(() => false);
     }
   }
+  // Sham's lost legs keep their own saved state (shamRun.ts)
+  if (db === prismaDb) later(() => import("@/lib/shamRun").then((m) => m.shamResumeLost()).then(() => undefined).catch(() => undefined));
   // Promotion supervisors: Nova and Sham Pro each have their own switch, store, composer and lock (one never drives the other).
   if (db === prismaDb) later(() => import("@/lib/promoSupervisor").then((m) => m.runPromoTick({ model: "coder" })).then(() => undefined).catch(() => undefined));
   if (db === prismaDb) later(() => import("@/lib/promoSupervisor").then((m) => m.runPromoTick({ model: "sham_v2" })).then(() => undefined).catch(() => undefined));

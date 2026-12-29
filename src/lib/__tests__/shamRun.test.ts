@@ -2,6 +2,9 @@ jest.mock("@/lib/shamExec", () => ({
   shamConfirmText: (c: { function?: { name?: string } }) => `confirm ${c?.function?.name}`,
   shamSavePending: async () => "pend1",
   shamSaveRun: async () => undefined,
+  shamCheckpoint: async () => undefined,
+  shamClearCheckpoint: jest.fn(async () => undefined),
+  shamClaimLostRuns: jest.fn(async () => []),
 }));
 jest.mock("@/lib/shamThreads", () => ({ saveChatTurn: jest.fn(async () => undefined), loadChatMemory: jest.fn(async () => null) }));
 jest.mock("@/lib/shamAgent", () => ({ shamAgentRun: jest.fn(), shamToolCtx: jest.fn(async () => ({})), shamToolDefs: () => [] }));
@@ -9,7 +12,7 @@ jest.mock("@/lib/shamV1Reply", () => ({ shamV1Reply: jest.fn() }));
 jest.mock("@/lib/shamAdminNotice", () => ({ shamAdminNotice: jest.fn(async () => undefined) }));
 jest.mock("@/lib/shamContinuation", () => ({ postShamContinuation: jest.fn(async () => ({ ok: true })) }));
 
-import { shamChatTurn, shamDeliver, shamMiniAppRun, shamMediaFastLane, shamStartAppTask, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
+import { shamChatTurn, shamDeliver, shamMiniAppRun, shamMediaFastLane, shamStartAppTask, setShamRunHost, shamResumeLost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 import { saveChatTurn } from "@/lib/shamThreads";
 
@@ -203,5 +206,27 @@ describe("which path answers a chat message is Sham's decision", () => {
     const { s, calls } = surface();
     await shamChatTurn(s, 7, "مرحبا", "b", async () => true, async () => undefined);
     expect(calls.some((c) => c.startsWith("notice:⚠️ تعذّر على شام الرد") && c.includes("studio down"))).toBe(true);
+  });
+});
+
+describe("a Sham task whose server died mid-leg", () => {
+  const exec = () => jest.requireMock("@/lib/shamExec") as { shamClaimLostRuns: jest.Mock; shamClearCheckpoint: jest.Mock };
+  const lost = (resumes: number) => [{ run: { chatId: 7, botId: "bot1", runId: "sham-7-x", request: "مهمة", messages: [], leg: 3, variant: "v2", mode: {} }, resumes }];
+  beforeEach(() => { rows.length = 0; statuses.length = 0; });
+
+  it("is handed to a new leg and says so", async () => {
+    exec().shamClaimLostRuns.mockResolvedValueOnce(lost(1));
+    const post = (jest.requireMock("@/lib/shamContinuation") as { postShamContinuation: jest.Mock }).postShamContinuation;
+    post.mockClear();
+    expect(await shamResumeLost(7)).toBe(1);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(rows.some(([r, k, t]) => r === "sham-7-x" && k === "info" && t.includes("أعيد المرحلة"))).toBe(true);
+  });
+
+  it("is closed honestly after it died three times", async () => {
+    exec().shamClaimLostRuns.mockResolvedValueOnce(lost(3));
+    expect(await shamResumeLost(7)).toBe(0);
+    expect(statuses).toContainEqual(["sham-7-x", "failed"]);
+    expect(exec().shamClearCheckpoint).toHaveBeenCalledWith("sham-7-x", 3);
   });
 });

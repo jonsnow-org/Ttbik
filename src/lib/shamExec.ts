@@ -776,6 +776,36 @@ export async function shamTakeRun(chatId: number, runId: string, db: Db = prisma
   try { return rows[0] ? (JSON.parse(rows[0].data) as ShamRun) : null; } catch { return null; }
 }
 
+// ---------------------------------------------------------------- a leg that dies with its server (deploy, crash, time limit)
+/* Taking a leg's state deletes it, so a server replaced mid-leg lost the whole task. A copy is kept while the leg runs and removed when it ends; a copy that is
+ * still there while its task has stopped beating is a lost leg, and is run again from its beginning. */
+let ckReady = false;
+async function checkpointTable(db: Db): Promise<void> {
+  if (db === prismaDb && ckReady) return;
+  await db.exec(`CREATE TABLE IF NOT EXISTS sham_checkpoints (run_id TEXT PRIMARY KEY, chat_id BIGINT NOT NULL, leg INT NOT NULL, resumes INT NOT NULL DEFAULT 0, data TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  if (db === prismaDb) ckReady = true;
+}
+export async function shamCheckpoint(run: ShamRun, db: Db = prismaDb): Promise<void> {
+  await checkpointTable(db);
+  await db.exec(`INSERT INTO sham_checkpoints (run_id, chat_id, leg, data, updated_at) VALUES ($1, $2, $3, $4, now()) ON CONFLICT (run_id) DO UPDATE SET leg = EXCLUDED.leg, data = EXCLUDED.data, updated_at = now()`, run.runId, run.chatId, run.leg, JSON.stringify(run));
+}
+/** Only the leg that wrote the copy removes it: the next leg may already have written its own. */
+export async function shamClearCheckpoint(runId: string, leg: number, db: Db = prismaDb): Promise<void> {
+  await db.exec(`DELETE FROM sham_checkpoints WHERE run_id = $1 AND leg = $2`, runId, leg);
+}
+/** Claims (atomically, once) the legs whose task is still «running» but silent for 90 s: a live leg beats every 15 s. `chatId` limits it to one chat. */
+export async function shamClaimLostRuns(chatId?: number, db: Db = prismaDb): Promise<{ run: ShamRun; resumes: number }[]> {
+  await checkpointTable(db);
+  await db.exec(`DELETE FROM sham_checkpoints WHERE updated_at < now() - interval '6 hours'`);
+  const rows = await db.query<{ data: string; resumes: number }>(
+    `UPDATE sham_checkpoints c SET resumes = c.resumes + 1, updated_at = now() FROM coder_tasks t
+     WHERE t.run_id = c.run_id AND t.status = 'running' AND t.updated_at < now() - interval '90 seconds' AND c.updated_at < now() - interval '90 seconds'
+       AND ($1::bigint IS NULL OR c.chat_id = $1) RETURNING c.data, c.resumes`,
+    chatId ?? null,
+  );
+  return rows.flatMap((r) => { try { return [{ run: JSON.parse(r.data) as ShamRun, resumes: Number(r.resumes) }]; } catch { return []; } });
+}
+
 // ---------------------------------------------------------------- Telegram resends a webhook that is slow to answer: the same update must not start a second task
 let seenReady = false;
 /** true = first time this update is seen (go on); false = a Telegram retry of an update already taken (skip it). */
