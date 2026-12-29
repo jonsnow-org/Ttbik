@@ -1,46 +1,7 @@
 {
  "queue": [],
- "current": {
-  "donor": {
-   "id": "Qwen/Qwen3-0.6B",
-   "kind": "hf"
-  },
-  "stage": "compose",
-  "tag": "auto-12290320-Qwen3-0.6B-compose",
-  "retried": false,
-  "scanned": 120,
-  "selected": [
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00044,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00041,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "8,9",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "9:mlp:0.02,8:mlp:0.02"
-  },
-  "spec": "9:mlp:0.02,8:mlp:0.02"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-checkpoint",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1797275210,
-   "stage": "compose"
-  },
   {
    "donor": "sham-chat-checkpoint",
    "note": "APPLIED to the Kaggle live line: 7:attn:0.1,2:attn:0.1,9:mlp:0.05,7:mlp:0.05 (diff -0.00055); ModelScope Studio sync deferred because provider accounts are blocked",
@@ -394,6 +355,12 @@
    "note": "confirm logs held no test lines three times",
    "at": 1798514437,
    "stage": "confirm"
+  },
+  {
+   "donor": "Qwen/Qwen3-0.6B",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1798534539,
+   "stage": "compose"
   }
  ],
  "last_error": {
