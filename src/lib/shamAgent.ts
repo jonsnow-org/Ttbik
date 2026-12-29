@@ -877,7 +877,8 @@ async function shamAgentRunInner(opts: {
     }
     // the last tool answered with an error and the model now writes prose with no call: give it the error back (twice at most) instead of ending the task on an apology
     const lastMsg = messages[messages.length - 1] as { role?: string; content?: string } | undefined;
-    if (lastMsg?.role === "tool" && /^error/i.test(String(lastMsg.content || "")) && !p.calls.some((c) => !validateShamCall(c, toolsNow)) && recoveries < 2 && left() > 10000) {
+    // («this exact call already ran» is a notice, not a tool failure: live 2026-12-29 the model then wrote the right answer and this branch threw it away and asked for the call again)
+    if (lastMsg?.role === "tool" && /^error/i.test(String(lastMsg.content || "")) && !/^error: this exact call already ran/.test(String(lastMsg.content || "")) && !p.calls.some((c) => !validateShamCall(c, toolsNow)) && recoveries < 2 && left() > 10000) {
       recoveries++;
       const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 300)}\n[تصحيح من المحرك] الأداة أعادت خطأً (انظر نتيجة الأداة أعلاه). أعد الاستدعاء بمعاملات صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
       if (again && (again.type === "text" || again.type === "tool_calls")) { text = String(again.text || ""); p = unpackToolReply(again, toolsNow); }
