@@ -10,10 +10,13 @@ from .base import Signal, atr
 from .breakout import ChannelBreakout4H
 from .momentum import UNIVERSE
 
+# Extra coins for this method only, picked on 2023-24 results and checked on 2025-26 (RESEARCH.md 2026-12-29).
+EXTRA = tuple(f"{c}-USDT-SWAP" for c in ("BCH", "HBAR", "PEPE", "SUI", "THETA", "WLD", "XLM"))
+
 
 class VolumeBreakout4H(ChannelBreakout4H):
     id = "volume4h"
-    instruments = UNIVERSE
+    instruments = UNIVERSE + EXTRA
     risk_per_trade = 0.005
     max_positions = 5
     ENTRY_N, VOL_X, ATR_UP, STOP_K, TRAIL_K = 20, 3.0, 1.1, 1.5, 8.0
