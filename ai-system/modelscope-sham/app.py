@@ -1493,9 +1493,6 @@ def chat_memory(prompt: str, max_new_tokens: float = 60, user_id: str = "", hist
     who = (user_id or "").strip()
     if mem is None or not who:
         return chat_auto(prompt, max_new_tokens)
-    if mem.is_forget_command(prompt):
-        mem.UserMemory(who).forget()
-        return json.dumps({"type": "notice", "text": "تم. حذفت كل ما أتذكّره عنك.", "forgotten": True, "route": "forget"}, ensure_ascii=False)
     if STATE["phase"] != "ready" or prompt.strip().startswith("#"):
         return chat_auto(prompt, max_new_tokens)
 
