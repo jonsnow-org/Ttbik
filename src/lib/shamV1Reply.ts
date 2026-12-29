@@ -1,5 +1,6 @@
 import { shamChatAuto, shamChatMemory, shamGenerateAny, type ShamReply } from "@/lib/shamStudio";
 import { stripToolCallMarkup } from "@/lib/shamReplyGuard";
+import { signLink } from "@/lib/linkSigning";
 import type { loadChatMemory } from "@/lib/shamThreads";
 
 type MemoryContext = NonNullable<Awaited<ReturnType<typeof loadChatMemory>>>;
@@ -25,6 +26,13 @@ export function looksLikeDebris(text: string): boolean {
   return letters < t.replace(/\s/g, "").length * 0.5;                      // mostly symbols
 }
 
+/** The user's workspace key for Sham's embedded computer, browser and desktop (sham_studio_chat.py reads `sid=`): a keyed hash of the chat, never the chat id itself.
+ *  Empty without a memory context or a server secret: Sham then works in a throwaway workspace for that request only. */
+export function shamWorkspaceKey(chatKey: string | undefined): string {
+  const mac = chatKey ? signLink("sham-computer", chatKey) : "";
+  return mac ? Buffer.from(mac, "base64url").toString("hex").slice(0, 32) : "";
+}
+
 /** `owner`: the chat belongs to the bot owner (decided by the caller; Sham's code does not import Nova's auth). */
 export async function shamV1Reply(text: string, mem: MemoryContext | null, owner: boolean, budgetMs = 52000, trace?: (step: string) => void): Promise<{ text: string; said: boolean; media?: ShamReply }> {
   const t0 = Date.now();
@@ -48,7 +56,9 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
     }
   };
   // Sham is asked up to three times; a sample that is debris (looksLikeDebris) or empty is discarded and the next call is a new, calmer sample (temperature header the Studio understands).
-  const calm = (temp: number) => `[[sham temp=${temp.toFixed(2)} text=1]]\n${text}`;
+  const sid = shamWorkspaceKey(mem?.chatKey);
+  const own = sid ? `[[sham sid=${sid}]]\n${text}` : text;                    // chat_memory gets the bare text: it stores what it is given
+  const calm = (temp: number) => `[[sham temp=${temp.toFixed(2)} text=1${sid ? ` sid=${sid}` : ""}]]\n${text}`;
   const good = async (name: string, call: () => Promise<ShamReply | null>): Promise<string> => {
     const w = await step(name, call);
     if (w && looksLikeDebris(w)) { trace?.(`${name}: debris discarded (${w.length} chars)`); return ""; }
@@ -62,7 +72,7 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
   if (left() > 20000) {
     try {
       // A picture takes about 40 s on Sham 1's host (measured 2026-12-29, four requests: 34-42 s): a 30 s limit cut it off and scattered words went out instead.
-      const first = await shamGenerateAny(text, 60, Math.max(8000, Math.min(45000, left() - 7000)), { bypassContentHeuristics: rawTest });
+      const first = await shamGenerateAny(own, 60, Math.max(8000, Math.min(45000, left() - 7000)), { bypassContentHeuristics: rawTest });
       trace?.(`generate_any plain: ${first ? first.type : "null"} ${Date.now() - t0}ms`);
       if (first && (first.type === "image" || first.type === "audio" || first.type === "video") && first.b64) return { text: "", said: true, media: first };
       // Sham's own statement about the media it tried (a picture that came out blank or noise, a clip it cannot make) IS the answer: scattered words were shown instead (live 2026-12-28).
@@ -77,7 +87,7 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
   if (memArgs && process.env.SHAM_V1_CHAT_MEMORY !== "0") out = await good("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("chat_auto calm 0.30", () => shamChatAuto(calm(0.3), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("generate_any calm 0.20", () => shamGenerateAny(calm(0.2), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
-  if (!out && left() > 6000) out = await good("chat_auto plain", () => shamChatAuto(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));
+  if (!out && left() > 6000) out = await good("chat_auto plain", () => shamChatAuto(own, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));
   if (!out && plainWords) out = plainWords;                                 // the plain sample is better than saying nothing
   if (out && owner) trace?.(`words: ${out.slice(0, 40).replace(/\s+/g, " ")}`);
   return out ? { text: out, said: true } : { text: SHAM_NO_ANSWER_USER, said: false };

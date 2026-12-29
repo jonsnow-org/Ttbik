@@ -42,3 +42,26 @@ describe("Sham 1 reply: the model's own media is the answer", () => {
     expect(chatAuto).not.toHaveBeenCalled();
   });
 });
+
+describe("Sham 1: each user has their own workspace key", () => {
+  const before = process.env.CRON_SECRET;
+  beforeEach(() => { generateAny.mockReset(); chatAuto.mockReset(); });
+  afterAll(() => { process.env.CRON_SECRET = before; });
+  const mem = (chatKey: string) => ({ chatKey, history: [], summary: "", facts: {} }) as never;
+  const header = async (chatKey: string | null) => {
+    generateAny.mockResolvedValueOnce({ type: "image", mime: "image/png", b64: "AAAA" });
+    await shamV1Reply("صورة قط", chatKey ? mem(chatKey) : null, false, 52000);
+    return String(generateAny.mock.calls.at(-1)?.[0]).match(/^\[\[sham sid=([a-f0-9]{32})\]\]\nصورة قط$/)?.[1] || "";
+  };
+
+  it("sends a stable hex key per chat, different between chats, and none without a secret or a chat", async () => {
+    process.env.CRON_SECRET = "test-only-secret";
+    const a = await header("bot:1");
+    expect(a).toHaveLength(32);
+    expect(await header("bot:1")).toBe(a);
+    expect(await header("bot:2")).not.toBe(a);
+    expect(await header(null)).toBe("");
+    process.env.CRON_SECRET = "";
+    expect(await header("bot:1")).toBe("");
+  });
+});
