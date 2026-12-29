@@ -645,9 +645,11 @@ def chat_generate_with_computer(model, wrapped, max_new_tokens: int, tokenizer, 
     token_iter = token_iter or iter_tokens
     if model is not None and hasattr(model, "layers"):             # a real ShamSmall: decode with its llama.cpp copy when there is one (several times faster)
         try:
-            from sham_gguf import fast_model
+            from sham_gguf import cached_fast
             kw.setdefault("embed_weight", model.token_embedding.weight)      # the bank of scrolled-out chunks keys on Sham's own embeddings
-            model = fast_model(model) or model
+            # ONLY the copy the server already attached (its agent slot, or the primary's). Asking fast_model() here built another q4_k_m copy for every slot inside a reply:
+            # live 2026-12-29 three builds in one session, the batched slots bypassed, answers decoded by the copy that agreed on 4/6 prompts, pictures 10 s -> 40 s.
+            model = cached_fast(model) or model
         except Exception:
             pass
     eos = SpecialTokens.EOS if eos_id is None else eos_id
