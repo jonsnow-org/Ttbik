@@ -7,10 +7,10 @@ RISK_PER_TRADE_PCT = 0.015
 DAILY_LOSS_CAP_PCT = 0.05
 KILL_DRAWDOWN_PCT = 0.15
 MAX_LEVERAGE = 3
-MAX_OPEN_POSITIONS = 6      # a count guard only: money at risk is bounded by MAX_PORTFOLIO_RISK_PCT whatever the count
+MAX_OPEN_POSITIONS = 12     # a count guard only: money at risk is bounded by MAX_PORTFOLIO_RISK_PCT whatever the count
 # Two loss controls, both better on 2023-2024 AND 2025-2026 across all signal methods together (RESEARCH.md)
 SIGNAL_METHODS = ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x")
-MAX_SAME_SIDE_POSITIONS = 4   # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet
+MAX_SAME_SIDE_POSITIONS = 8   # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet
 BREAKEVEN_AT_R = 1.0          # after a finished bar reached entry + 1x the initial risk, the stop moves to entry plus costs
 
 
