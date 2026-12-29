@@ -706,7 +706,7 @@ def chat_generate_with_computer(model, wrapped, max_new_tokens: int, tokenizer, 
             seg, emitted = [], 0
             continue
         if action == "tool":
-            more = _embedded_names()
+            more = _embedded_names() if getattr(computer, "embedded", True) else []
             offered = list(TOOL_NAMES) + more + ([DELEGATE] if depth == 0 else [])          # a child agent cannot start children of its own
             listed = _TOOLS_PROMPT + "".join(f"\n- {n}(args) — x" for n in more) + (f"\n- {DELEGATE}(args) — x" if depth == 0 else "")
             call = extract_tool_call(tokenizer.decode(seg), listed, offered)

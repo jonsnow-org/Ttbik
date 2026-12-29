@@ -156,6 +156,9 @@ def split_modes(prompt: str) -> tuple[str, dict]:
                 out["temp"] = min(1.5, max(0.0, float(v)))
             elif k == "think":
                 out["think"] = max(0, min(2048, int(float(v))))
+            elif k == "sid":        # the user's own workspace key, made by the app (a keyed hash): their computer, browser and desktop are theirs alone
+                if re.fullmatch(r"[a-f0-9]{16,64}", v):
+                    out["sid"] = v
             elif k == "text":       # the app asks for words only: a first try came back as a blank picture for a message that was not a media request (2026-11-13)
                 out["text"] = v in ("1", "true", "yes")
         except ValueError:
@@ -557,7 +560,17 @@ def qwen3_chat(model, tokenizer, prompt: str, max_new_tokens: int, temperature: 
     return qwen3_chat_messages(model, tokenizer, [{"role": "user", "content": prompt}], max_new_tokens,
                                temperature=temperature, think_tokens=think_tokens, tool_prompt=prompt)
 
-_COMPUTER = None            # the embedded computer of this Studio process (created on first use)
+def session_computer(sid: str):
+    """One computer per user. Live 2026-12-29: every user shared one workspace named «studio», so one could read what another's request had written. Without a user key the
+    workspace lives for this request only and offers no browser or desktop."""
+    import uuid
+
+    from sham_computer import Computer
+    if sid:
+        return Computer(f"u-{sid}"), False
+    computer = Computer(f"req-{uuid.uuid4().hex}")
+    computer.embedded = False
+    return computer, True
 
 
 def studio_generate(model, tokenizer, prompt: str, max_new_tokens: int = 60, today: datetime.date | None = None, search_fn="default", on_text=None) -> str:
@@ -586,13 +599,16 @@ def studio_generate(model, tokenizer, prompt: str, max_new_tokens: int = 60, tod
         search_fn = web_search_text if _on("SHAM_STUDIO_SEARCH") else None
     ids = tokenizer.encode(build_user_text(prompt, today))[-MAX_PROMPT_TOKENS:]
     wrapped = torch.tensor([chat_prompt_ids(ids)], dtype=torch.long)
-    from sham_computer import Computer, chat_generate_with_computer, enabled as _computer_on
-    global _COMPUTER
-    if _computer_on():          # Sham's own embedded computer (sham_computer.py, ON by default since 2026-11-08)
-        _COMPUTER = _COMPUTER or Computer("studio")
+    from sham_computer import chat_generate_with_computer, enabled as _computer_on
+    computer, temporary = session_computer(modes.get("sid", "")) if _computer_on() else (None, False)     # Sham's own embedded computer (sham_computer.py)
     # one token-by-token loop for every reply: a rolling window (the reply is not capped by the 2048-token context), the learned search, the computer
-    answer, calls = chat_generate_with_computer(model, wrapped, max_new_tokens, tokenizer, _COMPUTER if _computer_on() else None, search_fn=search_fn,
-                                                temperature=modes.get("temp", 0.6), top_k=40, top_p=0.9, on_text=on_text)
+    try:
+        answer, calls = chat_generate_with_computer(model, wrapped, max_new_tokens, tokenizer, computer, search_fn=search_fn,
+                                                    temperature=modes.get("temp", 0.6), top_k=40, top_p=0.9, on_text=on_text)
+    finally:
+        if temporary:
+            import shutil
+            shutil.rmtree(computer.home, ignore_errors=True)
     queries = [a["query"] for n, a, _ in calls if n == "search"]
     used = [n for n, _, _ in calls if n != "search"]
     text = tokenizer.decode(answer).strip()
