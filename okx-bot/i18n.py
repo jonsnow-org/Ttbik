@@ -239,7 +239,7 @@ TXT["en"].update({
 # ---- menu / buttons (no typed commands needed) ----
 TXT["ar"].update({
     "menu_title": "القائمة الرئيسية 👇\n\n💰 المبلغ: {amount}\n🎯 الطريقة: {strategy}\n⚙️ الوضع: {mode}\n▶️ التداول: {run}",
-    "btn_connect": "🔗 ربط حساب OKX", "btn_amount": "💰 المبلغ", "btn_strategy": "🎯 طريقة التداول", "btn_mode": "⚙️ الوضع",
+    "btn_connect": "🔗 ربط المنصة (OKX / Binance)", "btn_amount": "💰 المبلغ", "btn_strategy": "🎯 طريقة التداول", "btn_mode": "⚙️ الوضع",
     "btn_pause": "⏸ إيقاف التداول", "btn_resume": "▶️ بدء التداول",
     "btn_status": "📊 الحالة", "btn_positions": "📈 الصفقات", "btn_report": "📑 التقرير", "btn_why": "🤖 لماذا قرر؟",
     "btn_panic": "🛑 إغلاق الكل وإيقاف", "btn_lang": "🌐 اللغة", "btn_disclaimer": "⚠️ إخلاء المسؤولية", "btn_logout": "🚪 تسجيل خروج",
@@ -251,24 +251,24 @@ TXT["ar"].update({
     "welcome": "أهلاً بك. استخدم القائمة 👇",
     "declined": "لا مشكلة. لن يعمل البوت دون موافقتك على إخلاء المسؤولية. اضغط زر الموافقة عندما تريد.",
     "login_ok": "✅ تم ربط حسابك بنجاح. اختر المبلغ والطريقة من القائمة.",
-    "login_timeout": "انتهت مهلة الرمز دون موافقة. اضغط «🔗 ربط حساب OKX» من القائمة لإصدار رمز جديد.",
+    "login_timeout": "انتهت مهلة الرمز دون موافقة. اضغط «🔗 ربط المنصة (OKX / Binance)» من القائمة لإصدار رمز جديد.",
     "already_connected": "حسابك مرتبط بالفعل. يمكنك رؤية حالته من «📊 الحالة».",
-    "not_connected": "حسابك غير مرتبط. اضغط «🔗 ربط حساب OKX» من القائمة أولاً.",
+    "not_connected": "حسابك غير مرتبط. اضغط «🔗 ربط المنصة (OKX / Binance)» من القائمة أولاً.",
     "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اضغط زر الموافقة أدناه.",
     "live_need_amount": "حدد المبلغ أولاً من «💰 المبلغ».",
     "live_confirm": "⚠️ تداول حقيقي بأموالك: قد تخسر جزءاً من المبلغ المخصص أو كله، ولا أحد يضمن الربح، والنتائج السابقة لا تضمن المستقبل. لن يُنفذ البوت صفقة إلا بإشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على OKX، ويمكنك الإيقاف أو إغلاق الكل في أي لحظة. اضغط الزر فقط إن كنت تقبل هذه المخاطر.",
     "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري استخدم «⏸ إيقاف» أو «🛑 إغلاق الكل» من القائمة.",
     "strategy_set": "✅ الطريقة المختارة: {name}.\nاضغط «▶️ بدء التداول» من القائمة. وإن لم تفعّل التداول بعد فاضغط «⚙️ التفعيل».",
     "need_setup": "حدد المبلغ من «💰 المبلغ» والطريقة من «🎯 طريقة التداول» أولاً.",
-    "resume_live_need": "الوضع الحقيقي يحتاج حساباً مربوطاً: اضغط «🔗 ربط حساب OKX».",
+    "resume_live_need": "الوضع الحقيقي يحتاج حساباً مربوطاً: اضغط «🔗 ربط المنصة (OKX / Binance)».",
     "why_none": "لا يوجد قرار تلقائي مسجل بعد. اختر «🤖 تلقائي» من «🎯 طريقة التداول» ثم «▶️ بدء التداول».",
     "kill_switch": "🛑 انخفض رصيدك التقديري 15% عن أعلى قمة، فأُغلقت كل الصفقات وأُوقف التداول. راجع «📑 التقرير» ثم قرر.",
-    "logout_done": "تم إلغاء وصول البوت وحذف بيانات الربط. يمكنك أيضاً سحب الصلاحية من إعدادات حسابك في OKX. استخدم «🔗 ربط حساب OKX» للربط من جديد.",
+    "logout_done": "تم إلغاء وصول البوت وحذف بيانات الربط. يمكنك أيضاً سحب الصلاحية من إعدادات حسابك في OKX. استخدم «🔗 ربط المنصة (OKX / Binance)» للربط من جديد.",
     "status": "الحالة:\n• الربط: {conn}\n• الوضع: {mode}\n• المبلغ: {amount}\n• التداول: {paused}",
 })
 TXT["en"].update({
     "menu_title": "Main menu 👇\n\n💰 Amount: {amount}\n🎯 Method: {strategy}\n⚙️ Mode: {mode}\n▶️ Trading: {run}",
-    "btn_connect": "🔗 Link OKX account", "btn_amount": "💰 Amount", "btn_strategy": "🎯 Trading method", "btn_mode": "⚙️ Mode",
+    "btn_connect": "🔗 Link exchange (OKX / Binance)", "btn_amount": "💰 Amount", "btn_strategy": "🎯 Trading method", "btn_mode": "⚙️ Mode",
     "btn_pause": "⏸ Pause trading", "btn_resume": "▶️ Start trading",
     "btn_status": "📊 Status", "btn_positions": "📈 Positions", "btn_report": "📑 Report", "btn_why": "🤖 Why this decision?",
     "btn_panic": "🛑 Close all and stop", "btn_lang": "🌐 Language", "btn_disclaimer": "⚠️ Disclaimer", "btn_logout": "🚪 Log out",
@@ -280,19 +280,19 @@ TXT["en"].update({
     "welcome": "Welcome. Use the menu 👇",
     "declined": "No problem. The bot will not work without your acceptance. Press the accept button when you are ready.",
     "login_ok": "✅ Account linked. Choose your amount and method from the menu.",
-    "login_timeout": "The code expired without approval. Press «🔗 Link OKX account» in the menu for a new code.",
+    "login_timeout": "The code expired without approval. Press «🔗 Link exchange (OKX / Binance)» in the menu for a new code.",
     "already_connected": "Your account is already linked. See it under «📊 Status».",
-    "not_connected": "Your account is not linked. Press «🔗 Link OKX account» in the menu first.",
+    "not_connected": "Your account is not linked. Press «🔗 Link exchange (OKX / Binance)» in the menu first.",
     "need_consent": "You must accept the disclaimer first. Press the accept button below.",
     "live_need_amount": "Set the amount first from «💰 Amount».",
     "live_confirm": "⚠️ Real trading with your own money: you can lose part or all of the allocated amount, nobody guarantees profit, and past results do not guarantee the future. The bot places a trade only on a signal that passes the risk rules, every trade has a stop loss on OKX, and you can pause or close all at any moment. Press the button only if you accept these risks.",
     "live_set": "✅ Mode is now: live. Allocated amount {amount} USDT. To stop immediately use «⏸ Pause» or «🛑 Close all» in the menu.",
     "strategy_set": "✅ Chosen method: {name}.\nPress «▶️ Start trading» in the menu. Check the mode with «⚙️ Mode».",
     "need_setup": "Set the amount from «💰 Amount» and the method from «🎯 Trading method» first.",
-    "resume_live_need": "Live mode needs a linked account: press «🔗 Link OKX account».",
+    "resume_live_need": "Live mode needs a linked account: press «🔗 Link exchange (OKX / Binance)».",
     "why_none": "No Auto decision recorded yet. Choose «🤖 Auto» in «🎯 Trading method», then «▶️ Start trading».",
     "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review «📑 Report», then decide.",
-    "logout_done": "Bot access revoked and link data deleted. You can also revoke it in your OKX account settings. Use «🔗 Link OKX account» to link again.",
+    "logout_done": "Bot access revoked and link data deleted. You can also revoke it in your OKX account settings. Use «🔗 Link exchange (OKX / Binance)» to link again.",
     "status": "Status:\n• Linked: {conn}\n• Mode: {mode}\n• Amount: {amount}\n• Trading: {paused}",
 })
 
@@ -427,10 +427,10 @@ TXT["en"].update({
 
 # ---- lost OKX login ----
 TXT["ar"].update({
-    "relink_needed": "⚠️ انقطع ربط حسابك في OKX، فلا يستطيع البوت الآن متابعة صفقاتك الحقيقية أو إغلاقها. أوامر وقف الخسارة الموضوعة على المنصة باقية كما هي. أعد الربط من زر «🔗 ربط حساب OKX» في القائمة.",
+    "relink_needed": "⚠️ انقطع ربط حسابك في OKX، فلا يستطيع البوت الآن متابعة صفقاتك الحقيقية أو إغلاقها. أوامر وقف الخسارة الموضوعة على المنصة باقية كما هي. أعد الربط من زر «🔗 ربط المنصة (OKX / Binance)» في القائمة.",
 })
 TXT["en"].update({
-    "relink_needed": "⚠️ Your OKX link was lost, so the bot cannot follow or close your live positions right now. The stop losses already placed on the exchange stay in place. Relink with the \"🔗 Link OKX account\" button in the menu.",
+    "relink_needed": "⚠️ Your OKX link was lost, so the bot cannot follow or close your live positions right now. The stop losses already placed on the exchange stay in place. Relink with the \"🔗 Link exchange (OKX / Binance)\" button in the menu.",
 })
 
 
@@ -576,7 +576,7 @@ TXT["ar"].update({
     "announcements_off": "🔕 أوقفت الإعلانات العامة. ستظل رسائل صفقاتك وإشعارات الأمان والتداول الضرورية تصلك.",
     "help_text": (
         "❔ دليل الأزرار\n\n"
-        "🔗 ربط حساب OKX: يفتح رابطاً ورمزاً توافق عليهما داخل موقع OKX الرسمي؛ لا ترسل كلمة مرور. ويمكنك اختيار الربط بمفتاح API (قراءة وتداول فقط، دون سحب) كطريقة بديلة أثبت. لا ينقل أموالاً.\n"
+        "🔗 ربط المنصة (OKX / Binance): يفتح رابطاً ورمزاً توافق عليهما داخل موقع OKX الرسمي؛ لا ترسل كلمة مرور. ويمكنك اختيار الربط بمفتاح API (قراءة وتداول فقط، دون سحب) كطريقة بديلة أثبت. لا ينقل أموالاً.\n"
         "💰 المبلغ: يحدد الإجمالي الذي يسمح للمحرك بإدارته، وليس مبلغ إيداع. تغييره لا يوقف البوت، لكن الزيادة في الوضع الحقيقي تتطلب رصيداً حراً إضافياً.\n"
         "➕ إضافة رأس مال: اكتب مقدار الزيادة فقط؛ يضيفه البوت إلى التخصيص الحالي دون إعادة تشغيل. المراكز القائمة تبقى كما هي، والزيادة تؤثر في الصفقات الجديدة.\n"
         "🎯 طريقة التداول: اختر استراتيجية؛ «التلقائي» يوزع رأس المال على الأقسام المؤهلة ولا يفتح صفقة لمجرد وجود رصيد.\n"
@@ -771,12 +771,14 @@ TXT["ar"].update({
     "btn_apikey": "🔑 الربط بمفتاح API",
     "more_title": "🧰 المزيد من الأدوات والإعدادات 👇",
     "old_button": "هذا الزر قديم ولم يعد مستخدماً. استخدم أزرار القائمة في الأسفل.",
-    "connect_menu": ("🔗 ربط حساب OKX\n\nاختر طريقة الربط:\n"
+    "connect_menu": ("🔗 ربط المنصة (OKX / Binance)\n\nاختر طريقة الربط:\n"
                      "• «🔗 الربط عبر موقع OKX»: رابط ورمز توافق عليهما في موقع OKX الرسمي، دون إرسال أي مفتاح.\n"
                      "• «🔑 الربط بمفتاح API»: طريقة بديلة أكثر ثباتاً؛ مفتاح API لا تنتهي صلاحيته ولا يرتبط بهوية الخادم مثل جلسة الربط. "
-                     "أنشئ مفتاحاً بصلاحيتَي «قراءة» و«تداول» فقط، دون صلاحية «سحب» أبداً."),
+                     "أنشئ مفتاحاً بصلاحيتَي «قراءة» و«تداول» فقط، دون صلاحية «سحب» أبداً.\n"
+                     "• «🟡 ربط حساب Binance (تجريبي)»: لمن لديه حساب في Binance."),
     "connect_menu_linked": ("✅ حسابك في OKX مرتبط حالياً ({how}).\n\nيمكنك تغيير طريقة الربط من الخيارين أدناه، "
-                            "أو فصل الحساب من «🛠 الإعدادات» ثم «🚪 تسجيل خروج»."),
+                            "أو فصل الحساب من «🛠 الإعدادات» ثم «🚪 تسجيل خروج».\n"
+                            "مستخدمو Binance: اضغط «🟡 ربط حساب Binance (تجريبي)»."),
     "conn_via_apikey": "بمفتاح API",
     "conn_via_oauth": "عبر موقع OKX",
     "apikey_prompt": ("🔑 الربط بمفتاح API\n\n"
@@ -806,12 +808,14 @@ TXT["en"].update({
     "btn_apikey": "🔑 Link with an API key",
     "more_title": "🧰 More tools and settings 👇",
     "old_button": "This button is old and no longer used. Please use the menu buttons at the bottom.",
-    "connect_menu": ("🔗 Link OKX account\n\nChoose a connection method:\n"
+    "connect_menu": ("🔗 Link exchange (OKX / Binance)\n\nChoose a connection method:\n"
                      "• «🔗 Link on the OKX website»: a link and code you approve on the official OKX site, without sending any key.\n"
                      "• «🔑 Link with an API key»: a more stable alternative; an API key does not expire and is not tied to the server identity like the link session. "
-                     "Create a key with only «Read» and «Trade» permissions, never «Withdraw»."),
+                     "Create a key with only «Read» and «Trade» permissions, never «Withdraw».\n"
+                     "• «🟡 Link Binance account (beta)»: if your account is on Binance."),
     "connect_menu_linked": ("✅ Your OKX account is currently linked ({how}).\n\nYou can change the connection method with the options below, "
-                            "or unlink it from «🛠 Settings» then «🚪 Log out»."),
+                            "or unlink it from «🛠 Settings» then «🚪 Log out».\n"
+                            "Binance users: press «🟡 Link Binance account (beta)»."),
     "conn_via_apikey": "with an API key",
     "conn_via_oauth": "through the OKX website",
     "apikey_prompt": ("🔑 Link with an API key\n\n"

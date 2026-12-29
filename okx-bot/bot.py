@@ -108,6 +108,7 @@ def more_kb(L: str, u: dict | None = None) -> ReplyKeyboardMarkup:
         first,
         [t(L, "btn_activity"), t(L, "btn_analytics")],
         [t(L, "btn_plans"), t(L, "btn_help")],
+        *([[t(L, "btn_connect")]] if u and u["connected"] else []),     # unlinked users have it on the main menu
         [t(L, "btn_home")],
     ])
 
@@ -207,6 +208,7 @@ def _build_label_map() -> dict[str, str]:
                         ("agree", "consent:yes"), ("decline", "consent:no"), ("check_btn", "chk:login")]:
         add(key, action)
     add("btn_settings", "settings")
+    m["🔗 ربط حساب OKX"] = m["🔗 Link OKX account"] = "connect"
     for c in prefs.CATEGORIES:
         add(f"ntf_{c}_on", "ntf:" + c)
         add(f"ntf_{c}_off", "ntf:" + c)

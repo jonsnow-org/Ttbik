@@ -299,6 +299,12 @@ class BotFlowTests(Base):
         self.update = SimpleNamespace(effective_user=SimpleNamespace(id=7), effective_message=self.message)
         self.ctx = SimpleNamespace(user_data={})
 
+    def test_the_link_screen_is_reachable_after_linking(self):
+        label = self.bot.TXT["ar"]["btn_connect"]
+        self.assertIn("Binance", label)
+        more = [b.text for row in self.bot.more_kb("ar", {"connected": 1, "strategy": "auto"}).keyboard for b in row]
+        self.assertIn(label, more)
+
     def test_link_then_switch_back_only_when_flat(self):
         run = asyncio.run
         run(self.bot.cmd_binance(self.update, self.ctx))
