@@ -176,7 +176,7 @@ export function resolveProfile(i: ProfileInput): Profile {
   const eligible = canThink && work;
   // Nova: adaptive thinks at the plan stage of code / agent work. Sham v2: its served body (the donor's weights) thinks natively, so adaptive gives it a SHORT thought at
   // the plan stage of multi-step work only (the app has no thinking switch, so it never thought at all); "always" thinks through code and agent work.
-  const planOnly = i.model === "sham_v2" && policy === "adaptive" && klass === "agentic";
+  const planOnly = false;
   const think = eligible && policy !== "never" && (policy === "always" ? (sham ? work : true) : sham ? planOnly : work);
   const thinkAct = eligible && policy === "always" && (sham ? work : true);
   const image = IMAGE_BY_MODE[mode];
