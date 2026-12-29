@@ -27,8 +27,8 @@
       "return_pct": 18.3202
     }
   },
-  "generated_at": "2026-12-28T23:28:19.174257+00:00",
-  "generated_ts_ms": 1798500499174,
-  "source_commit": "b08c52443ab0d04411fdc973ffab1d3f62ad2885",
+  "generated_at": "2026-12-28T23:55:41.574676+00:00",
+  "generated_ts_ms": 1798502141574,
+  "source_commit": "477ef92b1ce3a36bc05d781404a6536617b990c5",
   "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration."
 }
