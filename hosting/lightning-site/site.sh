@@ -33,8 +33,11 @@ build() {
   log "build ${rev:0:8} started in ${slot##*/}"
   cd "$slot" || exit 1
   export npm_config_cache="$S/npm-cache"
-  if ! nice -n 19 npm ci --no-audit --no-fund >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: npm ci failed"; date +%s >"$S/build.failed"; exit 1; fi
-  if ! nice -n 19 node "$HERE/launch.mjs" build "$S/site.json" -- npm run build >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: next build failed"; date +%s >"$S/build.failed"; exit 1; fi
+  # ONE core only (2026-12-29): llama.cpp's four threads wait for each other, so a build spread over all four made Sham Pro's steps run past their limit
+  # for as long as the build lasted (after every Studio restart). The backup may take longer to build; the model may not.
+  local one=""; command -v taskset >/dev/null 2>&1 && one="taskset -c 0"
+  if ! $one nice -n 19 npm ci --no-audit --no-fund >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: npm ci failed"; date +%s >"$S/build.failed"; exit 1; fi
+  if ! $one nice -n 19 node "$HERE/launch.mjs" build "$S/site.json" -- npm run build >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: next build failed"; date +%s >"$S/build.failed"; exit 1; fi
   [ -f .next/standalone/server.js ] || { log "build ${rev:0:8}: no standalone server"; date +%s >"$S/build.failed"; exit 1; }
   cp -a .next/static .next/standalone/.next/static && cp -a public .next/standalone/public || { log "build: copy failed"; exit 1; }
   [ -d "$S/app" ] && [ ! -L "$S/app" ] && { stopit server; rm -rf "$S/app" "$S/app.old"; }   # the first version's copied folder
