@@ -785,7 +785,8 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     day_start = int(now // 86400 * 86400 * 1000)
     today_pnl = sum(p["pnl"] or 0.0 for p in closed if (p["exit_ts"] or 0) >= day_start)
     opened_24h = sum(1 for p in open_pos + closed if p["opened_ts"] >= (now - 86400) * 1000)
-    ok, prot = protections.check(closed, opened_24h, "", float(u["amount"] or 0), int(now * 1000))
+    ok, prot = protections.check(closed, opened_24h, "", float(u["amount"] or 0), int(now * 1000),
+                                 "auto" if engine.is_auto(u) else "slow")
     d = u["last_decision"]
     lines = [t(L, "dash_title"),
              t(L, "dash_state_paused" if u["paused"] else "dash_state_running"),
@@ -1456,7 +1457,7 @@ def _signal_scan_summary(L: str) -> str:
                 int(stats.get("blocked") or 0), int(stats.get("no_data") or 0),
                 int(stats.get("stale") or 0), int(stats.get("errors") or 0),
             )
-            label = names.get(sid, sid)
+            label = names.get(sid) or (t(L, "name_" + sid) if sid in risk.EXPANSION_METHODS else sid)
             if L == "ar":
                 lines.append(
                     f"• {label}: فُحص {n} | إشارات {fields[0]} | شروط غير متحققة {fields[1]} | "
@@ -1697,7 +1698,7 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             factor = number(item.get("risk_scale"), 2)
             reduction = round(max(0.0, 1.0 - float(item.get("risk_scale") or 1.0)) * 100)
             lines.append(
-                f"{ledger_label} {names.get(sid, sid)}: {item.get('samples', 0)} | "
+                f"{ledger_label} {names.get(sid) or (t(L, 'name_' + sid) if sid in risk.EXPANSION_METHODS else sid)}: {item.get('samples', 0)} | "
                 f"PF {profit_factor(item.get('profit_factor'))} | win {number(item.get('win_rate_pct'), 0)}% | "
                 f"avg {number(item.get('avg_return_pct'), 2)}% | risk x{factor} (-{reduction}%)"
             )

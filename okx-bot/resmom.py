@@ -73,7 +73,6 @@ class ResidualMomentum(Strategy):
     risk_per_trade = 0.0015   # of the whole account
     max_leverage = 3.0
     max_positions = 2 * PER_SIDE
-    protection_profile = ID
 
     def signal_from(self, inst, cs):
         return None

@@ -321,14 +321,14 @@ TXT["ar"].update({
     "prot_drawdown": "حماية: خسارة محققة تجاوزت 8% من مبلغك خلال 48 ساعة، فالدخول الجديد متوقف 24 ساعة",
     "prot_cooldown": "حماية: أُغلقت صفقة على هذه الأداة قبل أقل من 24 ساعة",
     "prot_lowprofit": "حماية: هذه الأداة خسرت في آخر 3 صفقات أو أكثر هذا الأسبوع، فهي محجوبة 48 ساعة",
-    "prot_frequency": "حماية: بلغت الحد الأقصى 6 صفقات خلال 24 ساعة (كثرة الصفقات تأكل الربح بالرسوم)",
+    "prot_frequency": "حماية: بلغت الحد الأقصى للصفقات خلال 24 ساعة (كثرة الصفقات تأكل الربح بالرسوم)",
 })
 TXT["en"].update({
     "prot_stoploss": "protection: stop loss hit twice within 12h, new entries paused for 12h",
     "prot_drawdown": "protection: realized loss above 8% of your amount within 48h, new entries paused for 24h",
     "prot_cooldown": "protection: a trade on this instrument closed less than 24h ago",
     "prot_lowprofit": "protection: this instrument lost over 3+ trades this week, blocked for 48h",
-    "prot_frequency": "protection: reached the cap of 6 trades in 24h (too many trades let fees eat the edge)",
+    "prot_frequency": "protection: reached the cap on trades in 24h (too many trades let fees eat the edge)",
 })
 
 TXT["ar"].update({
@@ -1259,3 +1259,6 @@ TXT["en"].update({
 
 TXT["ar"]["status_slow"] = "⏳ المنصة بطيئة الآن فلم يظهر رصيدك. صفقاتك وأوقافها على المنصة كما هي؛ اضغط «الحالة» بعد قليل."
 TXT["en"]["status_slow"] = "⏳ The exchange is slow right now, so the balance is not shown. Your positions and stops stay on the exchange; tap Status again shortly."
+
+TXT["ar"].update({"name_trend_x_wide": "الاتجاه المفلتر الموسّع", "name_momentum4h_wide": "زخم 4 ساعات الموسّع", "name_breakout1h": "اختراق الساعة"})
+TXT["en"].update({"name_trend_x_wide": "Wide filtered trend", "name_momentum4h_wide": "Wide 4H momentum", "name_breakout1h": "Hourly breakout"})
