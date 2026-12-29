@@ -19,7 +19,8 @@ from strategies.base import Signal
 
 log = logging.getLogger("tgbot.manual")
 
-SIGNAL_STRATEGIES = ("deepdip", "trend", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "momentum4h", "copy", "grid", "wgrid", "indicators")
+SIGNAL_STRATEGIES = ("deepdip", "trend", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "momentum4h", "copy", "grid", "wgrid", "indicators",
+                     "trend_x_wide", "momentum4h_wide", "breakout1h")   # last: they must not crowd out the older cards
 CARDS_PER_DAY = 20
 PATIENT_BUCKET_MS = 6 * 3_600_000      # at most one Patient dip card per coin in this window
 LATEST: dict[tuple[str, str, str], Signal] = {}     # what a tapped card refers to; replaced on every engine tick

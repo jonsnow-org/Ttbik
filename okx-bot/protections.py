@@ -34,7 +34,8 @@ FAST = {
     "dd_window_h": 48, "dd_limit_pct": 0.06, "dd_pause_h": 24,
     "cooldown_h": 36, "max_per_day": 4, "lowprofit": True,
 }
-PROFILES = {"slow": SLOW, "fast": FAST}
+AUTO_MAX_TRADES_PER_DAY = 8                               # Auto modes, with the wider universe (RESEARCH.md 2026-12-30)
+PROFILES = {"slow": SLOW, "fast": FAST, "auto": {**SLOW, "max_per_day": AUTO_MAX_TRADES_PER_DAY}}
 
 
 def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float, now_ms: int, profile: str = "slow") -> tuple[bool, str]:

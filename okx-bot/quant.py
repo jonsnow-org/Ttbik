@@ -46,7 +46,7 @@ def entry_scale(policy: dict, *, inst: str, side: str, bar: str, history: list, 
     `daily` maps inst -> daily candles up to now (for correlation); `open_risks` = [(inst, side, stop_risk_usdt)]."""
     scale, info = 1.0, {}
     if policy.get("vol_target"):
-        v = portfolio_opt.vol_target_scale(history, bars_per_day={"4H": 6.0, "15m": 96.0}.get(bar, 1.0))
+        v = portfolio_opt.vol_target_scale(history, bars_per_day={"4H": 6.0, "1H": 24.0, "15m": 96.0}.get(bar, 1.0))
         info["vol_scale"] = v
         scale *= v
     if policy.get("correlation_limits") and open_risks:

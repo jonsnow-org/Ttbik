@@ -9,8 +9,16 @@ KILL_DRAWDOWN_PCT = 0.15
 MAX_LEVERAGE = 3
 MAX_OPEN_POSITIONS = 12     # a count guard only: money at risk is bounded by MAX_PORTFOLIO_RISK_PCT whatever the count
 # Two loss controls, both better on 2023-2024 AND 2025-2026 across all signal methods together (RESEARCH.md)
-SIGNAL_METHODS = ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x")
-MAX_SAME_SIDE_POSITIONS = 8   # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet
+SIGNAL_METHODS = ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x",
+                  "trend_x_wide", "momentum4h_wide", "breakout1h")
+# Wider Auto book (RESEARCH.md 2026-12-30). Only counts change; every money-at-risk cap below is untouched.
+EXPANSION_METHODS = ("momentum4h_wide", "breakout1h", "trend_x_wide")   # Auto only, in this order, after the original methods
+AUTO_MAX_OPEN_POSITIONS = 16
+# Fixed stop risk per Auto trade as a share of the whole account, instead of sleeve share x method risk.
+AUTO_FIXED_RISK = {"trend": 0.005, **{s: 0.0015 for s in (*SIGNAL_METHODS[1:8], "indicators")},
+                   **{s: 0.001 for s in EXPANSION_METHODS}}
+AUTO_FIXED_MIN_CONTRACT_RISK = 0.0075   # the smallest exchange order may risk up to this share of the account
+MAX_SAME_SIDE_POSITIONS = 10  # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet
 BREAKEVEN_AT_R = 1.0          # after a finished bar reached entry + 1x the initial risk, the stop moves to entry plus costs
 
 
@@ -130,7 +138,8 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
 # daily-trend return. momentum4h had a later (2R, 2R) lock for a while: it raised the portfolio return, but replayed inside
 # the official acceptance test it left only 3 of 5 years at profit factor 1.30 (4 without it), so it has none.
 # copy/grid were not measured and keep the old rule.
-LOCK_RULES = {"deepdip": None, "trend": None, "lottery": None, "momentum4h": None, "indicators": None, "breakout4h": None, "volume4h": None, "momentum_x": None, "trend_x": None, "breakout_alt": None}
+LOCK_RULES = {"deepdip": None, "trend": None, "lottery": None, "momentum4h": None, "indicators": None, "breakout4h": None, "volume4h": None, "momentum_x": None, "trend_x": None, "breakout_alt": None,
+              "trend_x_wide": None, "momentum4h_wide": None, "breakout1h": None}
 DEFAULT_LOCK = (1.0, 1.0)
 
 
@@ -207,26 +216,28 @@ def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: 
     return candidate
 
 
-def open_count(positions: list, strategy_id: str | None) -> int:
+def open_count(positions: list, strategy_id: str | None, auto: bool = False) -> int:
     """How many open positions count against this strategy's limit: its own for 4H momentum, all of them otherwise."""
     if strategy_id != "momentum4h":
         return len(positions)
-    if len(positions) >= MAX_OPEN_POSITIONS:
+    if len(positions) >= (AUTO_MAX_OPEN_POSITIONS if auto else MAX_OPEN_POSITIONS):
         return PRO_MAX_OPEN_POSITIONS                   # the account-wide count guard applies to it too
     return sum(1 for p in positions if p.get("strategy") == strategy_id)
 
 
-def max_open_for(strategy_id: str | None) -> int:
-    return PRO_MAX_OPEN_POSITIONS if strategy_id == "momentum4h" else MAX_OPEN_POSITIONS
+def max_open_for(strategy_id: str | None, auto: bool = False) -> int:
+    if strategy_id == "momentum4h":
+        return PRO_MAX_OPEN_POSITIONS
+    return AUTO_MAX_OPEN_POSITIONS if auto else MAX_OPEN_POSITIONS
 
 
 def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool,
-                  strategy_id: str | None = None) -> tuple[bool, str]:
+                  strategy_id: str | None = None, auto: bool = False) -> tuple[bool, str]:
     if instrument not in ALLOWED_INSTRUMENTS:
         return False, "instrument_not_allowed"
     if not math.isfinite(leverage) or leverage < 1 or leverage > MAX_LEVERAGE:
         return False, "leverage_too_high"
-    if open_positions < 0 or open_positions >= max_open_for(strategy_id):
+    if open_positions < 0 or open_positions >= max_open_for(strategy_id, auto):
         return False, "too_many_positions"
     if not has_stop_loss:
         return False, "stop_loss_required"

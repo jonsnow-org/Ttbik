@@ -124,6 +124,33 @@ HISTORY = 300            # candles per request (OKX maximum); the backtests use 
 
 
 # ---------------------------------------------------------------- signals
+_BAR_CACHE: dict = {}      # (inst, bar) -> closed candles; bounded by the expansion universe
+_SCAN_CACHE: dict = {}     # (strategy, inst) -> (bar_ts, signal or None)
+
+
+async def _closed_bars(md, inst: str, bar: str, now_ms: int) -> list:
+    """Candles for the expansion sleeves: fetched once per closed bar instead of once per tick."""
+    if md is not marketdata:
+        return await md.candles(inst, bar, HISTORY)
+    expected = now_ms // BAR_MS[bar] * BAR_MS[bar] - BAR_MS[bar]
+    hit = _BAR_CACHE.get((inst, bar))
+    if hit and hit[-1].ts == expected:
+        return hit
+    cs = await md.candles(inst, bar, HISTORY)
+    if cs and cs[-1].ts == expected:
+        _BAR_CACHE[(inst, bar)] = cs
+    return cs
+
+
+def _scan_cached(md, strat, inst: str, cs: list):
+    if md is not marketdata:
+        return strat.signal_from(inst, cs)
+    hit = _SCAN_CACHE.get((strat.id, inst))
+    if not hit or hit[0] != cs[-1].ts:
+        hit = _SCAN_CACHE[(strat.id, inst)] = (cs[-1].ts, strat.signal_from(inst, cs))
+    return _copy.copy(hit[1]) if hit[1] else None       # the caller sets risk_scale on it
+
+
 async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list]:
     """Scan strategies and persist deduplicated signals plus one compact diagnostic snapshot.
 
@@ -159,7 +186,11 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
         stats = counters(sid)
         stats["checked"] += 1
         try:
-            cs = await md.candles(inst, strat.bar, HISTORY)
+            once = getattr(strat, "scan_once_per_bar", False)
+            if once and md is marketdata and now_ms % BAR_MS[strat.bar] > FRESH[strat.bar]:
+                stats["stale"] += 1                         # outside the entry window: no request at all
+                return sid, None
+            cs = await (_closed_bars(md, inst, strat.bar, now_ms) if once else md.candles(inst, strat.bar, HISTORY))
             if not cs:
                 stats["no_data"] += 1
                 return sid, None
@@ -168,6 +199,8 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                 return sid, None
             if getattr(strat, "live", False):              # judged against the current price, not a closed bar
                 sig = strat.live_signal(inst, cs, prices.get(inst) or 0.0)
+            elif once:
+                sig = _scan_cached(md, strat, inst, cs)
             else:
                 sig = strat.signal_from(inst, cs)
             if not sig:
@@ -179,6 +212,10 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                 "signal_bar_ts": int(sig.bar_ts), "reason": str(sig.reason)[:240],
                 "signal_generated_at": int(now_ms),
             }
+            if once and scan_bias is not None and not regime.bias_allows(strat, sig.side, scan_bias):
+                stats["blocked"] += 1                       # Auto would refuse it anyway: skip the order-book requests
+                blocked("against_btc_bias")
+                return sid, None
             if hasattr(md, "derivatives_context"):
                 context = await md.derivatives_context(inst)
                 if getattr(strat, "catches_unwind", False) and context.get("oi_change_10m_pct") is None:
@@ -248,6 +285,12 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                       await md.get_ok("/api/v5/market/tickers", {"instType": "SWAP"}, ttl=5.0) if r.get("last")}
         except Exception:
             log.warning("live prices unavailable; live-price strategies skipped this tick")
+    scan_bias = None
+    if md is marketdata:
+        try:
+            scan_bias = regime.btc_bias(await md.candles("BTC-USDT-SWAP", "1D", HISTORY))
+        except Exception:
+            scan_bias = None
     out: dict[str, list] = {sid: [] for sid in REGISTRY}
     jobs = [one(sid, strat, inst) for sid, strat in REGISTRY.items() for inst in strat.instruments]
     for sid, sig in await asyncio.gather(*jobs):
@@ -640,7 +683,7 @@ async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: floa
 
 
 # ---------------------------------------------------------------- quantitative overlay and trailing stops
-CLOSED_BAR_STRATEGIES = ("deepdip", "trend", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "indicators")     # size these on closed bars only
+CLOSED_BAR_STRATEGIES = ("deepdip", "trend", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "indicators", *risk.EXPANSION_METHODS)     # size these on closed bars only
 
 
 async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
@@ -663,7 +706,8 @@ async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budg
         open_risks = [(p["inst"], p["side"], risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])) for p in open_pos]
         daily = {}
         if policy["correlation_limits"] and open_risks:
-            daily = {i: await rows(i) for i in {sig.inst, *(r[0] for r in open_risks)}}
+            names = list({sig.inst, *(r[0] for r in open_risks)})
+            daily = dict(zip(names, await asyncio.gather(*(rows(i) for i in names))))
         return quant.entry_scale(policy, inst=sig.inst, side=sig.side, bar=bar, history=history,
                                  daily=daily, open_risks=open_risks, allocation=allocation, budget=budget,
                                  base_risk_pct=strat.risk_per_trade)
@@ -686,6 +730,11 @@ async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs
                                        quant.trail_buffer(quant.load_policy(), pos["strategy"]))
     if level is not None and math.isfinite(float(level)):
         candidates.append(float(level))
+    if getattr(strat, "exchange_trail", False) and mark_price:
+        trail = strat.trail_level(pos["side"], pos["opened_ts"], cs, float(pos["entry"]))
+        # the 4 ATR trail starts beyond the 2.5 ATR stop: only an improvement counts
+        if trail is not None and (current < trail < mark_price if pos["side"] == "long" else mark_price < trail < current):
+            candidates.append(trail)
     even = risk.breakeven_level(pos.get("strategy"), pos["side"], float(pos["entry"]), float(pos["stop"]), pos["opened_ts"], cs)
     # an exchange stop cannot be placed on the wrong side of the market: then the current stop stays
     if even is not None and (mark_price is None or (mark_price > even if pos["side"] == "long" else mark_price < even)):
@@ -1119,7 +1168,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
             return False
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_too_small", min=f"{need:.1f}")))
         return False
-    ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True)
+    ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True, auto=is_auto(u))
     if not ok:
         store.log(uid, "gate_block", f"{sig.inst}: {gate}")
         return False
@@ -1339,7 +1388,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                     await _close(store, notify, L, pos, price, "time stop")
                 continue
             if strat:                                  # strategy-specific exit (channel / EMA / trailing stop) on a bar that closed after entry
-                cs = await md.candles(pos["inst"], strat.bar, HISTORY)
+                cs = await (_closed_bars(md, pos["inst"], strat.bar, int(time.time() * 1000))
+                            if getattr(strat, "scan_once_per_bar", False) else md.candles(pos["inst"], strat.bar, HISTORY))
                 if cs and cs[-1].ts + BAR_MS[strat.bar] > pos["opened_ts"] + min(HOUR_MS, BAR_MS[strat.bar] // 4):
                     do_exit, why = strat.exit_for(pos["side"], pos["opened_ts"], pos["entry"], cs)
                     if do_exit:
@@ -1650,6 +1700,12 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
     # tick() shares its market decision among concurrent users. Never mutate that shared object.
     account_decision = _copy.copy(decision)
     account_decision.strategies = list(getattr(decision, "strategies", []) or [])
+    # Expansion sleeves own no share: keep them out of the reallocation below and put them back at the end.
+    extra = [s for s in account_decision.strategies if s in risk.EXPANSION_METHODS]
+    if extra:
+        account_decision.strategies = [s for s in account_decision.strategies if s not in extra]
+        account_decision.why_ar = account_decision.why_ar.split(regime.EXPANSION_NOTE[0])[0]
+        account_decision.why_en = account_decision.why_en.split(regime.EXPANSION_NOTE[1])[0]
     account_decision.weights = dict(getattr(decision, "weights", {}) or {})
     amount = float(u["amount"] or 0.0)
 
@@ -1686,7 +1742,7 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
     patient_share = float(account_decision.weights.get("patient", 0.0) or 0.0)
     if patient_share > 0 and amount * patient_share < patient.MIN_LOT_USDT:
         account_decision = regime.without_patient(account_decision)
-    return account_decision
+    return regime.with_expansion(account_decision, extra)
 
 
 async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict],
@@ -1696,7 +1752,9 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     uid, L = u["tg_id"], u["lang"]
     if getattr(strat, "whole_account", False):
         sleeve_share = None
-    alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None else 1.0)
+    fixed = risk.AUTO_FIXED_RISK.get(strat.id) if sleeve_share is not None and is_auto(u) else None
+    alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None and fixed is None else 1.0)
+    base_risk = strat.risk_per_trade if fixed is None else fixed
     price = await md.last_price(sig.inst)
     if (sig.side == "long" and price <= sig.stop) or (sig.side == "short" and price >= sig.stop):
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
@@ -1707,7 +1765,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         1 for p in store.closed_positions(uid, 50, mode=ledger) if p["opened_ts"] >= now_ms - 24 * protections.HOUR)
     # the drawdown breaker is a share of the user's whole budget, not of one Auto sleeve
     allowed, prot = protections.check(store.closed_positions(uid, 200, mode=ledger), opened_24h, sig.inst,
-                                      float(u["amount"]), now_ms, getattr(strat, "protection_profile", "slow"))
+                                      float(u["amount"]), now_ms, "auto" if is_auto(u) else getattr(strat, "protection_profile", "slow"))
     if not allowed:
         day = int(_today(now_ms).replace("-", ""))
         _log_once_per_bar(store, uid, prot, sig.inst, int(sig.bar_ts), "protection", f"{sig.inst}: {prot}")
@@ -1724,7 +1782,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     except Exception as exc:
         log.warning("trade-learning overlay unavailable for %s/%s: %s", sig.strategy, sig.inst, exc)
         learning_scale = 1.0
-    signal_learning_scale = learning_scale if apply_learning else 1.0
+    signal_learning_scale = learning_scale if apply_learning or fixed is not None else 1.0   # fixed sizing has no sleeve weight
     signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0) * signal_learning_scale))
     factor_scale = 1.0
     if is_auto(u) and strat.id not in GRID_IDS:
@@ -1746,7 +1804,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         if flag:
             store.log(uid, "risk_level", f"{sig.inst}: kept at x1, warning from {flag}")
             level = 1.0
-    trade_budget = min(alloc * strat.risk_per_trade * signal_scale * level, portfolio_budget)
+    trade_budget = min(alloc * base_risk * signal_scale * level, portfolio_budget)
     if trade_budget <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "risk_budget", f"{sig.inst}: portfolio risk budget exhausted")
@@ -1812,19 +1870,20 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
     if str(u.get("strategy")) == "auto1x":
         lev = 1                                           # no-leverage Auto: perps at 1x, never borrowed exposure
-    open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
+    open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or fixed is not None or p["strategy"] == sig.strategy)
     total_exposure_left = max(
         0.0,
         float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE
         - risk.gross_exposure_used(open_pos) - _finite_exposure(reserved_exposure),
     )
     # Minimum-contract allowance is scaled too, so it cannot bypass the execution-quality guard.
-    min_budget = (min(alloc * strat.risk_per_trade, portfolio_budget,
+    min_budget = (min(alloc * base_risk, portfolio_budget,
                       q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
     min_ceiling = min_exposure = None
-    if strat.id in risk.MIN_CONTRACT_ACCOUNT_RISK_PCT and sleeve_share is not None:
+    floor_pct = risk.AUTO_FIXED_MIN_CONTRACT_RISK if fixed is not None else risk.MIN_CONTRACT_ACCOUNT_RISK_PCT.get(strat.id)
+    if floor_pct is not None and sleeve_share is not None:
         # A small sleeve's own budget is below the risk of the smallest exchange contract (see risk.py).
-        account_floor = (min(float(u["amount"]) * risk.MIN_CONTRACT_ACCOUNT_RISK_PCT[strat.id], portfolio_budget,
+        account_floor = (min(float(u["amount"]) * floor_pct, portfolio_budget,
                              q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
@@ -1851,9 +1910,11 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             )
         else:
             reason_text = t(L, "why_" + why)
-        await prefs.gated(store, notify, "trades")(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
+        if strat.id not in risk.EXPANSION_METHODS:          # many small extra chances: logged, not pushed to the user
+            await prefs.gated(store, notify, "trades")(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
         return False
-    ok, gate = risk.order_allowed(sig.inst, lev, risk.open_count(open_pos, sig.strategy), has_stop_loss=True, strategy_id=sig.strategy)
+    ok, gate = risk.order_allowed(sig.inst, lev, risk.open_count(open_pos, sig.strategy, is_auto(u)), has_stop_loss=True,
+                                  strategy_id=sig.strategy, auto=is_auto(u))
     if not ok:
         store.log(uid, "gate_block", f"{sig.inst}: {gate}")
         return False
@@ -2390,6 +2451,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         if not strat or (paid_locked and sid in plan.PAID_SLEEVES):
             continue                                        # not marked as seen: subscribing picks a fresh signal up
         share = weights.get(sid) if is_auto(u) else None
+        if is_auto(u) and sid in risk.EXPANSION_METHODS:
+            share = 1.0                                     # sized by risk.AUTO_FIXED_RISK on the whole account
         if is_auto(u) and not share:
             continue
         for sig in sigs.get(sid, []):
@@ -2717,6 +2780,9 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         trend_x_signals=len(sigs.get("trend_x", [])),
     )
     decision.btc_bias = regime.btc_bias(btc)
+    decision = regime.with_expansion(decision, [
+        sid for sid in risk.EXPANSION_METHODS
+        if sigs.get(sid) and sid not in regime.AUTO_HELD])
     record_auto_decision(store, decision, sigs, now_ms)
     if on_signals:
         try:

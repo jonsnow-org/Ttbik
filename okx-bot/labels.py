@@ -20,6 +20,7 @@ _EXACT = {   # code: (Arabic, English)
     "closed on OKX; settlement not found": ("أُغلقت على المنصة دون سجل تسوية", "closed on OKX, no settlement record"),
     "closed by user": ("أغلقتَها أنت", "you closed it"),
     "OKX liquidation/ADL": ("تصفية من المنصة", "liquidated by the exchange"),
+    "1H 120-bar breakout": ("اختراق نطاق 5 أيام على شموع الساعة", "5-day range breakout on hourly bars"),
     "daily indicator consensus": ("إجماع المؤشرات اليومية", "daily indicator consensus"),
     "signal card": ("بطاقة المؤشرات العامة", "general indicator card"),
     "20-day closing high on 2x average volume": ("أعلى إغلاق في 20 يوماً بحجم مضاعف", "20-day closing high on double volume"),
