@@ -178,7 +178,7 @@ export function stripToolCallMarkup(text: string): string {
   // a dangling "<tool_c" / "</tool_call" at the very end (the same cut), never a word: only a fragment that starts with '<'
   const dangling = out.match(/<\/?[a-z_]*\s*[^>\n]*$/i);
   if (dangling?.index !== undefined && out.slice(dangling.index).startsWith("<")) out = out.slice(0, dangling.index);
-  return out.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  return out.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim().replace(/^Assistant\s*[:：]\s*/i, "");     // the chat template's own role label (live 2026-12-29)
 }
 
 /** Last-line defense before a reply is shown: repeated sentences, training reports and copied prior answers stay out of the chat. */
