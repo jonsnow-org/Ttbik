@@ -64,6 +64,7 @@ async function notifyGrok(botId: string, template: string, ownerId: string, body
 
 import { handleZenobiaBotUpdate } from "@/lib/zenobiaBotLogic";
 import { handleHubBotUpdate, isHubTemplate } from "@/lib/hubBotLogic";
+import { handleForcedSub } from "@/lib/forcedSub";
 import { handleFaqBotUpdate, isFaqTemplate } from "@/lib/faqBotLogic";
 
 export const maxDuration = 300;   // the secretary reply (Telegram Business) can wait ~4.5 min for Sham Pro inside waitUntil: the Studio is 5x slower under load (decode 1 s/token, prefill ~10 tok/s, 2026-12-25)
@@ -260,6 +261,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         return NextResponse.json({ status: "ignored", reason: "non-private chat" });
       }
 
+
+      // 📡 forced channel subscription for the templates without their own (src/lib/forcedSub.ts)
+      if (await handleForcedSub(bot, botRow, body).catch((e) => { void reportError("bot:forced-sub", e, { botId: botRow?.id }); return false; })) {
+        return NextResponse.json({ status: "ok" });
+      }
 
       if (botRow.template === "CHANNEL_PUBLISH_BOT") {
         const chatId = body.message?.chat?.id;
