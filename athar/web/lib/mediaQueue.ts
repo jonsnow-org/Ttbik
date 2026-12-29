@@ -16,9 +16,9 @@ export function validateSvg(svg: unknown): string | null {
   if (typeof svg !== "string") return "svg is required";
   if (Buffer.byteLength(svg) > MAX_BYTES) return "picture too large";
   if (!/^\s*<svg[\s>]/.test(svg) || !/<\/svg>\s*$/.test(svg)) return "not an svg";
-  if (/<script|<foreignObject|<iframe|<style|javascript:|\son\w+\s*=/i.test(svg)) return "forbidden content";
-  for (const m of svg.matchAll(/(?:xlink:)?href\s*=\s*"([^"]*)"/g)) {
-    if (!(m[1].startsWith("#") || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m[1]))) return "external references are not allowed";
+  if (/<(?:[\w.-]+:)?(?:script|foreignObject|iframe|style)\b|<!DOCTYPE|<!ENTITY|javascript:|\son\w+\s*=/i.test(svg)) return "forbidden content";
+  for (const m of svg.matchAll(/(?:xlink:)?href\s*=\s*(["'])(.*?)\1/g)) {
+    if (!(m[2].startsWith("#") || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(m[2]))) return "external references are not allowed";
   }
   return null;
 }
