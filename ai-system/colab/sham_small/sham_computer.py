@@ -108,7 +108,32 @@ def egress_gate() -> str:
     return ""
 
 
+PROCESS_ROOM = 128                                       # processes and threads one command may add
+
+
+def _nproc_limit(uid: int, proc: str = "/proc") -> int:
+    """RLIMIT_NPROC counts EVERY process and thread of the user, the model server's own included: a fixed 128 left no room to fork
+    («cannot fork() for git-remote-https», live 2026-12-29, every clone). So: what the user runs now, plus room for the command."""
+    used = 0
+    try:
+        for pid in os.listdir(proc):
+            if not pid.isdigit():
+                continue
+            try:
+                with open(f"{proc}/{pid}/status", encoding="ascii", errors="replace") as f:
+                    fields = dict(line.split(":", 1) for line in f if ":" in line)
+                if int(fields["Uid"].split()[0]) == uid:
+                    used += int(fields.get("Threads", "1"))
+            except (OSError, KeyError, ValueError):
+                continue
+    except OSError:
+        return 1024
+    return used + PROCESS_ROOM
+
+
 def _limits(cpu_s: int, mem_mb: int, drop: bool = False):
+    nproc = _nproc_limit(65534 if drop else os.getuid())          # counted before the fork: preexec must stay small
+
     def apply():
         if drop:                                         # root server, no namespaces: the command runs as "nobody", which cannot read the server's /proc/<pid>/environ
             os.setgroups([])
@@ -117,7 +142,9 @@ def _limits(cpu_s: int, mem_mb: int, drop: bool = False):
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_s, cpu_s))
         resource.setrlimit(resource.RLIMIT_AS, (mem_mb << 20, mem_mb << 20))
         resource.setrlimit(resource.RLIMIT_FSIZE, (64 << 20, 64 << 20))
-        resource.setrlimit(resource.RLIMIT_NPROC, (128, 128))
+        hard = resource.getrlimit(resource.RLIMIT_NPROC)[1]
+        cap = nproc if hard == resource.RLIM_INFINITY else min(nproc, hard)
+        resource.setrlimit(resource.RLIMIT_NPROC, (cap, cap))
         resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
         os.setsid()
     return apply

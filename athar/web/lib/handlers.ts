@@ -14,7 +14,14 @@ import { occasionById } from "./occasions";
 import { BOT_URL, META_BASE, SITE_URL, viewerUrl } from "./config";
 
 const SPECIAL_DATES = new Set(SEASON_1.specials.map(specialIndex));
-const SVG = { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300" };
+// A stored picture can come from anyone (`?p=` names any file on the permanent store, and a special date's copy is returned as stored), and an
+// SVG opened as a page can run script on this origin. The policy blocks every script and gives the document its own origin; drawing and
+// motion (inline styles, SMIL, embedded photo and font) are not affected, and <img> use is unchanged.
+const SVG = {
+  "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox",
+  "X-Content-Type-Options": "nosniff",
+};
 
 /** The photo inside a stored token picture (our own file on the permanent store), with its shape and whether its frame is gold. Read once, kept. */
 type StoredPhoto = { uri: string; w: number; h: number; gold: boolean; raw: string };
