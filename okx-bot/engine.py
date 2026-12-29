@@ -1109,10 +1109,13 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
         store.log(uid, "grid_minimum_unavailable", sig.inst)
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_min_unavailable")))
         return False                                          # never size a real OKX grid from a guessed minimum
+    if (not neutral and margin < need and _grid_floor_fits(float(u["amount"]), need, lev, dist, portfolio_budget)
+            and need * lev <= total_exposure_left):
+        margin, notional = need, need * lev              # small account: the exchange minimum, loss at the stop still capped
     if margin < need:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "skip_size", f"{sig.inst}: grid_too_small margin={margin:.2f} min={need:.2f}")
-        if neutral:                                      # many contracts are tried at once: no message for each
+        if neutral or u.get("strategy") != "grid":       # several contracts are tried: no message for each in Auto
             return False
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_too_small", min=f"{need:.1f}")))
         return False
@@ -1572,12 +1575,20 @@ def _log_once_per_bar(store, uid: int, kind: str, inst: str, bar_ts: int, event:
     store.log(uid, event, detail)
 
 
-def grid_feasible_margin(amount: float, share: float, risk_scale: float, sig, open_pos: list[dict], portfolio_budget: float, lev: int = gridbot.LEV) -> float:
+def _grid_floor_fits(amount: float, need: float, lev: int, dist: float, portfolio_budget: float) -> bool:
+    """A small account may run the exchange-minimum short grid when its stop costs no more than FLOOR_RISK of the amount."""
+    return need * lev * (dist + max(0.0032, gridbot.FEE * 4)) <= min(amount * gridbot.FLOOR_RISK, portfolio_budget)
+
+
+def grid_feasible_margin(amount: float, share: float, risk_scale: float, sig, open_pos: list[dict], portfolio_budget: float, lev: int = gridbot.LEV,
+                         need: float | None = None) -> float:
     """The margin _open_grid would size for this grid signal (same formula), so feasibility can be judged before allocating."""
     strat = REGISTRY.get("grid")
     price, stop_px = float(sig.entry), float(sig.stop)
     if price <= 0 or strat is None:
         return 0.0
+    if strat.whole_account:
+        share = 1.0
     dist = (stop_px - price) / price
     scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0)))
     trade_budget = min(amount * share * strat.risk_per_trade * scale, portfolio_budget)
@@ -1586,7 +1597,10 @@ def grid_feasible_margin(amount: float, share: float, risk_scale: float, sig, op
     grid_cost_reserve = max(0.0032, gridbot.FEE * 4)
     notional = min(amount * share * lev - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
                    trade_budget / (dist + grid_cost_reserve))
-    return max(0.0, notional / lev)
+    margin = max(0.0, notional / lev)
+    if need is not None and margin < need and _grid_floor_fits(amount, need, lev, dist, portfolio_budget):
+        return need
+    return margin
 
 
 async def _grid_buffered_minimum(store, md, sig, live: bool, lev: int = gridbot.LEV) -> float | None:
@@ -1646,7 +1660,7 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
                 if need is None:
                     unknown = True
                     continue
-                if grid_feasible_margin(amount, share, scale, sig, open_pos, budget, grid_leverage(u)) >= need:
+                if grid_feasible_margin(amount, share, scale, sig, open_pos, budget, grid_leverage(u), need) >= need:
                     feasible = True
                     break
             if not feasible and not unknown:

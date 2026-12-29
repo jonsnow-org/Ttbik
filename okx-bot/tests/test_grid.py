@@ -231,3 +231,29 @@ class GridKillSwitchPnlTests(unittest.IsolatedAsyncioTestCase):
                 await engine._grid_stop_pnl(None, 1, pos, True, 104.0)
         finally:
             engine.okx = saved
+
+
+class SmallAccountGridTests(unittest.IsolatedAsyncioTestCase):
+    """The exchange minimum, not the sleeve share, decides what a small account can run."""
+
+    async def opened(self, amount, minimum):
+        store, md = Store(Path(tempfile.mkdtemp()) / "t.sqlite3"), FakeMD()
+        md.c[(BTC, "1D")] = downtrend(); md.px[BTC] = md.c[(BTC, "1D")][-1].c
+
+        async def quote(*a, **k):
+            return minimum
+        md.grid_min_investment = quote
+        make_user(store, amount=amount, strategy="auto")
+        await engine.tick(store, Notes(), md, time.time())
+        return [p for p in store.open_positions(1) if p["strategy"] == "grid"]
+
+    async def test_minimum_grid_opens_and_its_stop_stays_within_two_percent(self):
+        grids = await self.opened(70.0, 2.6)
+        self.assertEqual(len(grids), 1)
+        p = grids[0]
+        self.assertEqual(gridbot.parse_tag(p["reason_open"])["n"], gridbot.CELLS)
+        self.assertAlmostEqual(p["notional"], 2.6 * 1.1 * gridbot.LEV)
+        self.assertLessEqual(p["notional"] * (p["stop"] - p["entry"]) / p["entry"], 70.0 * gridbot.FLOOR_RISK)
+
+    async def test_too_expensive_minimum_is_still_refused(self):
+        self.assertEqual(await self.opened(70.0, 9.0), [])
