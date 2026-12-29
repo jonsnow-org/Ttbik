@@ -1,1 +1,1 @@
-{"model": "qalam", "url": "https://owner-ict-pairs-antibody.trycloudflare.com", "t": 1798566800, "started": 1798566105, "run": "oracle", "host": "lightning", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "qalam", "url": "", "t": 1798566846, "started": 1798566837, "run": "oracle", "host": "lightning", "phase": "booting", "tail": "starting"}
