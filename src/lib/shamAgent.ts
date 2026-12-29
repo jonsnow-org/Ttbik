@@ -759,7 +759,10 @@ async function shamAgentRunInner(opts: {
     const block = toolsNow.length ? shamToolBlock(toolsNow) + "\n\n" : "";
     const conv = shamToolConversation(messages, [], { ...lim, maxChars: Math.max(4000, lim.maxChars - block.length) });
     const prompt = `${block}${head ? `${head}\n` : ""}${conv}`;
-    let askT = Math.min(opts.askMs ?? 90000, left() - 1000);        // what this call was really given (the leg's budget may be what limits it)
+    // A step that has tool results to read (a file, a command's output) takes this CPU host well over 90 s; cutting it there also left the cut call running on
+    // the host, so every retry queued behind it (live 2026-12-29: the github code edit died after eleven such steps).
+    const stepWait = opts.askMs ?? (messages.some((m) => (m as { role?: string }).role === "tool") ? 180000 : 90000);
+    let askT = Math.min(stepWait, left() - 1000);        // what this call was really given (the leg's budget may be what limits it)
     let reply = await stepAsk(prompt, maxNew, askT, toolsNow);
     if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
     // every Studio is on other people's work: the request WAITS in line (the user sees the position, never "busy") and is asked again; out of time it moves to the next background leg
@@ -768,7 +771,7 @@ async function shamAgentRunInner(opts: {
       opts.onEvent?.("info", info || `⏳ طلبك في الدور وسيبدأ تلقائياً (محاولة ${q})`);
       opts.onStep?.({ type: "queue", text: info || `في الدور (محاولة ${q})` });
       await new Promise((res) => setTimeout(res, process.env.NODE_ENV === "test" ? 0 : 4000 + Math.floor(Math.random() * 3000)));
-      reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+      reply = await stepAsk(prompt, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
     }
     if (opts.continuable && (reply?.type === "busy" || reply?.type === "loading") && (!opts.resume || used.length > 0 || steps > 0)) return { kind: "more", messages, used, steps };
     if (reply?.type === "busy" || reply?.type === "loading") return { kind: "none", used, steps };
@@ -779,7 +782,7 @@ async function shamAgentRunInner(opts: {
       // The call was cut by THIS leg's time budget, not by a silent host (a step reads its new tokens at ~12 tok/s on the Studio's CPU): after real tool work the
       // next leg asks again, and what the host already read stays cached there. Live 2026-12-26: file-read and code-run failed «no answer» at 270 s with their
       // tool results in hand. The leg chain stays bounded (SHAM_V2_LEGS).
-      const askMs = opts.askMs ?? 90000;
+      const askMs = stepWait;
       if (opts.continuable && askT < askMs * 0.8 && messages.some((m) => (m as { role?: string }).role === "tool") && !answersDirectly(lastToolAnswer(messages, 1500), used, selfDev, true))
         return { kind: "more", messages, used, steps };
       // a self-development turn already carries its real report in the transcript (the engine ran self_review first):
@@ -792,7 +795,7 @@ async function shamAgentRunInner(opts: {
     }
     if (reply.type === "tool_call_error" && left() > 6000) {
       opts.onEvent?.("info", "استدعاء الأداة لم يجتز فحص الصيغة؛ طلبت من شام تصحيحه ولم أنفّذ شيئاً.");
-      const retry = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\n[تصحيح من المحرك] لم يُنفّذ أي استدعاء. أعد بناء استدعاء واحد لأداة موجودة في القائمة بصيغة JSON صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+      const retry = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\n[تصحيح من المحرك] لم يُنفّذ أي استدعاء. أعد بناء استدعاء واحد لأداة موجودة في القائمة بصيغة JSON صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
       if (retry) reply = retry;
     }
     if (reply.type === "tool_call_error") return { kind: "text", text: await plainFallback(), used, steps: steps + 1 };
@@ -870,7 +873,7 @@ async function shamAgentRunInner(opts: {
       if (!p.calls.length && brokenCallAttempt(p.text)) problems.push("الصيغة غير صحيحة (JSON مكسور أو أداة غير محمّلة).");
       const note = problems.length ? shamCorrectionNote(problems) : !p.calls.length && codeNotTried(p.text, messages, toolsNow) ? SHAM_CODE_NOTE : "";
       if (!note) break;
-      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 600)}\n${note}\nشام:`, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 600)}\n${note}\nشام:`, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
       if (!again || (again.type !== "text" && again.type !== "tool_calls")) break;
       text = String(again.text || "");
       p = unpackToolReply(again, toolsNow);
@@ -880,7 +883,7 @@ async function shamAgentRunInner(opts: {
     // («this exact call already ran» is a notice, not a tool failure: live 2026-12-29 the model then wrote the right answer and this branch threw it away and asked for the call again)
     if (lastMsg?.role === "tool" && /^error/i.test(String(lastMsg.content || "")) && !/^error: this exact call already ran/.test(String(lastMsg.content || "")) && !p.calls.some((c) => !validateShamCall(c, toolsNow)) && recoveries < 2 && left() > 10000) {
       recoveries++;
-      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 300)}\n[تصحيح من المحرك] الأداة أعادت خطأً (انظر نتيجة الأداة أعلاه). أعد الاستدعاء بمعاملات صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 300)}\n[تصحيح من المحرك] الأداة أعادت خطأً (انظر نتيجة الأداة أعلاه). أعد الاستدعاء بمعاملات صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
       if (again && (again.type === "text" || again.type === "tool_calls")) { text = String(again.text || ""); p = unpackToolReply(again, toolsNow); }
     }
     if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
