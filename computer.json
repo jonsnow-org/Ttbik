@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://harry-landing-receivers-minimum.trycloudflare.com", "t": 1798516857, "started": 1798509729, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798516876, "started": 1798516871, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
