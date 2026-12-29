@@ -17,7 +17,7 @@ import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolve
 import { clockAnswer } from "@/lib/shamClock";
 import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates, wantsShortBrief } from "@/lib/shamRepoBrief";
 import { ownAbilityTurn, isOwnAbilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
-import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
+import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamLastFailure, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
 import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER, STORED_FACTS_LEAD } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { shamClockLine } from "@/lib/shamPrompt";
@@ -75,6 +75,9 @@ export function isEchoOfRequest(text: string, request: string): boolean {
 export function stripSpeakerLabel(text: string): string {
   return String(text || "").replace(/^\s*(?:شام(?:\s*برو)?|sham(?:\s*pro)?)\s*[:：]\s*/i, "");
 }
+
+/** The last failure says the host itself was unreachable (tunnel or server down), not that the model answered badly or slowly. */
+export const hostAway = (why: string): boolean => /HTTP (502|503|530) on (submit|result)|fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET/i.test(why);
 
 export async function shamAgentRun(opts: Parameters<typeof shamAgentRunInner>[0]): Promise<ShamAgentResult> {
   let r = await shamAgentRunInner(opts);
@@ -771,6 +774,17 @@ async function shamAgentRunInner(opts: {
       reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
     }
     if (opts.continuable && (reply?.type === "busy" || reply?.type === "loading") && (!opts.resume || used.length > 0 || steps > 0)) return { kind: "more", messages, used, steps };
+    // The model's host is not there (its free studio restarts itself every few hours and takes ~15 minutes to come back at a NEW address: HTTP 530 from the old
+    // tunnel). A durable task waits for it and keeps its saved state instead of ending in an error (live 2026-12-29: a code edit died this way mid-task).
+    if (!reply && opts.continuable && hostAway(shamLastFailure())) {
+      opts.onEvent?.("info", "⏳ خادم النموذج يعيد التشغيل؛ أنتظره ثم أكمل من الخطوة نفسها.");
+      while (!reply && hostAway(shamLastFailure()) && left() > 45000) {
+        await new Promise((res) => setTimeout(res, process.env.NODE_ENV === "test" ? 0 : 30000));
+        if (await isStopped()) return { kind: "stopped", used, steps };
+        reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+      }
+      if (!reply) return { kind: "more", messages, used, steps };
+    }
     if (reply?.type === "busy" || reply?.type === "loading") return { kind: "none", used, steps };
     // The Studio is slow (CPU) and can take minutes per call: a leg that already ran a tool answers with that real result instead of leaving the
     // owner with silence or «no answer from Sham in time» (live 2026-11-26: self_review's real report never reached him). With no work done yet,
