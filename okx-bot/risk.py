@@ -27,7 +27,7 @@ def breakeven_level(strategy_id: str, side: str, entry: float, stop: float, open
     return entry * (1 - ESTIMATED_ROUND_TRIP_COST) if min(c.l for c in later) <= entry - BREAKEVEN_AT_R * risked else None
 
 
-PRO_MAX_OPEN_POSITIONS = 3  # 4H momentum opens only while fewer than this are open (more cost it its acceptance test)
+PRO_MAX_OPEN_POSITIONS = 5  # 4H momentum holds at most this many of its OWN positions (RESEARCH.md 2026-12-29)
 
 # Risk sizing includes a conservative round-trip fee/slippage allowance.
 ESTIMATED_ROUND_TRIP_COST = 0.0014
@@ -207,6 +207,15 @@ def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: 
     return candidate
 
 
+def open_count(positions: list, strategy_id: str | None) -> int:
+    """How many open positions count against this strategy's limit: its own for 4H momentum, all of them otherwise."""
+    if strategy_id != "momentum4h":
+        return len(positions)
+    if len(positions) >= MAX_OPEN_POSITIONS:
+        return PRO_MAX_OPEN_POSITIONS                   # the account-wide count guard applies to it too
+    return sum(1 for p in positions if p.get("strategy") == strategy_id)
+
+
 def max_open_for(strategy_id: str | None) -> int:
     return PRO_MAX_OPEN_POSITIONS if strategy_id == "momentum4h" else MAX_OPEN_POSITIONS
 
@@ -229,7 +238,8 @@ def size_trade(allocation: float, entry: float, stop: float, risk_fraction: floa
                max_total_notional: float | None = None,
                cost_fraction: float = ESTIMATED_ROUND_TRIP_COST,
                min_contract_budget: float = 0.0,
-               min_contract_ceiling: float | None = None) -> tuple[float, str]:
+               min_contract_ceiling: float | None = None,
+               min_contract_exposure: float | None = None) -> tuple[float, str]:
     """Return notional whose stop loss PLUS estimated round-trip costs fit the trade budget.
 
     A minimum exchange contract is accepted only when it fits the strategy's original
@@ -254,7 +264,10 @@ def size_trade(allocation: float, entry: float, stop: float, risk_fraction: floa
     exposure_cap = max(allocation * leverage - open_notional, 0.0)
     if max_total_notional is not None:
         exposure_cap = min(exposure_cap, max(0.0, max_total_notional))
-    if exposure_cap <= 0:
+    # A small sleeve's exposure cap can sit below one exchange contract; `min_contract_exposure` (the account-wide room
+    # left, set by the caller) lets that single smallest order through. Its loss at the stop is still checked below.
+    min_fits = min_contract_exposure is not None and min_notional <= min_contract_exposure
+    if exposure_cap <= 0 and not min_fits:
         return 0.0, "no_exposure_left"
 
     distance = abs(entry - stop) / entry
@@ -266,7 +279,7 @@ def size_trade(allocation: float, entry: float, stop: float, risk_fraction: floa
     wanted = min(risk_budget / risk_per_notional, exposure_cap)
     if wanted >= min_notional:
         return wanted, "ok"
-    if min_notional > exposure_cap:
+    if min_notional > exposure_cap and not min_fits:
         return 0.0, "min_contract_too_big"
     # `min_contract_ceiling` (USDT, optional) lets the caller raise the hard ceiling above the sleeve's own 1.5%
     # (small-account copy floor); the caller still limits it by the account, portfolio and cluster risk caps.

@@ -548,7 +548,7 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                 if not regime.bias_allows(strategy, sig.side, getattr(decision, "btc_bias", None)):
                     book["seen"][seen_key] = int(sig.bar_ts)
                     continue
-                if len(book["open"]) >= risk.max_open_for(sid):
+                if risk.open_count(book["open"], sid) >= risk.max_open_for(sid):
                     continue
                 if sum(1 for p in book["open"] if p["strategy"] == sid) >= strategy.max_positions:
                     continue
