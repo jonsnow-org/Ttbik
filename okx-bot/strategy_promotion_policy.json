@@ -2,38 +2,33 @@
   "schema_version": 1,
   "strategy_id": "momentum4h",
   "research_candidate": "auto_with_pro_research_candidate",
-  "historical_eligible": false,
-  "blockers": [
-    "high_cost_profit_factor_at_least_1_15",
-    "high_cost_return_positive",
-    "low_liquidity_stress_profit_factor_at_least_1_15",
-    "low_liquidity_stress_return_positive"
-  ],
+  "historical_eligible": true,
+  "blockers": [],
   "checks": {
     "annual_years_pf_ge_1_30": 4,
     "full_sample": {
-      "trades": 1476,
-      "profit_factor": 1.3554,
-      "max_drawdown_pct": 14.9706,
-      "return_pct": 56.6551
+      "trades": 481,
+      "profit_factor": 2.1918,
+      "max_drawdown_pct": 7.8793,
+      "return_pct": 52.2108
     },
     "high_cost": {
-      "profit_factor": 0.9432,
-      "return_pct": -2.9504
+      "profit_factor": 2.1185,
+      "return_pct": 50.0709
     },
     "low_liquidity_stress": {
-      "trades": 438,
-      "profit_factor": 0.9104,
-      "return_pct": -3.9492
+      "trades": 481,
+      "profit_factor": 2.0806,
+      "return_pct": 48.6645
     },
     "holdout_2025_2026": {
-      "trades": 629,
-      "profit_factor": 1.3126,
-      "return_pct": 21.3721
+      "trades": 190,
+      "profit_factor": 1.9319,
+      "return_pct": 15.7727
     }
   },
-  "generated_at": "2026-12-29T18:47:35.405491+00:00",
-  "generated_ts_ms": 1798570055405,
-  "source_commit": "5fddc4aa59765a7ff507abb85b25c5771b46a122",
+  "generated_at": "2026-12-29T19:46:38.959487+00:00",
+  "generated_ts_ms": 1798573598959,
+  "source_commit": "d195f3a1115675a01b0ac5d6bb42ee084c629bcd",
   "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration."
 }
