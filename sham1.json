@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://privacy-obligations-fiber-mercy.trycloudflare.com", "t": 1798590536, "started": 1798585057, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798590539, "started": 1798590539, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
