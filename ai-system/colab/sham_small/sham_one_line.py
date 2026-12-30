@@ -335,6 +335,9 @@ def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, d
     return res
 
 
+MEMORISED_LOSS = 0.05
+
+
 def whole_copy_check(live, cand_state: dict[str, torch.Tensor], sets: dict[str, dict], final_windows: int = 64, guard_windows: int = 32, tolerance: float = 0.01,
                      deadline: float | None = None, chat_gain: float | None = None, chat_tolerance: float | None = None, log=print) -> dict:
     """The fast first check (owner 2026-12-12: «منذ خمس شهور نقوم بتدريب شام 1 ... دون تقدم حقيقي»). The take-apart merge measures every piece of the copy on hundreds of
@@ -371,6 +374,8 @@ def whole_copy_check(live, cand_state: dict[str, torch.Tensor], sets: dict[str, 
         finally:
             bl.restore()
         rel = (cand - base) / max(abs(base), 1e-6)
+        if name.startswith("target:") and max(base, cand) <= MEMORISED_LOSS:
+            rel = 0.0           # both already say these rows by heart: a move from 0.00025 to 0.0058 read as +2223% and no copy could lead (measured 2026-12-30, step 142056)
         res["checks"][name] = {"line": round(base, 5), "copy": round(cand, 5), "relative": round(rel, 5)}
         log(f"whole copy vs line on {name}: {base:.4f} -> {cand:.4f} ({rel:+.2%})")
     chat = [res["checks"][n]["relative"] for n in ("guard:dialogue", "target:identity") if n in res["checks"]]
@@ -523,7 +528,7 @@ MIX_SHARES = {"text": 0.47, "crawl": 0.08, "dialogue": 0.14, "smalltalk": 0.02, 
 # 2026-12-24 (owner's screenshot: «مرحبا كيف حالك» -> «البرازيل.»): the line already trains on dialogues, conversations, corrections, search, reasoning, tools and references, but at 14% + 22% of
 # the batches, and a CPU session does only ~240 steps (about 2M tokens): too few chat examples to learn even the reply format. On CPU, pre-training text teaches almost nothing in that time and
 # instruction/tool examples teach visibly, so a CPU session runs the CHAT mix (SHAM_MIX=chat, chosen by the notebook from the device; SHAM_MIX=pretrain forces the old one); a GPU session keeps the text-heavy mix.
-MIX_SHARES_CHAT = {"text": 0.08, "crawl": 0.04, "dialogue": 0.36, "smalltalk": 0.06, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.07, "tools": 0.16, "rag": 0.07, "recall": 0.03, "media_text": 0.0}
+MIX_SHARES_CHAT = {"text": 0.15, "crawl": 0.04, "dialogue": 0.36, "smalltalk": 0.03, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.07, "tools": 0.12, "rag": 0.07, "recall": 0.03, "media_text": 0.0}
 PRETRAIN_SHARES = dict(MIX_SHARES)
 
 

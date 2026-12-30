@@ -148,3 +148,31 @@ def test_recall_batches_reach_far_back_and_are_in_both_mixes():
         assert first < asked[0] - half                                   # the same passage sits earlier: it has to be looked back for
     assert L.MIX_SHARES["recall"] > 0 and L.MIX_SHARES_CHAT["recall"] > 0
     assert L.recall_batches([], random.Random(1), 3) == []
+
+
+def test_a_memorised_target_does_not_block_a_copy_that_answers_better(monkeypatch):
+    import torch
+
+    import sham_one_line as L
+
+    values = {"final": (4.0, 4.08), "guard:dialogue": (2.22, 1.86), "target:identity": (0.00025, 0.0058)}
+
+    class Blend:
+        def __init__(self, live, cand):
+            self.groups, self.on = {"k": ["w"]}, False
+
+        def blend(self, spec):
+            state["on"] = True
+
+        def restore(self):
+            state["on"] = False
+
+    state = {"on": False}
+    monkeypatch.setattr(L, "Blender", Blend)
+    sets = {n: {"kind": "ragged", "rows": [n], "name": n} for n in values}
+    monkeypatch.setattr(L, "set_losses", lambda live, sub: torch.tensor([values[sub["rows"][0]][state["on"]]]))
+    res = L.whole_copy_check(None, {"w": 1}, sets, log=lambda *a: None)
+    assert res["decision"] == "candidate" and res["checks"]["target:identity"]["relative"] == 0.0
+    values["target:identity"] = (0.00025, 0.9)                                       # a real loss of the identity answers still blocks
+    res = L.whole_copy_check(None, {"w": 1}, sets, log=lambda *a: None)
+    assert res["decision"] == "no-change"
