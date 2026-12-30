@@ -71,6 +71,7 @@ def consented(uid: int) -> bool:
 # ---------- keyboards (persistent bottom menu) ----------
 
 STRATEGY_IDS = ("auto_smart", "auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "breakout4h", "volume4h", "patient")
+AUTO_MENU = ("auto_smart", "auto", "auto1x")        # the three paths that run every method
 LEVEL_KEYS = {1.0: "risk_1", 1.5: "risk_15", 2.0: "risk_2"}
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
@@ -163,7 +164,11 @@ def risk_kb(L: str) -> ReplyKeyboardMarkup:
 
 
 def strategy_kb(L: str) -> ReplyKeyboardMarkup:
-    return _kb([[t(L, "strat_" + s)] for s in STRATEGY_IDS] + [[t(L, "btn_home")]])
+    return _kb([[t(L, "strat_" + s)] for s in AUTO_MENU] + [[t(L, "btn_single")], [t(L, "btn_home")]])
+
+
+def single_kb(L: str) -> ReplyKeyboardMarkup:
+    return _kb([[t(L, "strat_" + s)] for s in STRATEGY_IDS if s not in AUTO_MENU] + [[t(L, "btn_home")]])
 
 
 def mode_kb(L: str) -> ReplyKeyboardMarkup:
@@ -198,7 +203,7 @@ def _build_label_map() -> dict[str, str]:
     for key, action in [("btn_home", "home"), ("btn_cancel", "home"), ("btn_connect", "connect"), ("btn_amount", "amount"),
                         ("btn_help", "help"),
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
-                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_risk", "risk"), ("grp_auto", "grp:auto"), ("strat_manual", "st:manual"), ("risk_1", "risk:1"), ("risk_15", "risk:1.5"), ("risk_2", "risk:2"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
+                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_risk", "risk"), ("grp_auto", "grp:auto"), ("btn_single", "grp:single"), ("strat_manual", "st:manual"), ("risk_1", "risk:1"), ("risk_15", "risk:1.5"), ("risk_2", "risk:2"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
                         ("btn_analytics", "analytics"), ("btn_plans", "plans"), ("btn_support", "paysupport"),
                         ("btn_more", "more"), ("btn_oauth", "oauth"), ("btn_apikey", "apikey"),
@@ -1823,6 +1828,8 @@ def signal_card(L: str, s) -> tuple[str, InlineKeyboardMarkup]:
     price = marketdata.fmt_price(s.entry)
     if s.strategy == "patient":
         text = t(L, "sc_patient", sym=sym, price=price, tp=marketdata.fmt_price(s.tp))
+    elif s.strategy == "spotgrid":
+        text = t(L, "sc_spotgrid", sym=sym, price=price, tp=marketdata.fmt_price(s.tp))
     elif s.strategy == "grid":
         text = t(L, "sc_grid", sym=sym, price=price, stop=marketdata.fmt_price(s.stop))
     elif s.strategy == "wgrid":
@@ -1947,7 +1954,13 @@ async def do_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def show_auto_methods(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     L = lang_of(update.effective_user.id)
-    await reply(update, t(L, "strategy_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in STRATEGY_IDS), strategy_kb(L))
+    await reply(update, t(L, "strategy_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in AUTO_MENU), strategy_kb(L))
+
+
+async def show_single_methods(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    L = lang_of(update.effective_user.id)
+    singles = [s for s in STRATEGY_IDS if s not in AUTO_MENU]
+    await reply(update, t(L, "single_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in singles), single_kb(L))
 
 
 async def cmd_risk(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -2040,7 +2053,7 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
               "help": cmd_help, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
-              "prices": cmd_prices, "feed": do_feed, "risk": cmd_risk, "grp:auto": show_auto_methods, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
+              "prices": cmd_prices, "feed": do_feed, "risk": cmd_risk, "grp:auto": show_auto_methods, "grp:single": show_single_methods, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check, "settings": cmd_settings}
     async def run():

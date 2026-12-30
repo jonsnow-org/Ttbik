@@ -1262,3 +1262,15 @@ TXT["en"]["status_slow"] = "⏳ The exchange is slow right now, so the balance i
 
 TXT["ar"].update({"name_trend_x_wide": "الاتجاه المفلتر الموسّع", "name_momentum4h_wide": "زخم 4 ساعات الموسّع", "name_breakout1h": "اختراق الساعة"})
 TXT["en"].update({"name_trend_x_wide": "Wide filtered trend", "name_momentum4h_wide": "Wide 4H momentum", "name_breakout1h": "Hourly breakout"})
+
+# ---- mode menu and the spot grid card ----
+TXT["ar"].update({
+    "btn_single": "🎯 طريقة واحدة فقط",
+    "single_pick": "اختر طريقة واحدة ليتداول بها البوت وحدها. ليستخدم كل الطرق اختر «البوت يقرر» أو «برافعة» أو «بلا رافعة».",
+    "sc_spotgrid": "📡 إشارة من «الشبكة الفورية»\n{sym} هبط إلى {price}. شراء فوري بلا رافعة لدفعة واحدة مع أمر بيع تلقائي قرب {tp}. تُباع بخسارة فقط إذا كسرت العملة أسفل الشبكة أو انقلب اتجاه BTC للهبوط.",
+})
+TXT["en"].update({
+    "btn_single": "🎯 One method only",
+    "single_pick": "Pick one method for the bot to trade with on its own. To use every method choose Bot decides, Leveraged or No leverage.",
+    "sc_spotgrid": "📡 Signal from «Spot grid»\n{sym} dipped to {price}. One spot lot with no leverage and an automatic sell order near {tp}. It is sold at a loss only if the coin breaks under the grid or BTC turns down.",
+})

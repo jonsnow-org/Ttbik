@@ -13,6 +13,8 @@ import patient  # noqa: E402
 import prefs  # noqa: E402
 from store import Store  # noqa: E402
 from strategies.base import Signal  # noqa: E402
+from marketdata import Candle  # noqa: E402
+from tests.test_engine import FakeMD, Notes, make_user  # noqa: E402
 
 
 class MD:
@@ -117,3 +119,44 @@ class ManualSelling(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModeMenuTests(unittest.TestCase):
+    def test_auto_menu_is_the_three_paths_and_every_method_stays_reachable(self):
+        import bot
+        labels = lambda kb: [b.text for row in kb.keyboard for b in row]
+        auto, single = labels(bot.strategy_kb("ar")), labels(bot.single_kb("ar"))
+        for sid in bot.STRATEGY_IDS:
+            name = bot.t("ar", "strat_" + sid)
+            self.assertEqual(name in auto, sid in bot.AUTO_MENU)
+            self.assertEqual(name in single, sid not in bot.AUTO_MENU)
+        self.assertEqual(bot.LABELS[bot.t("ar", "btn_single")], "grp:single")
+
+
+class SpotGridCardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_tapped_card_buys_one_lot_only_on_a_dip_in_an_uptrend(self):
+        now = 1_800_000_000_000
+
+        class SpotMD(FakeMD):
+            async def spot_instrument(self, inst):
+                return {"lotSz": 0.0001, "minSz": 0.0001, "tickSz": 0.01}
+
+        md = SpotMD()
+        up = [Candle(now - (200 - i) * 86_400_000, 100 * 1.004 ** i, 100 * 1.004 ** i * 1.01,
+                     100 * 1.004 ** i * 0.99, 100 * 1.004 ** i, 1000.0) for i in range(200)]
+        md.c[("BTC-USDT-SWAP", "1D")] = up
+        flat = [Candle(now - (120 - i) * 86_400_000, 100.0, 102.0, 98.0, 100.0, 1000.0) for i in range(120)]
+        for inst in patient.COINS:
+            md.c[(inst, "1D")] = flat
+            md.px[inst] = 100.0
+        md.px["SOL-USDT"] = 95.0
+        self.assertEqual([o[0] for o in await patient.grid_offers(md)], ["SOL-USDT"])
+        store = Store(Path(tempfile.mkdtemp()) / "t.db")
+        make_user(store, amount=1000.0, strategy="manual")
+        u = store.user(1)
+        args = (store, md, Notes(), u, False, now)
+        self.assertFalse(await patient.grid_buy_one(*args, "ETH-USDT", 150.0))     # no dip
+        self.assertTrue(await patient.grid_buy_one(*args, "SOL-USDT", 150.0))
+        self.assertFalse(await patient.grid_buy_one(*args, "SOL-USDT", 150.0))     # that level is taken
+        lots = patient.load(store, 1, "paper")["lots"]
+        self.assertEqual((len(lots), lots[0]["kind"], lots[0]["cost"]), (1, "grid", 9.38))

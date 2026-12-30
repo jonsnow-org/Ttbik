@@ -735,3 +735,10 @@ copy, grids, crash catcher and spot sleeves not replayed): 2025-26 +0.40% -> +0.
 2023-24 +2.77% -> +2.15%, drawdown 11.1% -> 7.5%. Past results, not a promise.
 
 Manual mode now receives the weekly book as cards; a tapped card opens at the sleeve's size and closes on rank exit.
+
+## 2026-12-30: more trades by relaxing limits (not adopted)
+Portfolio replay of the current methods, 2023-24 / 2025-26, monthly return and max drawdown. Now: +1.69% / +0.37%, DD 9.0 / 6.4.
+Raising entries per day (8->14), open positions (16->24), method slots (x2) or total open risk (3%->4.5%) changes little or
+lowers 2025-26. Same-side 10->16: more trades (41->48 a month), 2025-26 +0.30%. All together: 56 trades, +0.25%, DD 9.7.
+Only the size factor on existing methods raises return (0.8: +2.50% / +0.46%, DD 11.6 / 8.5; 1.0: +3.02% / +0.60%, DD 14.5 /
+10.6). That is more risk, not a better edge; left at 0.6 pending the owner's decision.
