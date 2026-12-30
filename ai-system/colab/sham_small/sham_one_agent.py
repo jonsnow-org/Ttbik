@@ -16,8 +16,10 @@ from sham_tools_data import build_tool_example
 
 # the tools Sham 1 is shown at run time; the training distractors are drawn over every tool, so any subset in this layout is familiar
 CORE_TOOLS = ("web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file",
-              "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate", "computer_handoff")
+              "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate", "computer_handoff", "view_image")
 MAX_STEPS = 8
+MAX_STEPS_HARD = 12        # effort follows difficulty: a task where something failed gets more moves
+GIVE_UP_AFTER = 3          # failures in a row: answer in words from what it has instead of circling
 _CALL = re.compile(re.escape(OPEN_TAG) + r"(.*?)" + re.escape(CLOSE_TAG), re.S)
 
 
@@ -52,11 +54,24 @@ def _repeats_a_failure(move: dict, steps: list) -> bool:
                for s in steps)
 
 
-def step(model_write, encode, user: str, steps: list, offered=None, attempts: int = 3) -> dict:
+def _failed(step_: dict) -> bool:
+    return str(step_.get("result", "")).lstrip().lower().startswith("error")
+
+
+def effort(steps: list) -> tuple[int, int, bool]:
+    """(moves allowed, tries to write a readable move, give up) from how the task has gone so far."""
+    hard = any(_failed(s) for s in steps)
+    stuck = len(steps) >= GIVE_UP_AFTER and all(_failed(s) for s in steps[-GIVE_UP_AFTER:])
+    return (MAX_STEPS_HARD if hard else MAX_STEPS), (5 if hard else 3), stuck
+
+
+def step(model_write, encode, user: str, steps: list, offered=None, attempts: int = 0) -> dict:
     """`model_write(ids, temperature) -> str` writes until it closes a call or ends its answer. An unreadable call, or the very call that just failed, is not run:
     the model writes again with more freedom, so it tries another way. Nothing is added to what it reads (training never showed such a note)."""
     offered = [n for n in (offered or CORE_TOOLS) if n in CORE_TOOLS]
-    if len(steps) >= MAX_STEPS:
+    moves, tries, give_up = effort(steps)
+    attempts = attempts or tries
+    if give_up or len(steps) >= moves:
         offered_now: list = []                        # out of moves: it must answer in words from what it has
     else:
         offered_now = offered

@@ -34,3 +34,14 @@ describe("a model's memory of its own tasks", () => {
     expect(similarity("Run the tests", "run the tests")).toBe(1);
   });
 });
+
+describe("many experiences become one rule", () => {
+  test("a tool that failed more often than it worked is named as failed", async () => {
+    const db = memoryDb();
+    const req = "لخص صفحة example.org من فضلك";
+    await recordTask(1, "sham", { request: req, used: ["fetch_page"], failed: ["fetch_page"], ok: true }, db);
+    await recordTask(1, "sham", { request: req, used: ["fetch_page", "web_search"], failed: ["fetch_page"], ok: true }, db);
+    await recordTask(1, "sham", { request: req, used: ["fetch_page"], failed: [], ok: true }, db);
+    expect(await recallLesson(1, "sham", req, db)).toBe("خبرة سابقة في طلب مشابه: نجحت الأدوات web_search. وفشلت fetch_page.");
+  });
+});

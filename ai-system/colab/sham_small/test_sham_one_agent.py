@@ -56,3 +56,11 @@ def test_its_sub_agents_answer_each_part_at_once_and_one_failure_keeps_the_rest(
 
     assert "error: RuntimeError" in A.delegate({"tasks": [{"task": "x"}]}, broken, enc)
     assert A.delegate({"tasks": []}, child, enc).startswith("error:")
+
+
+def test_a_failure_earns_more_moves_and_three_in_a_row_end_the_task():
+    from sham_one_agent import effort
+    ok, bad = {"name": "a", "result": "fine"}, {"name": "a", "result": "error: no"}
+    assert effort([ok]) == (8, 3, False)
+    assert effort([bad, ok]) == (12, 5, False)
+    assert effort([ok, bad, bad, bad])[2]

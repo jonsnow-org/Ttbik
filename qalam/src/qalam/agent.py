@@ -51,7 +51,7 @@ from .config import ModelConfig  # noqa: E402
 
 @dataclass
 class Step:
-    kind: str            # "command" | "tool" | "answer" | "refused" | "declined" | "budget"
+    kind: str            # "command" | "tool" | "answer" | "refused" | "declined" | "budget" | "stopped"
     text: str
     result: str = ""
 
@@ -69,7 +69,12 @@ def run_agent(cfg: ModelConfig, generate: Callable[[list[int], int], list[int]],
     sp = cfg.special_id
     loaded = set(loaded or ())
     stream, steps = list(prompt), []
-    for _ in range(max_steps):
+    # Effort follows difficulty (owner 2026-12-31): a task that goes well keeps the step budget; each failure earns one more step (at most twice the budget). A call that
+    # just failed is not run again, and three failures in a row end the task: the model says what it has instead of circling.
+    failed: set[str] = set()
+    in_a_row = taken = extra = 0
+    while taken < max_steps + extra:
+        taken += 1
         if stop is not None and stop.engaged():                               # the emergency stop: nothing more runs
             steps.append(Step("stopped", "emergency stop engaged"))
             if audit is not None:
@@ -99,7 +104,10 @@ def run_agent(cfg: ModelConfig, generate: Callable[[list[int], int], list[int]],
             steps.append(Step("answer", decode([t for t in new if t < cfg.text_vocab])))
             return steps, stream
         d = check_command(body) if kind == "command" else check_tool(body, loaded)
-        if not d.allowed:
+        if body in failed:
+            steps.append(Step("refused", body, "this exact call already failed"))
+            result = (False, "refused: this exact call already failed; take another way")
+        elif not d.allowed:
             steps.append(Step("refused", body, d.reason))
             result = (False, "refused: " + d.reason)
         elif d.needs_confirmation and not (confirm and confirm(kind, body)):
@@ -123,5 +131,17 @@ def run_agent(cfg: ModelConfig, generate: Callable[[list[int], int], list[int]],
         if audit is not None:
             audit.append("agent_step", step_kind=steps[-1].kind, text=body[:300], ok=result[0])
         stream += [sp("RESULT_BEGIN")] + encode(tools.shape_result(result[1])) + [sp("OK") if result[0] else sp("FAIL"), sp("RESULT_END")]
+        circling = steps[-1].result == "this exact call already failed"
+        if (steps[-1].kind == "refused" and not circling) or steps[-1].kind == "declined" or body.split()[:1] == ["load_tools"]:
+            pass                               # a refusal is not an attempt: after the group is loaded or the person agrees, the same call is fine
+        elif result[0]:
+            in_a_row = 0
+        else:
+            failed.add(body)
+            in_a_row += 1
+            extra = min(max_steps, extra + 1)
+            if in_a_row >= 3:
+                steps.append(Step("stopped", "three failures in a row"))
+                return steps, stream
     steps.append(Step("budget", "step budget reached"))
     return steps, stream
