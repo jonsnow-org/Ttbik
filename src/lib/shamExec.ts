@@ -179,6 +179,12 @@ export async function shamContext(chatId: number, botId?: string, db: Db = prism
   return { chatId, botId, db, githubToken: a.githubToken, connectors: a.connectors, chatKey: `sham:${a.chatKey}:${variant}`, prefsKey: a.chatKey, runId: `sham-${chatId}-${variant}`, modelId: variant === "v2" ? "sham_v2" : "sham", owner: a.owner };
 }
 
+/** The same user's permissions for Qalam's own places: its own computer, saved skills and memory namespace (never shared with a Sham model). Used by qalamHands.ts. */
+export async function qalamToolContext(chatId: number, botId?: string, db: Db = prismaDb): Promise<ShamCtx> {
+  const a = await (await host()).account(chatId, db);
+  return { chatId, botId, db, githubToken: a.githubToken, connectors: a.connectors, chatKey: `qalam:${a.chatKey}`, prefsKey: a.chatKey, runId: `qalam-${chatId}`, modelId: "qalam", owner: a.owner };
+}
+
 // ---------------------------------------------------------------- GitHub (Sham's own small client)
 type GhRes = { status: number; data: any };
 /** The token a READ of a public repository goes out with when this chat linked no GitHub account: the owner's own server token for the owner, none for everyone else
