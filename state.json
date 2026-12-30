@@ -5,63 +5,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "HuggingFaceTB/SmolLM2-135M",
-   "kind": "hf"
-  },
-  "stage": "compose",
-  "tag": "auto-12300601-SmolLM2-135M-compose",
-  "retried": false,
-  "scanned": 126,
-  "selected": [
-   {
-    "layer": 8,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.00069,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 6,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.00054,
-    "se": 8e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 5,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.00036,
-    "se": 8e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 4,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.00018,
-    "se": 5e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "4,5,6,8",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "8:attn:0.02,6:attn:0.02,5:attn:0.02,4:attn:0.02"
-  },
-  "spec": "8:attn:0.02,6:attn:0.02,5:attn:0.02,4:attn:0.02"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-research-track-checkpoint-v2",
-   "note": "no component beat the head by >= 0.0001 (120 tests)",
-   "at": 1797385758,
-   "stage": "scan"
-  },
   {
    "donor": "sham-checkpoint",
    "note": "not applied: verdict GUARD-FAILED",
@@ -414,6 +359,12 @@
    "donor": "sham-multimodal-checkpoint",
    "note": "APPLIED to the Kaggle live line: 9:mlp:0.05,8:mlp:0.05,3:attn:0.05 (diff -0.00037); ModelScope Studio sync deferred because provider accounts are blocked",
    "at": 1798610455,
+   "stage": "compose"
+  },
+  {
+   "donor": "HuggingFaceTB/SmolLM2-135M",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1798631471,
    "stage": "compose"
   }
  ],
