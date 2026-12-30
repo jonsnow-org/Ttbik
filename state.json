@@ -1,27 +1,23 @@
 {
  "queue": [
   {
-   "id": "sham-checkpoint",
-   "kind": "line"
-  },
-  {
    "id": "sham-chat-checkpoint",
    "kind": "line"
   },
   {
    "id": "sham-multimodal-checkpoint",
    "kind": "line"
-  },
-  {
-   "id": "HuggingFaceTB/SmolLM2-135M",
-   "kind": "hf"
-  },
-  {
-   "id": "Qwen/Qwen3-0.6B",
-   "kind": "hf"
   }
  ],
- "current": null,
+ "current": {
+  "donor": {
+   "id": "sham-checkpoint",
+   "kind": "line"
+  },
+  "stage": "scan",
+  "tag": "auto-12302221-sham-checkpoint-scan",
+  "retried": false
+ },
  "history": [
   {
    "donor": "HuggingFaceTB/SmolLM2-135M",
