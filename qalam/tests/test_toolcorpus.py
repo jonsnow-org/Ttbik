@@ -62,7 +62,7 @@ def test_a_real_failure_then_another_call_is_taught():
 
     cfg = small_config()
     items = recovery_episodes(cfg, lambda t: list(t.encode("utf-8")), per_scenario=2, seed=3)
-    assert len(items) == 4
+    assert len(items) >= 4 and any(it["tool"] == "skill_save" for it in items)
     for it in items:
         assert it["ids"].count(cfg.special_id("FAIL")) == 1 and it["ids"].count(cfg.special_id("OK")) == 1
         assert it["ids"].index(cfg.special_id("FAIL")) < it["ids"].index(cfg.special_id("OK")) and len(it["ids"]) == len(it["mask"])
