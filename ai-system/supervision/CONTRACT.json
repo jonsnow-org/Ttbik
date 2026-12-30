@@ -2,7 +2,10 @@
   "version": 1,
   "about": "خريطة المدخلات والمخارج لكل دفتر وسير عمل في مشروع شام. أي تعديل يخرج عنها يُرفض في فحص sham_contract.py. حدّثها حين يضاف دفتر أو مجموعة بيانات.",
   "datasets": {
-    "qalam-image-codec": {"role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة", "writer": "qalam_image_codec"},
+    "qalam-image-codec": {
+      "role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة",
+      "writer": "qalam_image_codec"
+    },
     "sham-checkpoint": {
       "role": "نقطة حفظ النص الأساسي (المرحلة الأولى) + مُرمِّز النص العام",
       "writer": "stage1_text"
@@ -1142,6 +1145,14 @@
     "sham_kaggle_stop": {
       "file": ".github/workflows/sham-kaggle-stop.yml",
       "title": "إيقاف جلسة دفتر واحد جارية على كاكل (تبدأ بقراءة فقط؛ لا تكتب أي مجموعة)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_kaggle_quota": {
+      "file": ".github/workflows/sham-kaggle-quota.yml",
+      "title": "حصة كاكل الأسبوعية من GPU وTPU (قراءة فقط)",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
       "reads": [],

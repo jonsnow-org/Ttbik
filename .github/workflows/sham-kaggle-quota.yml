@@ -1,0 +1,20 @@
+name: "Sham Kaggle quota (read-only)"
+# owner 2026-12-30: are the weekly TPU hours (00:00 / 20 hrs on the Kaggle page) usable by this account? Prints Kaggle's own GPU and TPU quota. Runs nothing, spends nothing.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  quota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -q "kaggle>=2.2" six
+      - name: Quota
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: kaggle quota
