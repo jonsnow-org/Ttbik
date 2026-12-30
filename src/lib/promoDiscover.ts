@@ -23,6 +23,25 @@ async function liveFace(token: string): Promise<PublicFace | null> {
   return me.username ? { username: me.username, name: me.first_name || me.username, description: (short || long).trim() } : null;
 }
 
+/** The assistant bot's public profile still carried the retired name (owner: Nova is deleted, remove what is left of it). Only that name is changed, the rest of the owner's text stays. */
+export const withoutNova = (text: string): string => text.replace(/nova\s*ai/gi, "SHAM AI").replace(/nova/gi, "SHAM").replace(/نوفا/g, "شام");
+
+export type ProfileApi = {
+  getMyShortDescription(): Promise<{ short_description: string }>;
+  getMyDescription(): Promise<{ description: string }>;
+  setMyShortDescription(text: string): Promise<unknown>;
+  setMyDescription(text: string): Promise<unknown>;
+};
+
+export async function renameRetired(api: ProfileApi): Promise<boolean> {
+  const short = (await api.getMyShortDescription()).short_description || "";
+  const long = (await api.getMyDescription()).description || "";
+  let changed = false;
+  if (withoutNova(short) !== short) { await api.setMyShortDescription(withoutNova(short).slice(0, 120)); changed = true; }
+  if (withoutNova(long) !== long) { await api.setMyDescription(withoutNova(long).slice(0, 512)); changed = true; }
+  return changed;
+}
+
 export async function discoverOwnBots(store: Store, now: Date = new Date(), deps: DiscoverDeps = {}): Promise<Project[]> {
   if (now.getTime() - (Number(await store.getState("discovered_at")) || 0) < EVERY_MS) return [];
   await store.setState("discovered_at", String(now.getTime()));
@@ -34,6 +53,7 @@ export async function discoverOwnBots(store: Store, now: Date = new Date(), deps
   const added: Project[] = [];
   for (const b of await (deps.bots || liveBots)()) {
     if (!PROMOTABLE_TEMPLATES.has(b.template) || !(await isOwner(b.ownerId))) continue;
+    if (b.template === "NOVA_BOT" && !deps.face) await import("grammy").then(({ Api }) => renameRetired(new Api(b.token))).catch(() => false);
     const face = await (deps.face || liveFace)(b.token).catch(() => null);
     if (!face?.description) continue;
     const link = normLink(`https://t.me/${face.username}`);
