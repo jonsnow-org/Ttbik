@@ -58,6 +58,8 @@ jobs:
           python -m unittest discover -s ai-system/supervision -p 'test_computer_banks.py' -v
           python -m unittest discover -s ai-system/supervision -p 'test_desktop_computer.py' -v
           python -m unittest discover -s ai-system/supervision -p 'test_media_video_jobs.py' -v
+          python -m unittest discover -s ai-system/supervision -p 'test_motion_job_tokenizer_tuple.py' -v
+          python -m unittest discover -s ai-system/supervision -p 'test_sham_media_fallback.py' -v
           python -m unittest discover -s ai-system/colab/sham_small -p 'test_sham_*.py' -v
           python -m unittest discover -s ai-system/distill -p 'test_distill_gen.py' -v
           python -m unittest discover -s ai-system/distill -p 'test_import_chat_export.py' -v

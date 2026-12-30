@@ -761,6 +761,10 @@ def launch_computer(port: str = "7880") -> None:
     # the hub looks for Chromium in BROWSER_STORE/pw and downloaded it a second time from a mirror first (live 2026-12-19: "the browser is installing"
     # for over 100 minutes on a runner). The copy just installed above, with its system libraries, is handed to it instead.
     cache, pw = Path.home() / ".cache/ms-playwright", root / "browser" / "pw"
+    # a folder left by an earlier, unfinished download holds no browser: it blocked this link, and the hub downloaded Chromium again at every start
+    # (live 2026-12-30: «the browser is installing» hours after boot)
+    if cache.is_dir() and pw.is_dir() and not pw.is_symlink() and not any(pw.glob("chromium-*/chrome-linux*/chrome")) and not any(pw.glob("chromium_headless_shell-*/*/headless_shell")):
+        shutil.rmtree(pw, ignore_errors=True)
     if cache.is_dir() and not pw.exists():
         try:
             pw.parent.mkdir(parents=True, exist_ok=True)
@@ -808,6 +812,15 @@ def _log_hits() -> list:
                 break
         return hits + errs + ["--- last traceback ---"] + tb + ["--- address ---", _NOTED.get("address", "")] + _ensure_tail() + _top_tail()
     except Exception:  # noqa: BLE001
+        return []
+
+
+def hub_browser_log() -> list:
+    """The hub browser's install steps (browser_computer prints them), the only part of the hub's log that goes to the public record."""
+    try:
+        lines = (WORK.parent / "computer.log").read_text(errors="ignore").splitlines()
+        return [re.sub(r"[A-Za-z0-9_-]{32,}", "…", ln[:220]) for ln in lines if ln.startswith("browser: ")][-12:]
+    except OSError:
         return []
 
 
@@ -1355,7 +1368,7 @@ def main() -> int:
                 except (OSError, ValueError):
                     shown["line_step"] = None
                 shown["line_note"] = LINE_NOTE["text"]
-            publish(url, "ready", force=not published, tail=json.dumps({"status": shown, "log": _log_hits()}, ensure_ascii=False))
+            publish(url, "ready", force=not published, tail=json.dumps({"status": shown, "log": hub_browser_log() if MODEL == "computer" else _log_hits()}, ensure_ascii=False))
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
