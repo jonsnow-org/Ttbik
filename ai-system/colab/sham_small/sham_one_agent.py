@@ -16,7 +16,7 @@ from sham_tools_data import build_tool_example
 
 # the tools Sham 1 is shown at run time; the training distractors are drawn over every tool, so any subset in this layout is familiar
 CORE_TOOLS = ("web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file",
-              "memory_save", "ask_user", "skill_list", "skill_save", "self_review")
+              "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate")
 MAX_STEPS = 8
 _CALL = re.compile(re.escape(OPEN_TAG) + r"(.*?)" + re.escape(CLOSE_TAG), re.S)
 
@@ -24,7 +24,7 @@ _CALL = re.compile(re.escape(OPEN_TAG) + r"(.*?)" + re.escape(CLOSE_TAG), re.S)
 def prompt_ids(encode, user: str, steps: list, offered: list) -> list[int]:
     """What the model reads before it writes its next move: the training layout itself (build_tool_example with no answer yet)."""
     triples = [(s["name"], s.get("arguments") or {}, str(s.get("result", ""))) for s in steps]
-    return build_tool_example(encode, user, triples, "", offered=list(offered))[0]
+    return build_tool_example(encode, user, triples, "", offered=list(offered) or None)[0]
 
 
 def read_move(text: str, offered) -> dict:
@@ -70,3 +70,28 @@ def step(model_write, encode, user: str, steps: list, offered=None, attempts: in
             return move
         why = move.get("reason") or "it repeats a call that failed"
     return {"type": "stuck", "text": why}
+
+
+def delegate(arguments: dict, child_write, encode, limit: int = 3) -> str:
+    """Sham 1's own sub-agents: up to `limit` independent parts, each read and answered by a child of the same model, all at the same time (`child_write(ids) -> str`
+    takes its own slot on the host). A child answers in words from what it knows; it runs no tool. Their reports come back as the tool result."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    tasks = []
+    for item in (arguments.get("tasks") or [])[:limit]:
+        if isinstance(item, dict):
+            what = str(item.get("task") or f"{item.get('helper', '')}: {item.get('arg', '')}").strip(" :")
+            if what:
+                tasks.append((str(item.get("title") or item.get("helper") or what)[:60], what[:600]))
+    if not tasks:
+        return "error: delegate needs tasks: [{title, task}]"
+
+    def one(task):
+        try:
+            said = child_write(prompt_ids(encode, task[1], [], [])).strip()
+        except Exception as exc:  # noqa: BLE001 - one child failing does not lose the others
+            said = f"error: {type(exc).__name__}"
+        return f"[{task[0]}]\n{said[:500] or 'error: no answer'}"
+
+    with ThreadPoolExecutor(len(tasks)) as pool:
+        return "\n\n".join(pool.map(one, tasks))

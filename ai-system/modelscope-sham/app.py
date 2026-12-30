@@ -1038,12 +1038,10 @@ def sham1_agent(body_json: str) -> str:
     from generate import generate_tokens_iter
     from model import SpecialTokens
     from sham_toolcall import CLOSE_TAG
-    with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
-        if model is None:
-            return _busy()
-        tok = serve._state["text_tokenizer"]
+    tok = serve._state["text_tokenizer"]
 
-        def write(ids: list[int], temperature: float) -> str:
+    def writer(model):
+        def write(ids: list[int], temperature: float = 0.3) -> str:
             import torch
             out: list[int] = []
             for t in generate_tokens_iter(model, torch.tensor([ids[-(model.cfg.max_seq_len - 256):]], dtype=torch.long), 220,
@@ -1054,12 +1052,25 @@ def sham1_agent(body_json: str) -> str:
                 if t and len(out) % 4 == 0 and CLOSE_TAG in tok.decode(out):
                     break
             return tok.decode(out)
+        return write
 
-        try:
-            return json.dumps(sham_one_agent.step(write, tok.encode, user, steps, body.get("offered")), ensure_ascii=False)
-        except Exception as exc:  # noqa: BLE001 - the caller shows one clear line
-            print(f"sham1_agent failed: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
-            return json.dumps({"type": "error", "text": type(exc).__name__}, ensure_ascii=False)
+    def child_write(ids: list[int]) -> str:                 # each child takes a slot of its own: several agents on one server
+        with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
+            if model is None:
+                raise RuntimeError("busy")
+            return writer(model)(ids)
+
+    try:
+        with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
+            if model is None:
+                return _busy()
+            move = sham_one_agent.step(writer(model), tok.encode, user, steps, body.get("offered"))
+        if move.get("type") == "call" and move.get("name") == "delegate":      # the parent's slot is free again while its children write
+            move = {"type": "did", "name": "delegate", "arguments": move["arguments"], "result": sham_one_agent.delegate(move["arguments"], child_write, tok.encode)}
+        return json.dumps(move, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 - the caller shows one clear line
+        print(f"sham1_agent failed: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        return json.dumps({"type": "error", "text": type(exc).__name__}, ensure_ascii=False)
 
 
 def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160, session: str = "") -> str:

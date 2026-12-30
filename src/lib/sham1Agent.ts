@@ -4,6 +4,7 @@ import type { ShamMessage as CoderMessage, ShamToolCall as CoderToolCall } from 
 
 export type Sham1Move =
   | { type: "call"; name: string; arguments: Record<string, unknown> }
+  | { type: "did"; name: string; arguments: Record<string, unknown>; result: string } // the model's host did it itself (its own sub-agents)
   | { type: "final"; text: string }
   | { type: "stuck" | "error" | "notice" | "busy" | "loading"; text: string };
 export type Sham1Step = { name: string; arguments: Record<string, unknown>; result: string };
@@ -62,6 +63,10 @@ export async function sham1AgentRun(opts: {
     }
     opts.onStep?.({ type: "think" });
     const move = await opts.move({ user, steps, offered: opts.offered }, Math.min(left, 200000));
+    if (move?.type === "did" && steps.length < 12) {
+      steps.push({ name: move.name, arguments: move.arguments, result: String(move.result).slice(0, RESULT_MAX) });
+      continue;
+    }
     if (!move || move.type !== "call") {
       const text = move?.type === "final" ? move.text.trim() : "";
       return { kind: "text", text: text || SHAM1_STUCK_LINE, used: used(), steps: steps.length };
