@@ -275,6 +275,42 @@ def record_media_experience(kind: str, description: str, media_ids: list[int] | 
 
 
 # ----------------------------------------------------------------------------- learning
+def publish_experiences(publisher=None) -> dict:
+    """The experiences as TEXT go to the training mixture (sham-crawl-selflearn-corpus), whatever a copy trained on this host did with them. Until 2026-12-30 nothing was
+    published unless that copy was better, so not one web question ever reached Sham 1's training."""
+    corpus = _dir() / "corpus"
+    if not any(corpus.rglob("*.txt")):
+        return {"corpus_published": False, "reason_corpus": "no experiences"}
+    try:
+        if publisher is None:
+            from sham_inputs import publish_dataset
+            publisher = lambda d: publish_dataset(d, f"sham-crawl-{NAME}-corpus", "web experiences (questions Sham searched and what it found)")
+        return {"corpus_published": bool(publisher(corpus))}
+    except Exception as exc:  # noqa: BLE001 - offline / no credentials: the files stay and go with the next publish
+        return {"corpus_published": False, "reason_corpus": f"{type(exc).__name__}: {str(exc)[:120]}"}
+
+
+def note_search(query: str, search=None, publisher=None) -> threading.Thread | None:
+    """A search Sham made inside an ordinary chat becomes an experience too (recorded in the background; the reply never waits). Every SHAM_SELF_LEARN_BATCH new ones,
+    the text is published to the training mixture."""
+    if not self_learn_enabled() or not (query or "").strip():
+        return None
+
+    def run():
+        try:
+            hits = (search or search_hits)(query)
+            kept = record_experience(query, hits, format_sources_context(hits))
+            batch = max(1, int(os.environ.get("SHAM_SELF_LEARN_BATCH", "24")))
+            if kept.get("queued") and kept.get("pending", 0) % batch == 0:
+                print(f"self_learn: {publish_experiences(publisher)}", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"self_learn.note_search failed ({type(exc).__name__})", flush=True)
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
 def build_examples(encode, entries: list[dict]) -> tuple[list, list]:
     """(training examples, held-out examples) in Sham's own formats; each experience gives:
        «ابحث ثم أجب»: <USER> q <SHAM> <SEARCH> query </SEARCH> <RESULT> text </RESULT> answer   (result not trained on)
@@ -371,6 +407,7 @@ def learn_pending(model: ShamSmall, tokenizer: ShamTextTokenizer, device: str = 
     result = {"before": round(before, 4), "after": round(after, 4), "steps": steps, "experiences": len(entries),
               "trainable_params": trainable}
     if not (after < before):
+        result.update(publish_experiences())            # the copy was not better; what was read from the web still has to reach the training
         return {**result, "learned": False, "reason": "النسخة المتعلّمة ليست أفضل على التجارب المحجوبة — رُفضت (النموذج المخدوم لم يتغيّر)"}
     from checkpoint import save_checkpoint
     d = _dir()
