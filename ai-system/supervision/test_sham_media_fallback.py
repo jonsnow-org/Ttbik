@@ -27,7 +27,8 @@ class MediaFallbackTest(unittest.TestCase):
         cfg = ShamSmallConfig(vocab_size=TOTAL_VOCAB_SIZE - 1024, d_model=32, n_layers=1, n_heads=2, n_kv_heads=1, mlp_hidden=64, max_seq_len=512)
         model = ShamSmall(cfg).train(False)
         out = media.generate_any(model, Tok(), None, None, "مرحبا", 4, choose=lambda *a, **k: SpecialTokens.VIDEO_START, motion_tokenizer=object())
-        self.assertEqual(out["type"], "text")
+        self.assertEqual(out["type"], "notice")   # words (NO_VIDEO), never a failed reply or a fake clip
+        self.assertTrue(out["text"])
 
 
 if __name__ == "__main__":

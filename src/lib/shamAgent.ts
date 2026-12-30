@@ -1180,8 +1180,13 @@ async function shamAgentRunInner(opts: {
   }
   // the last leg ran out with a real tool result: an honest report beats «no answer from Sham in time»
   const leftover = used.length ? lastToolAnswer(messages, 1500) : "";
+  // a file that was read for a change is not the answer to «change it»: say plainly that the change was not made (live 2026-12-30: the whole source file went out)
+  if (leftover && used.includes("computer_edit") && /^(computer_read|github_read_file)$/.test(used[used.length - 1])) return { kind: "text", text: CHANGE_NOT_MADE, used, steps };
   return leftover ? { kind: "text", text: answer(leftover), used, steps } : { kind: "none", used, steps };
 }
+
+/** The edit failed and only the file was read again: the user is told so. */
+export const CHANGE_NOT_MADE = "لم أستطع تنفيذ التعديل على الملف: النص الذي حاولتُ استبداله لم يطابق ما فيه. لم يتغيّر شيء. أعد الطلب بذكر السطر المقصود.";
 
 /** What the owner reads when the real record cannot be read: no figure is ever invented in its place. */
 const SELF_REVIEW_UNREADABLE = "تعذّر قراءة سجلّي الآن، فلا أستطيع إعطاء أرقام حقيقية بدل الأرقام. أعد المحاولة بعد قليل.";

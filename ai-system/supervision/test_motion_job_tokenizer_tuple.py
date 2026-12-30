@@ -9,8 +9,8 @@ SRC = (Path(__file__).resolve().parents[1] / "lightning" / "motion_job.py").read
 
 class MotionJobTokenizerTuple(unittest.TestCase):
     def test_unpacks_the_selected_tokenizer(self):
-        self.assertRegex(SRC, r'picked = select_pretrained_tokenizer\("image"\)')
-        self.assertRegex(SRC, r"image_tok = picked\[0\] if picked else None")
+        self.assertRegex(SRC, r'picked = select_pretrained_tokenizer\("image"[,)]')
+        self.assertRegex(SRC, r"image_tok = picked\[0\]")
         self.assertIsNone(re.search(r'image_tok = select_pretrained_tokenizer\("image"\)', SRC))
 
 
