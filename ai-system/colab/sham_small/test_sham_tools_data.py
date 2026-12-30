@@ -156,3 +156,16 @@ class AbilityQuestionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_the_tool_lessons_show_a_failure_and_another_way():
+    import random
+
+    import sham_tools_data as d
+
+    specs = [d.any_spec(random.Random(i)) for i in range(600)]
+    recovered = [s for s in specs if len(s[1]) > 1 and str(s[1][0][2]).startswith("error")]
+    assert len(recovered) > 30
+    for _, steps, answer in recovered:
+        assert answer and (steps[1][0], steps[1][1]) != (steps[0][0], steps[0][1])          # never the same call again
+    assert any(s[1][0][0] == "computer_handoff" for s in specs)
