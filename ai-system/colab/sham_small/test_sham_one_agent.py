@@ -40,3 +40,19 @@ def test_after_the_last_move_it_answers_in_words():
     steps = [{"name": "computer_run", "arguments": {"command": str(i)}, "result": "ok"} for i in range(A.MAX_STEPS)]
     wrote = iter([call("computer_run", {"command": "z"}), "انتهيت"])
     assert A.step(lambda ids, t: next(wrote), enc, "نفّذ", steps) == {"type": "final", "text": "انتهيت"}
+
+
+def test_its_sub_agents_answer_each_part_at_once_and_one_failure_keeps_the_rest():
+    def child(ids):
+        if len(ids) % 2:
+            return "جواب"
+        return "آخر"
+
+    out = A.delegate({"tasks": [{"title": "بنية", "task": "افحص البنية"}, {"helper": "ci_doctor", "arg": "acme/app"}]}, child, enc)
+    assert out.startswith("[بنية]") and "[ci_doctor]" in out
+
+    def broken(ids):
+        raise RuntimeError("busy")
+
+    assert "error: RuntimeError" in A.delegate({"tasks": [{"task": "x"}]}, broken, enc)
+    assert A.delegate({"tasks": []}, child, enc).startswith("error:")
