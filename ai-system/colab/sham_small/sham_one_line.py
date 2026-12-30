@@ -374,6 +374,27 @@ def self_improve(model, tokenizer, holdout_rows: list, progress: dict, seed: int
     return reports
 
 
+_PEOPLE = {"name": ("سالم", "ليلى", "عمر", "هدى", "يزن", "رنا", "كريم", "سمر"), "city": ("دمشق", "حلب", "حمص", "اللاذقية", "حماة", "درعا", "طرطوس"),
+           "age": ("19", "24", "31", "38", "45", "57"), "job": ("مهندسا", "معلما", "طبيبا", "نجارا", "محاسبا", "سائقا"), "likes": ("القراءة", "السباحة", "الرسم", "الطبخ", "الشطرنج")}
+
+
+def memory_examples(encode, n: int = 300, seed: int = 0, max_len: int = 512) -> list:
+    """Answering from what Sham REMEMBERS, in exactly the layout it is served: the facts line as a first turn, «حسناً، سأتذكّر ذلك.», then the question
+    (sham_memory.memory_answer). Until 2026-12-30 no lesson showed that block, so a remembered fact stood in front of a model that had never read one."""
+    from sham_chat import build_multiturn_example
+    from sham_memory import _FACT_META, facts_line
+    rng = random.Random(seed)
+    rows = []
+    for i in range(n):
+        keys = rng.sample(sorted(_PEOPLE), rng.randint(1, 3))
+        facts = {k: rng.choice(_PEOPLE[k]) for k in sorted(keys, key=list(_FACT_META).index)}
+        asked = rng.choice(list(facts))
+        question, answer, _label = _FACT_META[asked]
+        turns = [(encode(facts_line(facts)), encode("حسناً، سأتذكّر ذلك.")), (encode(question), encode(answer.format(v=facts[asked])))]
+        rows.append(build_multiturn_example(turns, max_len=max_len))
+    return rows
+
+
 MEMORISED_LOSS = 0.05
 
 
@@ -680,6 +701,10 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
     groups["dialogue"] = (batch_examples(examples, chat_batch, seed=start_step), S["dialogue"])
     try:
         st = smalltalk_examples(enc, max_len=max_len) + date_examples(enc, seed=start_step + 9, max_len=max_len)
+        try:
+            st += memory_examples(enc, seed=start_step + 12, max_len=max_len)
+        except Exception as exc:
+            log(f"memory lessons skipped ({type(exc).__name__})")
         groups["smalltalk"] = (batch_examples(st, chat_batch, seed=start_step + 8), S.get("smalltalk", 0.0))
         log(f"identity / greeting / date exchanges: {len(st):,}")
     except Exception as exc:
