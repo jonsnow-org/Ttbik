@@ -1,4 +1,5 @@
 import { getActivePartnerExchanges } from "@/config/partner-exchange";
+import XaddadExchange from "@/components/XaddadExchange";
 
 export default function PartnerExchangeSlot({ lang = "ar" }: { lang?: "ar" | "en" }) {
   const widgets = getActivePartnerExchanges(lang);
@@ -17,7 +18,9 @@ export default function PartnerExchangeSlot({ lang = "ar" }: { lang?: "ar" | "en
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3">
         {widgets.map((w) =>
-          w.kind === "image-link" ? (
+          w.kind === "xaddad" ? (
+            <XaddadExchange key={w.id} />
+          ) : w.kind === "image-link" ? (
             <a
               key={w.id}
               href={w.href}
