@@ -743,6 +743,11 @@ lowers 2025-26. Same-side 10->16: more trades (41->48 a month), 2025-26 +0.30%. 
 Only the size factor on existing methods raises return (0.8: +2.50% / +0.46%, DD 11.6 / 8.5; 1.0: +3.02% / +0.60%, DD 14.5 /
 10.6). That is more risk, not a better edge; left at 0.6 pending the owner's decision.
 
+## 2026-12-30: hourly breakout initial stop 2.5 -> 4 ATR
+Live small stop-outs prompted a test of wider stops (portfolio replay, 2023-24 / 2025-26). Hourly breakout at 4 ATR: monthly
+return +1.69/+0.37% -> +1.81/+0.39%, PF 2.07/1.22 -> 2.28/1.26, max drawdown 9.0/6.4% -> 8.3/5.3%; size stays risk-based,
+so the position is smaller. Trades fall about 3-5%. 3.5 ATR points the same way. A stop floor for every method was worse.
+Spot grid, not adopted: dropping the sale on a BTC downturn helped 2023-24 but lost more in 2022 and 2026 in all 36 settings.
 ## 2026-12-30: Patient never ran in a range
 Auto required confidence >= 35 for Patient in "uptrend or sideways", but that score measures trend strength: of 169 sideways
 days in 2022-2026 none reached it. Range days now need BTC above its 100-day average instead. Patient-only replay on
