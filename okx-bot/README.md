@@ -41,6 +41,9 @@ The forward governor additionally requires 100 closed paper trades, PF >= 1.30 a
 
 Auto promotion only changes the strategy list for users who have already chosen Auto. It does not connect accounts, choose an allocation, change paper/live mode, start a user's bot, grant trading consent, or bypass any existing risk and exchange-side stop. The user still performs login, start and live-trading authorization.
 
+**Exception (owner decision Dec 30 2026):** residual momentum (`resmom.py`) trades live in Auto without this gate, at
+0.15% risk per position and 1.2% in total, while the other Auto perpetual methods run at 60% of their risk. See RESEARCH.md.
+
 ## Engine (`engine.py`)
 `engine.tick()` evaluates every active user once (bounded parallelism). For each user: (1) manage open positions (paper: simulate stop/take-profit on
 closed hourly candles; live: reconcile with the exchange, apply channel exits), (2) risk gates (5% daily loss cap, 15% peak drawdown kill switch, 3% aggregate open-stop-risk ceiling),

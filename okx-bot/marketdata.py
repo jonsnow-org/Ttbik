@@ -83,6 +83,34 @@ async def candles(inst: str, bar: str = "1D", limit: int = 120) -> list[Candle]:
     return out
 
 
+_bulk: dict = {}
+
+
+async def _bulk_get(path: str, params: dict) -> list:
+    """Uncached public request on one shared connection, for the weekly scan of every perpetual (resmom.py)."""
+    loop = asyncio.get_running_loop()
+    client = _bulk.get(loop)
+    if client is None:
+        _bulk.clear()
+        client = _bulk[loop] = httpx.AsyncClient(timeout=20)
+    r = await client.get(BASE + path, params=params)
+    r.raise_for_status()
+    body = r.json()
+    if body.get("code") != "0":
+        raise RuntimeError(f"okx {body.get('code')}: {body.get('msg')}")
+    return body.get("data", [])
+
+
+async def swap_instruments() -> list:
+    return await _bulk_get("/api/v5/public/instruments", {"instType": "SWAP"})
+
+
+async def daily_utc(inst: str, limit: int) -> list[tuple[int, float, float]]:
+    """(open time, close, quote volume) of confirmed UTC days."""
+    rows = await _bulk_get("/api/v5/market/candles", {"instId": inst, "bar": "1Dutc", "limit": str(limit)})
+    return [(int(r[0]), float(r[4]), float(r[7] or 0)) for r in rows if len(r) > 8 and r[8] == "1"]
+
+
 async def last_price(inst: str) -> float:
     rows = await _get("/api/v5/market/ticker", {"instId": inst}, ttl=5)
     return float(rows[0]["last"])

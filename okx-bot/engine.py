@@ -45,6 +45,7 @@ import forward_paper
 import labels
 import strategy_governor
 import ws_feed
+import resmom
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -688,6 +689,8 @@ CLOSED_BAR_STRATEGIES = ("deepdip", "trend", "momentum4h", "breakout4h", "breako
 
 async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
     """Fetch what quant.entry_scale needs. Missing data leaves the hard risk limits as the only limits."""
+    if sig.strategy == resmom.ID:          # tested without this overlay; its stop and size already follow volatility
+        return 1.0, "", {}
     policy = quant.load_policy()
     if not (policy["vol_target"] or policy["correlation_limits"]):
         return 1.0, "", {}
@@ -1372,6 +1375,13 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                     continue
                 if nxt != pos["last_check_ts"]:
                     store.touch_position(pos["id"], nxt)
+            if pos["strategy"] == resmom.ID:           # fixed stop until a later weekly book drops it
+                if resmom.should_exit(resmom.book(store), pos):
+                    if pos_live:
+                        await _close_live_managed(store, notify, L, pos, resmom.CLOSE_REASON)
+                    else:
+                        await _close(store, notify, L, pos, price, resmom.CLOSE_REASON)
+                continue
             tagged = copytrade.parse_tag(pos.get("reason_open") or "") if pos["strategy"] == "copy" else None
             if tagged and getattr(md, "get_ok", None) is not None and int(time.time() * 1000) - pos["opened_ts"] > 120_000:
                 still = await copytrade.lead_open_ids(md.get_ok, tagged[0])
@@ -1756,20 +1766,27 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None and fixed is None else 1.0)
     base_risk = strat.risk_per_trade if fixed is None else fixed
     price = await md.last_price(sig.inst)
+    sleeve = strat.id == resmom.ID
+    if sleeve:                                         # the stop distance is measured from the entry price, as tested
+        sig = _copy.copy(sig)
+        sig.stop = price * (1 - _dir(sig.side) * sig.dist)
     if (sig.side == "long" and price <= sig.stop) or (sig.side == "short" and price >= sig.stop):
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         return False                                     # already through the stop: stale signal
     now_ms = int(time.time() * 1000)
     ledger = "live" if live else "paper"
-    opened_24h = sum(1 for p in open_pos if p.get("mode") == ledger and p["opened_ts"] >= now_ms - 24 * protections.HOUR) + sum(
-        1 for p in store.closed_positions(uid, 50, mode=ledger) if p["opened_ts"] >= now_ms - 24 * protections.HOUR)
+    # the residual momentum sleeve's weekly batch has its own daily count
+    opened_24h = sum(1 for p in open_pos if p.get("mode") == ledger and p["opened_ts"] >= now_ms - 24 * protections.HOUR
+                     and (p.get("strategy") == resmom.ID) == sleeve) + sum(
+        1 for p in store.closed_positions(uid, 50, mode=ledger) if p["opened_ts"] >= now_ms - 24 * protections.HOUR
+        and (p.get("strategy") == resmom.ID) == sleeve)
     # the drawdown breaker is a share of the user's whole budget, not of one Auto sleeve
     allowed, prot = protections.check(store.closed_positions(uid, 200, mode=ledger), opened_24h, sig.inst,
                                       float(u["amount"]), now_ms, "auto" if is_auto(u) else getattr(strat, "protection_profile", "slow"))
     if not allowed:
         day = int(_today(now_ms).replace("-", ""))
         _log_once_per_bar(store, uid, prot, sig.inst, int(sig.bar_ts), "protection", f"{sig.inst}: {prot}")
-        if not store.seen(uid, "prot:" + prot, sig.inst, day):          # tell the user once a day per reason, not every minute
+        if not sleeve and not store.seen(uid, "prot:" + prot, sig.inst, day):          # tell the user once a day per reason, not every minute
             store.mark_seen(uid, "prot:" + prot, sig.inst, day)
             await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, prot)))
         return False
@@ -1808,8 +1825,18 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     if trade_budget <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "risk_budget", f"{sig.inst}: portfolio risk budget exhausted")
+        if sleeve:
+            return False
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_portfolio_risk")))
         return False
+    cut = risk.existing_auto_scale(strat.id, is_auto(u) and exchanges.of(uid) == exchanges.DEFAULT)
+    trade_budget *= cut
+    if sleeve:
+        portfolio_budget = risk.resmom_room(float(u["amount"]), open_pos)
+        if portfolio_budget <= 0:
+            store.log(uid, "risk_budget", f"{sig.inst}: residual momentum risk cap reached")
+            return False
+        trade_budget = min(trade_budget, portfolio_budget)
     if strat.id in GRID_IDS:
         grid_learning_scale = learning_scale if apply_learning else 1.0
         return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price,
@@ -1888,16 +1915,31 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
         min_exposure = total_exposure_left
+    cost = risk.ESTIMATED_ROUND_TRIP_COST
+    if cut < 1.0:
+        min_budget *= cut
+        min_ceiling = min_ceiling * cut if min_ceiling is not None else min(min_budget, alloc * risk.RISK_PER_TRADE_PCT)
+    if sleeve:
+        cost = sig.cost
+        lev = resmom.leverage_for(sig.dist, lev)
+        min_budget = min(float(u["amount"]) * risk.RESMOM_MIN_CONTRACT_RISK, portfolio_budget) * learning_scale * execution_scale
+        min_ceiling = min_budget
+        if str(u.get("strategy")) == "auto1x":
+            total_exposure_left = max(0.0, min(total_exposure_left, float(u["amount"]) - risk.gross_exposure_used(open_pos)
+                                               - _finite_exposure(reserved_exposure)))
+        open_notional = 0.0                            # bounded by the account's gross exposure above
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
                                     open_notional, max_total_notional=total_exposure_left,
                                     min_contract_budget=min_budget, min_contract_ceiling=min_ceiling,
-                                    min_contract_exposure=min_exposure)
+                                    min_contract_exposure=min_exposure, cost_fraction=cost)
     if why == "min_contract" and risk.trade_risk_amount(notional, price, sig.stop) > trade_budget:
         store.log(uid, "min_contract_round_up", f"{sig.inst}: budget {trade_budget:.2f} -> "
                   f"{risk.trade_risk_amount(notional, price, sig.stop):.2f} USDT (limit {min_budget:.2f})")
     if notional <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "skip_size", f"{sig.inst}: {why}")
+        if sleeve:                                     # many small orders on a small account: logged, not pushed
+            return False
         if live and why == "min_contract_too_risky":
             stop_risk = risk.trade_risk_amount(min_notional, price, sig.stop, COST)
             stop_pct = abs(price - sig.stop) / price * 100.0
@@ -1913,8 +1955,11 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         if strat.id not in risk.EXPANSION_METHODS:          # many small extra chances: logged, not pushed to the user
             await prefs.gated(store, notify, "trades")(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
         return False
-    ok, gate = risk.order_allowed(sig.inst, lev, risk.open_count(open_pos, sig.strategy, is_auto(u)), has_stop_loss=True,
-                                  strategy_id=sig.strategy, auto=is_auto(u))
+    if sleeve:
+        ok, gate = risk.resmom_order_allowed(resmom.allowed(store, sig.inst), lev, open_pos, sig.side)
+    else:
+        ok, gate = risk.order_allowed(sig.inst, lev, risk.open_count(open_pos, sig.strategy, is_auto(u)), has_stop_loss=True,
+                                      strategy_id=sig.strategy, auto=is_auto(u))
     if not ok:
         store.log(uid, "gate_block", f"{sig.inst}: {gate}")
         return False
@@ -2385,6 +2430,9 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             level = 1.0                                     # the automatic raise is part of the paid plan
         decision.why_ar += f" مستوى المخاطرة: ×{level:g}."
         decision.why_en += f" Risk level: x{level:g}."
+        if _resmom_on(uid):
+            decision.why_ar += resmom.NOTE[0]
+            decision.why_en += resmom.NOTE[1]
         decision_text = decision.why_ar + "|||" + decision.why_en
         if decision_text != u.get("last_decision"):
             store.set(uid, last_decision=decision_text)
@@ -2492,6 +2540,49 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 continue
             if opened:
                 open_pos = _ledger_positions(store, uid, live)
+    if is_auto(u) and not paid_locked and _resmom_on(uid):
+        await _open_resmom(store, md, notify, u, live, open_pos, patient_exposure, now_ms)
+
+
+def _resmom_on(uid: int) -> bool:
+    """Permanent live Auto sleeve by owner decision Dec 30 2026; its universe is OKX's."""
+    return strategy_governor.owner_exempt(resmom.ID) and exchanges.of(uid) == exchanges.DEFAULT
+
+
+async def _open_resmom(store, md, notify: Notify, u: dict, live: bool, open_pos: list[dict],
+                       reserved: float, now_ms: int) -> None:
+    """Fill this week's residual momentum targets. Runs after every account gate and after the other methods."""
+    uid, amount = int(u["tg_id"]), float(u["amount"])
+    todo = [s for s in resmom.signals(resmom.book(store), now_ms) if not store.seen(uid, s.strategy, s.inst, s.bar_ts)]
+    if not todo:
+        return
+    today = now_ms // DAY_MS
+    closed_today = {p["inst"] for p in store.closed_positions(uid, 50, mode="live" if live else "paper")
+                    if (p.get("exit_ts") or 0) // DAY_MS >= today}
+    for sig in todo:
+        if store.meta_get(f"trade_halt:{uid}") or risk.resmom_room(amount, open_pos) <= 0:
+            return
+        if sig.inst in closed_today or any(p["inst"] == sig.inst for p in open_pos):
+            continue                                   # re-entry waits for the next day; one position per coin
+        if not risk.resmom_order_allowed(True, 1, open_pos, sig.side)[0]:
+            continue
+        why = await resmom.entry_gate(md, sig, amount * risk.RESMOM_RISK / sig.dist)
+        if why:
+            if why != "waiting":
+                _log_once_per_bar(store, uid, "resmom_gate", sig.inst, int(sig.bar_ts), "skip_entry", f"{sig.inst}: {why}")
+            continue
+        try:
+            opened = await _open(store, md, notify, u, resmom.STRATEGY, sig, live, open_pos, None, 1.0,
+                                 reserved_exposure=reserved, apply_learning=True)
+        except Exception as exc:
+            if _is_auth_lost(exc):
+                raise
+            log.warning("open %s %s failed for %s: %s", resmom.ID, sig.inst, uid, exc)
+            store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+            _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {exc}")
+            continue
+        if opened:
+            open_pos = _ledger_positions(store, uid, live)
 
 
 async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
@@ -2754,6 +2845,8 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
             await warm(risk.ALLOWED_INSTRUMENTS)
         except Exception:                                       # noqa: BLE001
             log.warning("open-interest warm-up failed")
+    if any(is_auto(u) for u in users) or store.feed_users(config.DISCLAIMER_VERSION):   # manual users get its cards
+        resmom.schedule(store, md, now_ms)
     sigs = await gather_signals(md, now_ms, store)
     try:
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)

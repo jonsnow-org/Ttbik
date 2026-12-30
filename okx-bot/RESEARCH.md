@@ -681,3 +681,57 @@ and one-way (posSide "net") longs are no longer copied as shorts.
 thin liquidity 1.07 (needs 1.15), 2025-26 1.07 (needs 1.30), only 2 of 5 years at 1.30 (needs 4). The momentum4h approval
 was earned on five liquid coins and does not carry over, so Auto does not trade it (`regime.AUTO_HELD`); manual-mode users
 still get its signals. All three wider sleeves are now offered as manual signals.
+
+## 2026-12-30: residual momentum live in Auto (owner decision Dec 30 2026)
+
+`resmom` (`resmom.py`) is a permanent live sleeve of the three Auto modes on OKX accounts. It does **not** pass the full
+acceptance rule (PF >= 1.30 in only 2 of 5 years). The owner decided on Dec 30 2026 to run it live anyway; the exception
+covers this method alone (`strategy_governor.OWNER_EXEMPT`).
+
+**Rule.** Daily UTC bars. Universe: the 40 most liquid crypto USDT perpetuals (OKX instCategory 1) by 30-day median quote
+volume, above 2M USDT, listed at least 90 days; pegged and legacy tickers excluded; LAB is ranked but never held.
+Market = equal-weight mean log return (clipped at 50%) of the previous day's 20 most liquid. Residual = return minus the
+previous day's 60-day beta times the market. Score = 28-day sum of residuals / their 30-day standard deviation.
+Weekly: long the top 4, short the bottom 4; a holding stays while inside the top 8 of its side. Fixed stop at 3x the
+30-day daily volatility, between 3% and 50%. A stopped or missed target is retried on the next day.
+
+**Size.** 0.15% of the account per position, 1.2% for the sleeve, smallest contract allowed up to 0.5%. The other Auto
+perpetual methods (including copy and deepdip) get 60% of their risk budget and of their smallest-contract allowance.
+Grids, spot sleeves, single methods and manual trades are unchanged. Daily loss cap, kill switch, leverage cap, the 3%
+portfolio risk cap and the gross exposure cap are unchanged and shared.
+
+**Evidence** (OKX archive including delisted coins, fees, slippage, funding and contract minimums, 70 USDT, mean of the
+seven weekdays). At 0.3% risk: 2025-26 PF 1.44, 0.84%/month, drawdown 9.2%, 17 trades/month; 2022-24 PF 1.28. Yearly PF
+0.83, 1.70, 1.11, 1.15, 1.80. At the live 0.15%: 2025-26 PF 1.40, 0.38%/month, drawdown 5.9%, 14 trades/month.
+On the bot's own coin list alone PF was 1.09, which is why the full universe is used. All 2025-26 profit came from shorts,
+and 28 days was the best of its neighbours.
+
+**Combined estimate.** 0.6 x the equity curve of the wider book of PR #2396 plus the sleeve curve: 0.98%/month in both
+cases, drawdown 10.1% -> 7.9% (2025-26); 2.75% -> 2.19%/month, 15.7% -> 9.9% (2023-24). That baseline is #2396's
+configuration (including momentum4h_wide, which #2400 later held back) and it ignores shared coins and the shared 3% cap.
+
+Replaying the cut with real contract sizes (other methods only, 2025-26): before #2396 0.39% -> 0.34%/month, drawdown
+7.5% -> 6.3%; with #2396 1.01% -> 0.51%, 10.2% -> 9.3%. In 2023-24: 2.90% -> 1.45% and 2.61% -> 2.57%.
+
+**Differences from the replay.** One weekday (decide on Wednesday's close). Coins delisted inside the lookback are absent
+from the market factor. Leverage is lowered so liquidation stays about twice as far as the stop. Spread, funding and OI
+entry checks apply, with a depth floor scaled to the order. The volatility and correlation overlay is not applied to this
+sleeve. Loss guards are shared with the account; slots and the daily trade count are separate. No future profit is implied.
+
+## 2026-12-30: residual momentum checked independently, stop capped at 30%, wide momentum back in Auto
+
+Independent replay of the shipped ranking code on 281 currently listed coins (survivors; 70 USDT, contract minimums,
+flat funding charge, mean of the seven weekdays): 2025-26 PF 1.41, +0.52%/month, drawdown 6.9%; doubled costs PF 1.37;
+2022-24 PF 1.21 (2022 alone 0.84). This agrees with the figures above. Capping the stop at 30% instead of 50% gave PF
+1.45, +0.58% in 2025-26 and left 2022-24 unchanged; adopted. Universe 30/60, a 10M liquidity floor, 21-day momentum and
+skipping wild coins were not better on both periods.
+
+`momentum4h_wide` still fails alone (thin liquidity PF 1.01, 2025-26 PF 0.96; liquidity floors made it worse). It is
+back in Auto because the book draws down less with it (five orderings: 15.3% -> 13.6% in 2023-24, 12.3% -> 10.2% in
+2025-26 against the book without it).
+
+Whole book, this change against the previous base (closed-trade equity for the other methods, mean of four orderings;
+copy, grids, crash catcher and spot sleeves not replayed): 2025-26 +0.40% -> +0.86% a month, drawdown 11.4% -> 7.6%;
+2023-24 +2.77% -> +2.15%, drawdown 11.1% -> 7.5%. Past results, not a promise.
+
+Manual mode now receives the weekly book as cards; a tapped card opens at the sleeve's size and closes on rank exit.

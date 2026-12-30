@@ -9,6 +9,8 @@ import re
 from i18n import TXT
 
 _EXACT = {   # code: (Arabic, English)
+    "residual momentum rank": ("ترتيب الزخم المتبقي الأسبوعي", "weekly residual momentum ranking"),
+    "residual momentum rebalance": ("خرج من ترتيب الزخم المتبقي", "dropped in the weekly residual momentum ranking"),
     "lead trader closed": ("أغلقها المتداول المنسوخ", "the copied trader closed it"),
     "time stop": ("انتهت مدة الصفقة", "maximum holding time reached"),
     "kill switch": ("حد الخسارة العام", "account loss limit"),

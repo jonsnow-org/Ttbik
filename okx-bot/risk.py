@@ -139,7 +139,8 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
 # the official acceptance test it left only 3 of 5 years at profit factor 1.30 (4 without it), so it has none.
 # copy/grid were not measured and keep the old rule.
 LOCK_RULES = {"deepdip": None, "trend": None, "lottery": None, "momentum4h": None, "indicators": None, "breakout4h": None, "volume4h": None, "momentum_x": None, "trend_x": None, "breakout_alt": None,
-              "trend_x_wide": None, "momentum4h_wide": None, "breakout1h": None}
+              "trend_x_wide": None, "momentum4h_wide": None, "breakout1h": None,
+              "resmom": None}   # resmom: fixed stop until the weekly rebalance, as tested
 DEFAULT_LOCK = (1.0, 1.0)
 
 
@@ -218,6 +219,7 @@ def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: 
 
 def open_count(positions: list, strategy_id: str | None, auto: bool = False) -> int:
     """How many open positions count against this strategy's limit: its own for 4H momentum, all of them otherwise."""
+    positions = [p for p in positions if p.get("strategy") != RESMOM_ID]      # that sleeve has its own slots
     if strategy_id != "momentum4h":
         return len(positions)
     if len(positions) >= (AUTO_MAX_OPEN_POSITIONS if auto else MAX_OPEN_POSITIONS):
@@ -299,3 +301,40 @@ def size_trade(allocation: float, entry: float, stop: float, risk_fraction: floa
     if min_notional * risk_per_notional <= ceiling:
         return min_notional, "min_contract"
     return 0.0, "min_contract_too_risky"
+
+
+# ---------------------------------------------------------------- residual momentum sleeve (resmom.py)
+# owner decision Dec 30 2026: this one method trades live in Auto without the promotion / forward-paper gate
+# (it reaches PF 1.30 in 2 of 5 years, not 4; see strategy_governor.OWNER_EXEMPT).
+RESMOM_ID = "resmom"
+RESMOM_RISK = 0.0015                 # stop risk per position, share of the whole account
+RESMOM_CAP = 0.012                   # stop risk of all its positions together
+RESMOM_MIN_CONTRACT_RISK = 0.005     # the smallest exchange order may risk up to this
+RESMOM_MAX_POSITIONS = 8
+RESMOM_MIN_ROOM = 0.01               # USDT
+# The other Auto methods run at 60% of their risk to make room for the sleeve. A multiplier, so it composes with
+# whatever base risk those methods have.
+EXISTING_AUTO_RISK_SCALE = 0.6
+
+
+def existing_auto_scale(strategy_id: str, auto: bool) -> float:
+    return EXISTING_AUTO_RISK_SCALE if auto and strategy_id not in (RESMOM_ID, "manual", "grid", "wgrid") else 1.0
+
+
+def resmom_room(allocation: float, positions: list[dict]) -> float:
+    """Stop risk the sleeve may still add: inside its own cap and the account's."""
+    held = [p for p in positions if p.get("strategy") == RESMOM_ID]
+    room = min(allocation * RESMOM_CAP - portfolio_risk_used(held), remaining_portfolio_risk(allocation, positions))
+    return room if room > RESMOM_MIN_ROOM else 0.0
+
+
+def resmom_order_allowed(listed: bool, leverage: float, positions: list[dict], side: str) -> tuple[bool, str]:
+    """The sleeve has its own eight slots; money at risk stays inside the shared caps."""
+    held = [p for p in positions if p.get("strategy") == RESMOM_ID]
+    if not listed:
+        return False, "instrument_not_allowed"
+    if not math.isfinite(leverage) or leverage < 1 or leverage > MAX_LEVERAGE:
+        return False, "leverage_too_high"
+    if len(held) >= RESMOM_MAX_POSITIONS or sum(p.get("side") == side for p in held) >= RESMOM_MAX_POSITIONS // 2:
+        return False, "too_many_positions"
+    return True, "ok"

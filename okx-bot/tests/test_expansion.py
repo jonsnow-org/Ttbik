@@ -126,7 +126,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
     async def test_auto_opens_an_expansion_trade_at_fixed_risk(self):
         pos = await self.run_user("trend_x_wide", ARB, 100.0, 95.0)
         self.assertEqual(len(pos), 1)
-        self.assertAlmostEqual(risk.trade_risk_amount(pos[0]["notional"], 100.0, 95.0), 0.07, places=6)
+        self.assertAlmostEqual(risk.trade_risk_amount(pos[0]["notional"], 100.0, 95.0), 0.07 * 0.6, places=6)
 
     async def test_against_the_btc_regime_is_refused(self):
         self.assertEqual(await self.run_user("trend_x_wide", ARB, 100.0, 105.0, "short"), [])
@@ -144,7 +144,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         await engine._open(self.store, self.md, self.notes, self.store.user(1), REGISTRY["trend"], sig, False, [], 0.2,
                            apply_learning=False)
         p = self.store.open_positions(1)[0]
-        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0), 0.35, places=6)
+        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0), 0.35 * 0.6, places=6)
 
     async def test_smallest_contract_floor_on_seventy_usdt(self):
         seen = []
@@ -156,7 +156,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
             return 0.0, "min_contract_too_risky"
 
         async def info(uid, md, inst):
-            return {"ctVal": 0.04, "minSz": 1.0, "lotSz": 1.0, "tickSz": 0.1}       # 4 USDT smallest order
+            return {"ctVal": 0.025, "minSz": 1.0, "lotSz": 1.0, "tickSz": 0.1}       # 2.5 USDT smallest order
 
         with patch.object(engine.exchanges, "instrument", info), patch.object(risk, "size_trade", spy):
             u = self.store.user(1)
@@ -164,7 +164,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
                 sig = Signal("trend_x_wide", ARB, "long", 100.0, stop, None, "t", self.now + int(stop))
                 await engine._open(self.store, self.md, self.notes, u, REGISTRY["trend_x_wide"], sig, True, [], 1.0,
                                    apply_learning=False)
-        self.assertEqual(seen, [(4.0, "min_contract"), (0.0, "min_contract_too_risky")])
+        self.assertEqual(seen, [(2.5, "min_contract"), (0.0, "min_contract_too_risky")])
         self.assertEqual(self.notes.msgs, [])
 
     async def test_hourly_trail_becomes_the_resting_stop(self):
@@ -259,9 +259,9 @@ if __name__ == "__main__":
 
 
 class HeldAndManualTests(unittest.TestCase):
-    def test_manual_mode_offers_the_wider_methods_and_auto_holds_the_failed_one(self):
+    def test_the_wider_methods_are_in_manual_and_auto(self):
         import manual
         import regime
         for sid in ("trend_x_wide", "momentum4h_wide", "breakout1h"):
             self.assertIn(sid, manual.SIGNAL_STRATEGIES)
-        self.assertEqual(regime.AUTO_HELD, ("momentum4h_wide",))
+        self.assertEqual(regime.AUTO_HELD, ())
