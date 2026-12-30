@@ -166,6 +166,7 @@ export function shamTldmData(p: Record<string, unknown>): unknown[] {
  *  a call must be {"data": [...]} to /gradio_api/call/<api>. The named `/v2/<api>` JSON the ModelScope / Lightning proxy used to translate answers HTTP 500 there (live 2026-12-09:
  *  `generate_chat_stream: HTTP 500 on submit`, every plain chat of Sham Pro failed after 153 s). */
 const SHAM_API_ARGS: Record<string, Array<[string, string | number | boolean]>> = {
+  sham1_agent: [["body_json", ""]],
   generate_text: [["prompt", ""], ["max_new_tokens", 60]],
   generate_any: [["prompt", ""], ["max_new_tokens", 60]],
   chat_auto: [["prompt", ""], ["max_new_tokens", 60]],
@@ -853,6 +854,13 @@ export async function shamOpenUserPage(url: string, session = "", timeoutMs = 60
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message || e).slice(0, 200) };
   }
+}
+
+/** One move of Sham 1's own agent (its code decides: sham_one_agent.py). Sham 1 only; Sham Pro has its own endpoint below. */
+export async function shamSham1Move(body: Record<string, unknown>, timeoutMs: number): Promise<ShamReply | null> {
+  if (shamVariant.getStore() !== "v1") { setFailure("sham1_agent refused outside Sham 1"); return null; }
+  const out = await shamCall("sham1_agent", { body_json: JSON.stringify(body) }, timeoutMs);
+  return out ? parseShamReply(out) : null;
 }
 
 export async function shamGenerateAgentStep(prompt: string, tools: ShamTool[], maxNewTokens = 160, timeoutMs = 90000, session = ""): Promise<ShamReply | null> {
