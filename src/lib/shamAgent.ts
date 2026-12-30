@@ -82,8 +82,20 @@ export const SHAM_AFTER_TOOL_TOKENS = 700;
 /** The last failure says the host itself was unreachable (tunnel or server down), not that the model answered badly or slowly. */
 export const hostAway = (why: string): boolean => /HTTP (502|503|530) on (submit|result)|fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET/i.test(why);
 
+const squash = (t: string): string => String(t || "").replace(/\s+/g, " ").trim();
+
+/** «Change this file» answered with the file itself, no change made (live 2026-12-30, three runs): the words are one of the tool results, not an answer. */
+export function echoedInsteadOfEdit(text: string, results: string[], editTried: boolean): boolean {
+  if (!editTried || results.some((r) => /^edited /.test(r))) return false;
+  const head = squash(text).slice(0, 150);
+  return head.length >= 150 && results.some((r) => squash(r).includes(head));
+}
+
 export async function shamAgentRun(opts: Parameters<typeof shamAgentRunInner>[0]): Promise<ShamAgentResult> {
-  let r = await shamAgentRunInner(opts);
+  const results: string[] = (opts.resume || []).filter((m) => (m as { role?: string }).role === "tool").map((m) => String((m as { content?: unknown }).content || ""));
+  let r = await shamAgentRunInner({ ...opts, onEvent: (kind, text) => { if (kind === "info") results.push(text); opts.onEvent?.(kind, text); } });
+  const tried = (r.kind !== "stopped" && "used" in r && r.used.includes("computer_edit")) || results.some((x) => /^error: text not found/.test(x));
+  if (r.kind === "text" && echoedInsteadOfEdit(r.text, results, tried)) r = { ...r, text: CHANGE_NOT_MADE };
   if (r.kind === "text" && opts.takeNotes) {
     const late = (await opts.takeNotes().catch(() => [])) || [];
     if (late.length) {

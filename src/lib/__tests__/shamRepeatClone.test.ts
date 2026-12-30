@@ -17,3 +17,11 @@ it("a repeated clone takes the clone tool away instead of ending the task with i
   expect(offered[0]).toContain("computer_repo");
   expect(offered[offered.length - 1]).not.toContain("computer_repo");
 });
+
+it("a file echoed back after a failed edit is not given as the answer", async () => {
+  const { echoedInsteadOfEdit } = await import("@/lib/shamAgent");
+  const file = "import { NextRequest, NextResponse } from \"next/server\"; ".repeat(6);
+  expect(echoedInsteadOfEdit(file, ["error: text not found in x", file], true)).toBe(true);
+  expect(echoedInsteadOfEdit(file, ["edited x (1 replacement)", file], true)).toBe(false);
+  expect(echoedInsteadOfEdit("أضفت الفاصل الزمني وهذا الفرق.", [file], true)).toBe(false);
+});
