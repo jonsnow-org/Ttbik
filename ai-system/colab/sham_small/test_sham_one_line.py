@@ -176,3 +176,26 @@ def test_a_memorised_target_does_not_block_a_copy_that_answers_better(monkeypatc
     values["target:identity"] = (0.00025, 0.9)                                       # a real loss of the identity answers still blocks
     res = L.whole_copy_check(None, {"w": 1}, sets, log=lambda *a: None)
     assert res["decision"] == "no-change"
+
+
+def test_the_line_runs_its_own_self_improvement_and_one_failure_does_not_stop_the_rest(monkeypatch):
+    import sys
+    import types
+
+    import sham_one_line as L
+
+    calls = []
+    fake = lambda name, **kw: monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(**kw))
+    fake("sham_chat", load_arabic_dialogues=lambda progress, n: ([("س", "ج")] * n, progress))
+    fake("sham_reward", guarded_self_reward=lambda m, t, qa, d, gate_fn: calls.append(("reward", len(qa))) or "reward ok")
+
+    def broken(*a, **k):
+        raise RuntimeError("x")
+
+    fake("sham_grpo", guarded_grpo=broken)
+    fake("sham_correct", revision_gain=lambda *a, **k: calls.append(("correct",)) or {}, format_gain=lambda g: "correct ok")
+    tok = types.SimpleNamespace(encode=lambda t: [1])
+    progress = {"cidar": 1}
+    out = L.self_improve(None, tok, [([1], [1])], progress, 0, "cpu", 7200, log=lambda *_: None)
+    assert out[0] == "reward ok" and "RuntimeError" in out[1] and out[2] == "correct ok" and calls == [("reward", 16), ("correct",)] and progress == {"cidar": 1}
+    assert L.self_improve(None, tok, [([1], [1])], {}, 0, "cpu", 100, log=lambda *_: None)[0].startswith("self-improvement skipped")
