@@ -75,7 +75,7 @@ jobs:
         env:
           QALAM_STATE: /tmp/qalam_state
           QALAM_BUDGET_MIN: ${{ inputs.budget_min || '200' }}
-          QALAM_ARTICLES: ${{ inputs.articles || '1500' }}
+          QALAM_ARTICLES: ${{ inputs.articles || '3000' }}
           QALAM_PER_TOOL: ${{ inputs.per_tool || '24' }}
           # Ledger of 75 rounds (read 2026-12-27): copies of 1000-1500 steps merged 19 of 23 times, copies of 2000+ steps 3 of 31 (a longer copy
           # drifts too far from the live weights for any piece of it to measure BETTER). The minute budget stays as the upper limit for a slow runner.
