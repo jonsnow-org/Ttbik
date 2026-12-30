@@ -58,7 +58,7 @@ const hours = (iso, now) => (now - Date.parse(iso)) / 3600_000;
 export function classifyPostLog(log) {
   if (typeof log !== "string") return { postOutcome: "unknown" };
   if (log.includes("POST_CONFIRMED")) return { postOutcome: "posted" };
-  const skipped = log.match(/POST_SKIPPED:\\s*([^\\r\\n]+)/);
+  const skipped = log.match(/POST_SKIPPED:\s*([^\r\n]+)/);
   if (skipped) return { postOutcome: "skipped", postReason: skipped[1].trim().slice(0, 80) };
   if (log.includes("DRY_RUN_ONLY")) return { postOutcome: "dry-run", postReason: "dry-run" };
   return { postOutcome: "unknown" };
