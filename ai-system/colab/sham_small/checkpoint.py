@@ -70,7 +70,11 @@ def save_checkpoint(
     # 2026-11-18 (Studio supervisor): a cycle killed in the middle of torch.save left a cut final.pt that the resume then tried to load. Now the bytes go to a temp file
     # first and replace the old checkpoint in one step; if that rename silently does not take effect (the Drive incident above), the direct write is used as before.
     tmp = path.with_name(path.name + ".tmp")
-    torch.save(payload, tmp)
+    try:
+        torch.save(payload, tmp)
+    except BaseException:
+        tmp.unlink(missing_ok=True)          # a cut temp file must not keep the disk full (the notebook could not even write its own log)
+        raise
     try:
         os.replace(tmp, path)
     except OSError:
