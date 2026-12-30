@@ -40,3 +40,19 @@ describe("the supervisor finds the owner's bots", () => {
     expect((await discoverOwnBots(s, new Date(t0.getTime() + 25 * 3600_000), deps)).map((p) => p.link)).toEqual(["https://t.me/Fadaabot"]);
   });
 });
+
+describe("the retired name leaves the bot's public profile", () => {
+  it("changes only the name and writes only what changed", async () => {
+    const { renameRetired, withoutNova } = await import("@/lib/promoDiscover");
+    expect(withoutNova("NOVA AI: مساعدك الذكي")).toBe("SHAM AI: مساعدك الذكي");
+    const written: string[] = [];
+    const api = {
+      getMyShortDescription: async () => ({ short_description: "NOVA AI: (قيد التطوير)مساعدك الذكي" }),
+      getMyDescription: async () => ({ description: "مساعد شام" }),
+      setMyShortDescription: async (t: string) => written.push(`short:${t}`),
+      setMyDescription: async (t: string) => written.push(`long:${t}`),
+    };
+    expect(await renameRetired(api)).toBe(true);
+    expect(written).toEqual(["short:SHAM AI: (قيد التطوير)مساعدك الذكي"]);
+  });
+});
