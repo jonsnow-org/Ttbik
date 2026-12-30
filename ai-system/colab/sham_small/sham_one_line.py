@@ -674,12 +674,20 @@ def recall_batches(text_batches: list, rng: random.Random, n: int, budget: int =
     return batch_examples(examples, 1, seed=rng.randrange(1 << 30)) if examples else []
 
 
+def data_scale(total: int) -> int:
+    """How many times more data a session loads when it will take many steps (GPU: about 17,000, which read the same 6,000 dialogues three times over). The sources are far
+    larger than any session, and their cursors move on, so loading more means fresher material, never less."""
+    return max(1, min(6, total // 3000))
+
+
 def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, total: int, max_len: int = 512, chat_batch: int = 8, n_dialogues: int = 6000,
               n_conversations: int = 1500, n_search: int = 1500, media=None, log=print) -> tuple[list, list, dict]:
     """-> (`total` mixed batches, held-out dialogue rows, progress). EVERYTHING the old chat stage trained, in the one line: plain text windows, every dialogue source (Arabic, code, maths,
     general), many-turn conversations, self-correction pairs, search-then-answer, step-by-step reasoning, tool calls (every tool of Sham's registry), reading references (RAG), and, when
     `media=(image_tokenizer, audio_tokenizer)` is given, pictures, sounds and video inside the dialogue."""
     from sham_chat import (batch_examples, build_chat_example, build_search_example, load_arabic_dialogues, load_wiki_articles, split_holdout)
+    wide = data_scale(total)
+    n_dialogues, n_conversations, n_search = n_dialogues * wide, n_conversations * wide, n_search * wide
     S = active_shares()
     enc = tokenizer.encode
     rng = random.Random(start_step)
@@ -734,7 +742,7 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
     except Exception as exc:
         log(f"reasoning data skipped ({type(exc).__name__})")
     try:
-        groups["recall"] = (recall_batches(text_batches, random.Random(start_step + 11), 400), S.get("recall", 0.0))
+        groups["recall"] = (recall_batches(text_batches, random.Random(start_step + 11), 400 * wide), S.get("recall", 0.0))
         log(f"long look-back batches ({RECALL_WINDOW} tokens): {len(groups['recall'][0]):,}")
     except Exception as exc:
         log(f"long look-back data skipped ({type(exc).__name__}: {str(exc)[:120]})")
@@ -742,7 +750,7 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
         from sham_tools_data import tool_batches
         # Tool turns are longer than the line's 512-token window: measured 2026-12-30 with Sham 1's own tokenizer, only 56% fit 512 (the rest were thrown away)
         # and all fit 1024. The line's model takes 8192 positions, so this group alone is trained longer, in half-size batches (memory 2.6 GB a step on CPU).
-        groups["tools"] = (tool_batches(enc, random.Random(start_step + 6), 900, max(1, chat_batch // 2), max_len=max(max_len, TOOL_WINDOW)), S["tools"])
+        groups["tools"] = (tool_batches(enc, random.Random(start_step + 6), 900 * wide, max(1, chat_batch // 2), max_len=max(max_len, TOOL_WINDOW)), S["tools"])
         log(f"tool-call batches: {len(groups['tools'][0]):,}")
     except Exception as exc:
         log(f"tool-call data skipped ({type(exc).__name__})")
@@ -752,7 +760,7 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
     except Exception as exc:
         log(f"reading-references data skipped ({type(exc).__name__})")
     try:
-        crawled = crawl_batches(enc, crawl_texts(start_step + 10, log=log), chat_batch, max_len=max_len) if S.get("crawl", 0) > 0 else []
+        crawled = crawl_batches(enc, crawl_texts(start_step + 10, max_bytes=CRAWL_MAX_BYTES * wide, log=log), chat_batch, max_len=max_len, max_windows=CRAWL_MAX_WINDOWS * wide) if S.get("crawl", 0) > 0 else []
         if crawled:
             groups["crawl"] = (crawled, S["crawl"])
         log(f"crawled code / web batches: {len(crawled):,}")

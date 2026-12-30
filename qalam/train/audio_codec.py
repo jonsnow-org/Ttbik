@@ -23,7 +23,9 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from qalam.audio_codec import HOP, RATE, AudioCodec, si_sdr  # noqa: E402
 
-SOURCES = {"train": "https://www.openslr.org/resources/12/train-clean-100.tar.gz", "held": "https://www.openslr.org/resources/12/dev-clean.tar.gz"}
+_SLR = "https://www.openslr.org/resources/12/"
+TRAIN_SETS = ((_SLR + "train-clean-100.tar.gz", 28539), (_SLR + "train-clean-360.tar.gz", 104014), (_SLR + "train-other-500.tar.gz", 148688))   # ~1000 hours in all
+SOURCES = {"held": _SLR + "dev-clean.tar.gz"}
 LICENSE = "CC BY 4.0 (LibriSpeech, V. Panayotov et al.)"
 CLIP = HOP * 25          # one second
 
@@ -34,13 +36,16 @@ def resample(x: torch.Tensor, rate: int) -> torch.Tensor:
     return torch.nn.functional.interpolate(x.view(1, 1, -1), size=int(round(x.numel() * RATE / rate)), mode="linear", align_corners=False).view(-1)
 
 
-def read_tar(url: str, folder: Path, limit: int, log=print) -> list[torch.Tensor]:
+def read_tar(url: str, folder: Path, limit: int, log=print, skip: int = 0) -> list[torch.Tensor]:
     """Up to `limit` recordings of the archive as 24 kHz float tensors (streamed: nothing but the picked files is kept)."""
     import soundfile as sf
     out: list[torch.Tensor] = []
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "qalam-codec"}), timeout=120) as r, tarfile.open(fileobj=r, mode="r|gz") as tar:
         for member in tar:
             if not member.name.endswith(".flac"):
+                continue
+            if skip > 0:
+                skip -= 1
                 continue
             data, rate = sf.read(tar.extractfile(member), dtype="float32")
             x = resample(torch.from_numpy(data), rate)
@@ -83,7 +88,7 @@ def save(state: Path, codec: AudioCodec, opt, step: int) -> None:
     os.replace(tmp, state / "codec.pt")
 
 
-def train(state: Path, hours: float, audio: list | None = None, held: list | None = None, max_steps: int | None = None, pool: int = 6000, batch: int = 0,
+def train(state: Path, hours: float, audio: list | None = None, held: list | None = None, max_steps: int | None = None, pool: int = 15000, batch: int = 0,
           width: int = 24, device: str | None = None, log=print) -> dict:
     state.mkdir(parents=True, exist_ok=True)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -97,12 +102,13 @@ def train(state: Path, hours: float, audio: list | None = None, held: list | Non
         opt.load_state_dict(saved["opt"])
         step = int(saved["step"])
     t0 = time.time()
+    rng = random.Random(step)
     if audio is None:
         held = read_tar(SOURCES["held"], state, 100, log)
-        audio = read_tar(SOURCES["train"], state, pool, log)
+        url, size = TRAIN_SETS[rng.randrange(len(TRAIN_SETS))]          # another archive and another stretch of it each session
+        audio = read_tar(url, state, pool, log, skip=rng.randrange(max(1, min(size - pool, 40_000))))          # a skipped recording is still downloaded: bounded
     if not audio or not held:
         raise RuntimeError("no audio to train on or to measure")
-    rng = random.Random(step)
     before = measure(codec, held, device)
     start, deadline, last_save = step, t0 + hours * 3600, time.time()
     codec.train()

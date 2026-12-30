@@ -50,6 +50,24 @@ def licensed_rows(text: str) -> list[dict]:
     return out
 
 
+TRAIN_LIST = "https://storage.googleapis.com/openimages/2018_04/train/train-images-boxable-with-rotation.csv"      # ~1.7 million pictures
+TRAIN_LIST_BYTES = 638_000_000
+
+
+def train_slice(rng: random.Random, size: int = 20_000_000, get=None) -> list[dict]:
+    """A random stretch of the big train list (about 50,000 rows), its first and last partial lines dropped: every session reads another part of the 1.7 million."""
+    start = rng.randrange(0, TRAIN_LIST_BYTES - size)
+
+    def ranged(a: int, b: int) -> str:
+        req = urllib.request.Request(TRAIN_LIST, headers={"User-Agent": "qalam-codec", "Range": f"bytes={a}-{b}"})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.read().decode("utf-8", "replace")
+    get = get or ranged
+    header = get(0, 2000).split("\n", 1)[0]
+    body = get(start, start + size).split("\n")[1:-1]
+    return licensed_rows("\n".join([header] + body))
+
+
 def to_tensor(data: bytes, short: int = SHORT) -> torch.Tensor | None:
     """JPEG bytes -> uint8 [3, H, W] with the short side `short` and the long side at most twice that."""
     from PIL import Image
@@ -110,7 +128,7 @@ def save(state: Path, codec: ImageCodec, opt: torch.optim.Optimizer, step: int) 
     os.replace(tmp, state / "codec.pt")
 
 
-def train(state: Path, hours: float, images: list[tuple[dict, torch.Tensor]] | None = None, max_steps: int | None = None, pool: int = 6000, batch: int = 0,
+def train(state: Path, hours: float, images: list[tuple[dict, torch.Tensor]] | None = None, max_steps: int | None = None, pool: int = 20000, batch: int = 0,
           width: int = 48, device: str | None = None, log=print) -> dict:
     """One session. `images` (row, uint8 tensor) replaces the download (tests)."""
     state.mkdir(parents=True, exist_ok=True)
@@ -130,6 +148,12 @@ def train(state: Path, hours: float, images: list[tuple[dict, torch.Tensor]] | N
         rows = [r for url in LISTS.values() for r in licensed_rows(_get(url, 300).decode("utf-8", "replace"))]
         train_rows = [r for r in rows if not held_out(r["id"])]
         held_rows = sorted((r for r in rows if held_out(r["id"])), key=lambda r: r["id"])[:200]
+        try:
+            big = [r for r in train_slice(rng) + train_slice(rng) if not held_out(r["id"])]
+        except Exception as exc:  # noqa: BLE001 - the smaller lists still train
+            big = []
+            log(f"train list not read ({type(exc).__name__})")
+        train_rows = train_rows + big
         images = fetch_images(rng.sample(train_rows, min(pool, len(train_rows)))) + fetch_images(held_rows)
         log(f"pictures: {len(images):,} of {len(rows):,} CC BY rows ({time.time() - t0:.0f} s)")
     held = [t for r, t in images if held_out(r["id"])]
@@ -170,7 +194,7 @@ def main(argv=None) -> dict:
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", type=Path, required=True)
     ap.add_argument("--hours", type=float, default=8.0)
-    ap.add_argument("--pool", type=int, default=int(os.environ.get("QALAM_CODEC_PICTURES", "6000")))
+    ap.add_argument("--pool", type=int, default=int(os.environ.get("QALAM_CODEC_PICTURES", "20000")))
     a = ap.parse_args(argv)
     return train(a.state, a.hours, pool=a.pool)
 
