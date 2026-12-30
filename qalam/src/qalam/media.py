@@ -102,6 +102,48 @@ def parse_video(cfg: ModelConfig, ids: torch.Tensor) -> torch.Tensor:
     return torch.tensor(frames, dtype=torch.long)
 
 
+def motion_layout(cfg: ModelConfig, codes: torch.Tensor, time_offset: int = 0) -> Layout:
+    """codes [steps, h, w] from the motion codec (one temporal step per `video_stride` frames; it follows the picture it moves) -> MOT_BEGIN, rows with ROW_END,
+    FRAME_END after each step, MOT_END."""
+    if codes.ndim != 3 or min(codes.shape) < 1:
+        raise ValueError("codes must be a non-empty [steps, rows, columns] tensor")
+    if int(codes.min()) < 0 or int(codes.max()) >= cfg.motion_codes:
+        raise ValueError("motion code out of range")
+    f, h, w = codes.shape
+    ids, grid = [cfg.special_id("MOT_BEGIN")], [(0, 0, time_offset)]
+    for t in range(f):
+        for r in range(h):
+            ids += [cfg.motion_base + int(c) for c in codes[t, r]] + [cfg.special_id("ROW_END")]
+            grid += [(r, c, time_offset + t) for c in range(w)] + [(r, w, time_offset + t)]
+        ids.append(cfg.special_id("FRAME_END"))
+        grid.append((h, 0, time_offset + t))
+    ids.append(cfg.special_id("MOT_END"))
+    grid.append((0, 0, time_offset + f))
+    return _cat([(ids, grid)])
+
+
+def parse_motion(cfg: ModelConfig, ids: torch.Tensor) -> torch.Tensor:
+    """Inverse of motion_layout: [steps, rows, columns]; every step must have the same shape."""
+    device, ids = ids.device, ids.tolist()
+    if not ids or ids[0] != cfg.special_id("MOT_BEGIN") or ids[-1] != cfg.special_id("MOT_END"):
+        raise ValueError("not a motion stream")
+    steps, rows, row = [], [], []
+    for t in ids[1:-1]:
+        if t == cfg.special_id("ROW_END"):
+            rows.append(row)
+            row = []
+        elif t == cfg.special_id("FRAME_END"):
+            steps.append(rows)
+            rows = []
+        elif cfg.motion_base <= t < cfg.motion_base + cfg.motion_codes:
+            row.append(t - cfg.motion_base)
+        else:
+            raise ValueError("unexpected token inside motion")
+    if row or rows or not steps or len({len(r) for s in steps for r in s}) != 1 or len({len(s) for s in steps}) != 1:
+        raise ValueError("ragged or empty motion")
+    return torch.tensor(steps, dtype=torch.long, device=device)
+
+
 def delay_codes(codes: torch.Tensor, pad: int) -> torch.Tensor:
     """Residual codebooks of one audio frame depend on the coarser ones, so codebook k is delayed by k steps: [frames, books] -> [frames + books - 1, books]."""
     f, k = codes.shape

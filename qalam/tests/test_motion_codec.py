@@ -47,3 +47,13 @@ def test_the_bigger_sources_are_read_in_changing_stretches():
     got = I.train_slice(random.Random(1), size=100, get=lambda a, b: rows if a == 0 else body)
     assert [r["id"] for r in got] == [f"p{i}" for i in range(5)]
     assert sum(n for _, n in A.TRAIN_SETS) > 250_000
+
+
+def test_the_language_model_can_read_the_motion_codes():
+    from qalam.media import motion_layout, parse_motion
+
+    cfg = small_config()
+    codes = torch.randint(0, CODES, (2, 3, 4))
+    layout = motion_layout(cfg, codes)
+    assert torch.equal(parse_motion(cfg, layout.ids), codes) and len(layout.ids) == len(layout.grid)
+    assert int(layout.ids.max()) < cfg.vocab_size
