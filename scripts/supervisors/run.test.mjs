@@ -6,6 +6,42 @@ import { evaluate, overall, render, SECTIONS, decideRerun, RERUN_OK } from "./ru
 const NOW = Date.parse("2026-10-20T12:00:00Z");
 const run = (c, h) => ({ conclusion: c, updated_at: new Date(NOW - h * 3600_000).toISOString(), html_url: "u" });
 const def = ["a.yml", "A", 6];
+const channelPostDef = ["channel-post.yml", "Channel posts", 12];
+
+test("publish log distinguishes a confirmed Telegram post from quiet-hours and dry-run skips", async () => {
+  const { classifyPostLog } = await import("./run.mjs");
+  assert.deepEqual(classifyPostLog("POST_CONFIRMED"), { postOutcome: "posted" });
+  assert.deepEqual(classifyPostLog("POST_SKIPPED: quiet-hours"), { postOutcome: "skipped", postReason: "quiet-hours" });
+  assert.deepEqual(classifyPostLog("DRY_RUN_ONLY"), { postOutcome: "dry-run", postReason: "dry-run" });
+  assert.deepEqual(classifyPostLog("HTTP 200 but no publish marker"), { postOutcome: "unknown" });
+});
+
+test("green channel workflow skipped during quiet hours is not counted as a published post", () => {
+  const skipped = { ...run("success", 0.1), postOutcome: "skipped", postReason: "quiet-hours" };
+  const check = evaluate({ workflows: [{ def: channelPostDef, runs: [skipped] }] }, NOW)
+    .find((item) => item.name === "Workflow: Channel posts");
+  assert.equal(check.level, "fail");
+  assert.match(check.detail, /quiet-hours/);
+  assert.match(check.detail, /no confirmed post/);
+});
+
+test("a newer quiet-hours skip warns while retaining the age of the last confirmed post", () => {
+  const skipped = { ...run("success", 0.1), postOutcome: "skipped", postReason: "quiet-hours" };
+  const posted = { ...run("success", 2), postOutcome: "posted" };
+  const check = evaluate({ workflows: [{ def: channelPostDef, runs: [skipped, posted] }] }, NOW)
+    .find((item) => item.name === "Workflow: Channel posts");
+  assert.equal(check.level, "warn");
+  assert.match(check.detail, /latest successful run did not publish/);
+  assert.match(check.detail, /last confirmed post 2h ago/);
+});
+
+test("only a recent confirmed Telegram post makes a channel workflow healthy", () => {
+  const posted = { ...run("success", 1), postOutcome: "posted" };
+  const check = evaluate({ workflows: [{ def: channelPostDef, runs: [posted] }] }, NOW)
+    .find((item) => item.name === "Workflow: Channel posts");
+  assert.equal(check.level, "ok");
+  assert.match(check.detail, /last confirmed Telegram post 1h ago/);
+});
 
 test("healthy section is ok", () => {
   const c = evaluate({ site: [{ label: "p", status: 200, ok: true }], workflows: [{ def, runs: [run("success", 1)] }], errors: [] }, NOW);
