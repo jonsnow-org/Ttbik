@@ -209,6 +209,17 @@ def _recoveries(rng: random.Random):
     yield ([], ("computer_run", {"command": f"calc-tool {a}*{b}"}), ("computer_run", {"command": f"python3 -c \"print({a}*{b})\""}),
            q(f"احسب {a} × {b} على الحاسوب", f"Compute {a} * {b} on the computer"),
            lambda res, rt: str(a * b) in res.split(), q(f"الأمر الأول غير موجود، وببايثون الناتج {a * b}.", f"The first command is missing; with Python the result is {a * b}."))
+    # it builds a tool it needs: the first version REALLY fails its own tests, the fixed one passes and is saved for later
+    name, good, bad, test = rng.choice((
+        ("total_of", "def total_of(xs):\n    return sum(xs)\n", "def total_of(xs):\n    return sum(xs[1:])\n", "assert total_of([1, 2, 3]) == 6"),
+        ("largest_of", "def largest_of(xs):\n    return max(xs)\n", "def largest_of(xs):\n    return xs[0]\n", "assert largest_of([1, 9, 3]) == 9"),
+        ("evens_of", "def evens_of(xs):\n    return [x for x in xs if x % 2 == 0]\n", "def evens_of(xs):\n    return [x for x in xs if x % 2]\n", "assert evens_of([1, 2, 4]) == [2, 4]"),
+        ("mean_of", "def mean_of(xs):\n    return sum(xs) / len(xs)\n", "def mean_of(xs):\n    return sum(xs) // len(xs)\n", "assert mean_of([1, 2]) == 1.5"),
+    ))
+    yield ([], ("skill_save", {"name": name, "code": bad, "tests": test}), ("skill_save", {"name": name, "code": good, "tests": test}),
+           q(f"ابنِ لنفسك أداة {name} واختبرها ثم احفظها", f"Build yourself a tool {name}, test it, then save it"),
+           lambda res, rt: (rt.root / "skills" / name / "meta.json").exists(),
+           q(f"فشلت النسخة الأولى في اختبارها، فأصلحتها وحُفظت الأداة {name}.", f"The first version failed its test; I fixed it and saved the tool {name}."))
 
 
 def recovery_episodes(cfg: ModelConfig, encode: Callable[[str], list[int]], per_scenario: int = 8, seed: int = 0) -> list[dict]:
