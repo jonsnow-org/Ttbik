@@ -25,6 +25,14 @@ const FORMAT_ASK = " إن كانت معلومة ناقصة عند المستخد
 const FORMAT_SELF = " إذا طلب المستخدم أن تطوّر نفسك أو تضيف لنفسك مهارة: لا تكتفِ بوصفها. خزّنها فعلاً بـ skill_save (name, title, when, steps بأسماء الأدوات الحقيقية) ثم قل ما خُزِّن بالاسم. مهارة لم تُرجِع لها skill_save «حُفظت» لم تُضَف، ولا تدّعِ مهارة أو إصلاحاً غير مذكور في قائمة مهاراتك أو في نتيجة أداة. ولتحليل نفسك استخدم self_review (أرقام حقيقية) بدل التخمين.";
 const FORMAT_CODE = " وإذا كتبت كوداً أو عدّلت مشروعاً فاعمل في حاسوبك الدائم: اكتب الملف بـ computer_write أو computer_edit، ثم شغّله فعلياً بـ computer_run. للأوامر التي تتجاوز 90 ثانية استخدم computer_job وانتظر نتيجته. لا تستخدم مساحة sandbox المؤقتة للعمل العادي.";
 
+/** Sham 1 as an agent stays off until it passes its exam (task-suite-live with sham1_agent=1); the owner or the supervisor turns it on with SHAM1_AGENT=1. */
+export const sham1AgentOn = (): boolean => process.env.SHAM1_AGENT === "1";
+
+/** The tools offered to Sham 1: a small set, like the lists its tool training shows (it chooses among a handful, not seventy). */
+export const SHAM1_CORE_TOOLS: ReadonlySet<string> = new Set(["web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file", "memory_save", "ask_user"]);
+
+export const agentToolsFor = (variant: string | undefined, tools: CoderTool[]): CoderTool[] => (variant === "v1" ? tools.filter((t) => SHAM1_CORE_TOOLS.has(t.function.name)) : tools);
+
 /** Sham 1's window is small: names only and one format line, the SAME text its tool training shows (sham_tools_data.compact_tool_block). */
 export function shamCompactToolBlock(names: string[]): string {
   return `الأدوات المتاحة لك:\n${names.map((n) => `- ${n}()`).join("\n")}\nللأداة اكتب: <tool_call>{"name": "...", "arguments": {...}}</tool_call>`;
