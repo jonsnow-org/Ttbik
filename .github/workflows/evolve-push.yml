@@ -6,8 +6,7 @@ name: Self-evolution kernels (Nova and Sham Pro, each its own kernel, own state,
 # Owner 2026-12-09 ("it must work automatically"): Sham Pro's cycle was pushed by hand once and then never again, so it kept running OLD code (its donor search found nothing at 22:12 on 12-08; the fixed
 # search, #1698, merged two hours later and never reached the kernel). Now it is pushed every 6 hours by itself, with the repository's current code, unless the kernel is still running.
 on:
-  schedule:
-    - cron: "47 */6 * * *"
+  # no schedule since 2026-12-30 (owner: Sham Pro is frozen, its self-evolution no longer takes the GPU); run by hand if ever needed
   workflow_dispatch:
     inputs:
       model:

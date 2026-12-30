@@ -52,11 +52,9 @@ describe("the tool list the model is shown", () => {
     expect(codeNotTried(code, [user, { role: "tool", name: "computer_job", content: "job 123 finished with exit 0" } as any], tools)).toBe(false);
   });
 
-  it("the parallel GitHub batch reader is v2-only", () => {
-    const v1 = shamVariant.run("v1", () => shamTools(true, true).map((t) => t.function.name));
-    const v2 = shamVariant.run("v2", () => shamTools(true, true).map((t) => t.function.name));
-    expect(v1).not.toContain("github_read_files");
-    expect(v2).toContain("github_read_files");
+  it("Sham 1 is offered every tool Sham Pro is (owner 2026-12-30)", () => {
+    const names = (v: "v1" | "v2") => shamVariant.run(v, () => shamTools(true, true).map((t) => t.function.name));
+    expect(names("v1")).toEqual(names("v2"));
   });
   it("helpers can only use read tools that really exist", () => {
     const all = new Set(SHAM_TOOLS.map((t) => t.function.name));

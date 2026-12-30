@@ -4,9 +4,7 @@ name: training-cycle
 #   Wednesday 02:23    retrain Nova's and Sham Pro's T-LDM heads with the agent loop; each is published only when it passes its own gate
 # Manual: choose what to run. Nothing here touches Sham 1.
 on:
-  schedule:
-    - cron: "17 3 * * 0"
-    - cron: "23 2 * * 3"
+  # no schedule since 2026-12-30 (owner: Sham Pro is frozen; this cycle trained only Nova (deleted) and Sham Pro)
   workflow_dispatch:
     inputs:
       what:
