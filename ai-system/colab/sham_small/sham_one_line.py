@@ -517,13 +517,13 @@ def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: rando
 # it has the FORMATS (chat, tools, search, media tags) and not the KNOWLEDGE. Only 28% of the batches were plain text, the rest teaching formats to a 165M model that had read about 0.4B tokens of
 # real text in all. Text is now 60%; every other direction stays in the one mixture, smaller (a direction is never dropped). MIX_SHARES_OLD is the previous mix.
 MIX_SHARES_OLD = {"text": 0.28, "dialogue": 0.24, "media": 0.08, "video": 0.04, "search": 0.06, "correction": 0.04, "reasoning": 0.07, "tools": 0.10, "rag": 0.05, "media_text": 0.0}
-MIX_SHARES = {"text": 0.50, "crawl": 0.08, "dialogue": 0.14, "smalltalk": 0.02, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "media_text": 0.0}
+MIX_SHARES = {"text": 0.47, "crawl": 0.08, "dialogue": 0.14, "smalltalk": 0.02, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "recall": 0.03, "media_text": 0.0}
 # 2026-12-27 (owner: «من انت» is answered with unrelated words): the one line never trained sham_chat.SMALLTALK (who are you, greetings, thanks); only the retired sham_live path did.
 # The published line's own answer to «من أنت؟» was «أنتَ كاتِبٌ فاعلُكُمْ ...» (sham1-eval 2026-12-23). The group is small and cycled, so the identity answers are learnt by heart.
 # 2026-12-24 (owner's screenshot: «مرحبا كيف حالك» -> «البرازيل.»): the line already trains on dialogues, conversations, corrections, search, reasoning, tools and references, but at 14% + 22% of
 # the batches, and a CPU session does only ~240 steps (about 2M tokens): too few chat examples to learn even the reply format. On CPU, pre-training text teaches almost nothing in that time and
 # instruction/tool examples teach visibly, so a CPU session runs the CHAT mix (SHAM_MIX=chat, chosen by the notebook from the device; SHAM_MIX=pretrain forces the old one); a GPU session keeps the text-heavy mix.
-MIX_SHARES_CHAT = {"text": 0.08, "crawl": 0.04, "dialogue": 0.36, "smalltalk": 0.06, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.08, "tools": 0.17, "rag": 0.08, "media_text": 0.0}
+MIX_SHARES_CHAT = {"text": 0.08, "crawl": 0.04, "dialogue": 0.33, "smalltalk": 0.06, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.08, "tools": 0.17, "rag": 0.08, "recall": 0.03, "media_text": 0.0}
 PRETRAIN_SHARES = dict(MIX_SHARES)
 
 
@@ -590,6 +590,23 @@ def active_shares() -> dict:
 
 
 TOOL_WINDOW = 1024
+RECALL_WINDOW = 2048
+
+
+def recall_batches(text_batches: list, rng: random.Random, n: int, budget: int = RECALL_WINDOW) -> list:
+    """Looking back far: a passage sits somewhere in `budget` tokens of real text and the model must continue it when its first half comes again
+    (sham_longctx_train.build_recall_example, built 2026-10-11 for the live trainer and never part of this line). One example a batch: memory grows with length squared."""
+    from sham_chat import batch_examples
+    from sham_longctx_train import build_recall_example
+    from model import SpecialTokens
+    need = budget - 1                                   # one place for BOS
+    stream = [int(t) for b in text_batches for t in b.flatten().tolist()]
+    docs = [stream[i:i + need + 256] for i in range(0, len(stream) - need - 255, need + 256)]
+    examples = []
+    for i in range(n if docs else 0):
+        ids, labels = build_recall_example(docs[i % len(docs)], rng, need)
+        examples.append(([SpecialTokens.BOS] + ids, [-100] + labels))
+    return batch_examples(examples, 1, seed=rng.randrange(1 << 30)) if examples else []
 
 
 def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, total: int, max_len: int = 512, chat_batch: int = 8, n_dialogues: int = 6000,
@@ -647,6 +664,11 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
         log("step-by-step reasoning data ready")
     except Exception as exc:
         log(f"reasoning data skipped ({type(exc).__name__})")
+    try:
+        groups["recall"] = (recall_batches(text_batches, random.Random(start_step + 11), 400), S.get("recall", 0.0))
+        log(f"long look-back batches ({RECALL_WINDOW} tokens): {len(groups['recall'][0]):,}")
+    except Exception as exc:
+        log(f"long look-back data skipped ({type(exc).__name__}: {str(exc)[:120]})")
     try:
         from sham_tools_data import tool_batches
         # Tool turns are longer than the line's 512-token window: measured 2026-12-30 with Sham 1's own tokenizer, only 56% fit 512 (the rest were thrown away)

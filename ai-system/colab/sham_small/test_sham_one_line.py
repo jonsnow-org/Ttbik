@@ -126,3 +126,25 @@ class CarriedCandidate(unittest.TestCase):
         self.assertIn('"loss_history": LOSS_HISTORY', head)            # the candidate carries it
         self.assertIn('upload_dir / "loss_history.json"', cells[11])   # the published line carries it
 
+
+
+def test_recall_batches_reach_far_back_and_are_in_both_mixes():
+    import random
+
+    import torch
+
+    import sham_one_line as L
+
+    text = [torch.randint(10, 5000, (4, 512)) for _ in range(12)]
+    batches = L.recall_batches(text, random.Random(1), 3, budget=2048)
+    assert len(batches) == 3
+    for ids, labels in batches:
+        assert ids.shape == labels.shape and ids.shape[0] == 1 and ids.shape[1] == 2048
+        asked = [i for i, v in enumerate(labels[0].tolist()) if v != -100]
+        assert asked and all(int(ids[0, i]) == int(labels[0, i]) for i in asked)
+        half = len(asked)
+        needle = ids[0, asked[0] - half:].tolist()                       # first half again + second half
+        first = next(i for i in range(len(ids[0])) if ids[0, i:i + len(needle)].tolist() == needle)
+        assert first < asked[0] - half                                   # the same passage sits earlier: it has to be looked back for
+    assert L.MIX_SHARES["recall"] > 0 and L.MIX_SHARES_CHAT["recall"] > 0
+    assert L.recall_batches([], random.Random(1), 3) == []
