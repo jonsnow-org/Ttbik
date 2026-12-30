@@ -365,6 +365,8 @@ class BatchSlot(torch.nn.Module):          # a Module so that the callers' switc
             self.engine._cv.notify_all()
 
     def forward(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
+        import sham_gguf
+        sham_gguf.check_deadline()
         req = _Request(self.seq, [int(t) for t in input_ids[0].tolist()], None if past_key_values is None else int(past_key_values))
         self.engine.submit(req)
         return torch.from_numpy(req.logits).view(1, 1, -1), None, req.n

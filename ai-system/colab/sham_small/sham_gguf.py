@@ -16,6 +16,8 @@ The tokenizer stays Sham's own (Python `tokenizers`); the GGUF only carries a pl
 """
 from __future__ import annotations
 
+import threading
+import contextlib
 import os
 import shutil
 import sys
@@ -139,6 +141,27 @@ def quantize_gguf(src: str | Path, dst: str | Path, kind: str = "q8_0", requanti
     rc = llama_cpp.llama_model_quantize(str(src).encode(), str(dst).encode(), params)
     if rc != 0:
         raise RuntimeError(f"llama_model_quantize failed ({rc})")
+
+
+# A time limit for the generation running on THIS thread (live 2026-12-30: the site stops waiting for an agent step after 180 s at most, but the step went on writing
+# here and held its slot, so the retry and every later step waited «busy»). Checked once per decoded token by every model wrapper.
+_LIMIT = threading.local()
+
+
+@contextlib.contextmanager
+def deadline(seconds: float):
+    """Code under this block raises TimeoutError at the first token decoded after `seconds`; the block ending lifts it."""
+    old, _LIMIT.at = getattr(_LIMIT, "at", None), time.monotonic() + seconds
+    try:
+        yield
+    finally:
+        _LIMIT.at = old
+
+
+def check_deadline() -> None:
+    at = getattr(_LIMIT, "at", None)
+    if at is not None and time.monotonic() > at:
+        raise TimeoutError("generation stopped: its caller no longer waits for it")
 
 
 class LlamaCppModel:
@@ -403,6 +426,7 @@ class LlamaCppModel:
         return torch.from_numpy(rows[0]).view(1, 1, -1), None, pos + 1
 
     def __call__(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
+        check_deadline()
         toks = input_ids[0].tolist()
         if self.draft is not None and past_key_values is not None and len(toks) == 1:
             pos = int(past_key_values)
@@ -474,6 +498,7 @@ class _SideContext:
         yield torch.empty(0)
 
     def __call__(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
+        check_deadline()
         toks = input_ids[0].tolist()
         n = int(past_key_values or 0)
         if not n:

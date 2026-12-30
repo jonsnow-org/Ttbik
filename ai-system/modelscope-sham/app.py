@@ -1018,6 +1018,9 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
             yield json.dumps({"type": "error", "text": "Sham v2 streamed chat failed: " + str(exc)[:180]}, ensure_ascii=False)
 
 
+AGENT_STEP_MAX_S = 200    # longer than any time the site waits for one step (180 s): an answer nobody will read frees its slot
+
+
 def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160, session: str = "") -> str:
     """Sham v2's structured agent API.
 
@@ -1046,7 +1049,8 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         if step:
             return step
     # a slot of its own, not the one lock: the agents (the parent and its helpers, several users) work at the same time on this server
-    with _SLOTS.take() as (model, _primary):
+    import sham_gguf
+    with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
         if model is None:
             return _busy()
         try:
