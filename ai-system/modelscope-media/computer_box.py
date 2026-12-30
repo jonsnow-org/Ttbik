@@ -15,6 +15,7 @@ Nothing here is shared between models: every model's Studio runs its own copy an
 """
 from __future__ import annotations
 
+import difflib
 import fcntl
 import hashlib
 import ipaddress
@@ -1546,6 +1547,21 @@ def job_list(session: str) -> dict:
 
 
 # ---------------------------------------------------------------- writing: edit in place, publish in one commit
+NEAR_WHOLE = 3000   # a file this small is shown whole when an edit's `old` text is not in it
+
+
+def nearby_lines(text: str, old: str) -> str:
+    """What the file really says where the edit was aimed, so the next call can copy it (live 2026-12-30: a model invented `await sendReminder(message);`, got only
+    «not found», read the file again and again, and never made the edit)."""
+    if len(text) <= NEAR_WHOLE:
+        return "The file says exactly this; copy `old` from these lines:\n" + text
+    lines = text.split("\n")
+    want = next((ln.strip() for ln in old.split("\n") if ln.strip()), "")
+    best = max(range(len(lines)), key=lambda i: difflib.SequenceMatcher(None, lines[i].strip(), want).ratio())
+    first = max(0, best - 4)
+    return f"The closest lines in the file (from line {first + 1}); copy `old` exactly from them:\n" + "\n".join(lines[first:best + 8])
+
+
 def edit_file(session: str, path: str, old: str = "", new: str = "", replace_all: bool = False, edits: list | None = None) -> dict:
     """Replace exact text in a file. Only the changed lines travel (the model's output speed is the slowest part of any task). All edits apply or none."""
     ensure_home(session)
@@ -1572,7 +1588,7 @@ def edit_file(session: str, path: str, old: str = "", new: str = "", replace_all
     for index, (o, n, every) in enumerate(pairs, 1):
         count = text.count(o)
         if count == 0:
-            return {"ok": False, "error": f"edit {index}: the text to replace was not found (copy it exactly, including spaces); nothing was changed"}
+            return {"ok": False, "error": f"edit {index}: the text to replace was not found; nothing was changed. {nearby_lines(text, o)}"}
         if count > 1 and not every:
             return {"ok": False, "error": f"edit {index}: the text occurs {count} times; add more surrounding lines to make it unique, or set replace_all; nothing was changed"}
         if not first_line:
