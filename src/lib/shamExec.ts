@@ -160,15 +160,15 @@ const CONNECTOR_TOOL_NAMES = new Set(["connector_api", "mcp_list_tools", "mcp_ca
 const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "github_delete_files", "github_delete_branch", "github_create_release", "github_delete_release", "computer_publish", "sandbox_push"]);
 
 /** The tools shown to Sham: GitHub ones only when this chat has a linked token. */
-/** Tools only Sham Pro has: its own writable skill file and the review of its own record. */
-export const SHAM_SELF_TOOLS: ReadonlySet<string> = new Set(["skill_save", "skill_list", "skill_delete", "skill_history", "skill_restore", "self_review", "outreach", "promo"]);
+// The skill file, the review of its own record, outreach and promotion were Sham Pro's alone until 2026-12-30; the owner moved every capability to Sham 1 too
+// (its training data teaches them: ai-system/colab/sham_small/sham_tools_data.py).
 
 export function shamTools(github: boolean, connectors = false): CoderTool[] {
   const proSkill = shamVariant.getStore() === "v2";
   return SHAM_TOOLS.map((t) => (proSkill && t.function.name === "skill"
     ? { ...t, function: { ...t.function, description: "Load a short how-to before work you do not do every day: pdf, word, spreadsheet, presentation, chart, scrape, git, debug, research, plan, data, design (pages and UI), logo — or a skill you saved yourself (skill_list shows them all). Call it once, then do the work.", parameters: obj({ name: s(`skill id: a built-in one (${SHAMPRO_SKILL_NAMES.join(", ")}) or a name you saved with skill_save`) }, ["name"]) } }
     : t))
-    .filter((t) => (github || !GITHUB_TOOLS.has(t.function.name)) && (connectors || !CONNECTOR_TOOL_NAMES.has(t.function.name)) && (t.function.name !== "github_read_files" || shamVariant.getStore() === "v2") && (proSkill || !SHAM_SELF_TOOLS.has(t.function.name)));
+    .filter((t) => (github || !GITHUB_TOOLS.has(t.function.name)) && (connectors || !CONNECTOR_TOOL_NAMES.has(t.function.name)));
 }
 
 export async function shamContext(chatId: number, botId?: string, db: Db = prismaDb): Promise<ShamCtx> {
@@ -177,6 +177,12 @@ export async function shamContext(chatId: number, botId?: string, db: Db = prism
   const a = await (await host()).account(chatId, db);
   // The user's linked connectors remain account-level, but Sham's VM, task bank and memory-tool namespace are model-specific.
   return { chatId, botId, db, githubToken: a.githubToken, connectors: a.connectors, chatKey: `sham:${a.chatKey}:${variant}`, prefsKey: a.chatKey, runId: `sham-${chatId}-${variant}`, modelId: variant === "v2" ? "sham_v2" : "sham", owner: a.owner };
+}
+
+/** The same user's permissions for Qalam's own places: its own computer, saved skills and memory namespace (never shared with a Sham model). Used by qalamHands.ts. */
+export async function qalamToolContext(chatId: number, botId?: string, db: Db = prismaDb): Promise<ShamCtx> {
+  const a = await (await host()).account(chatId, db);
+  return { chatId, botId, db, githubToken: a.githubToken, connectors: a.connectors, chatKey: `qalam:${a.chatKey}`, prefsKey: a.chatKey, runId: `qalam-${chatId}`, modelId: "qalam", owner: a.owner };
 }
 
 // ---------------------------------------------------------------- GitHub (Sham's own small client)

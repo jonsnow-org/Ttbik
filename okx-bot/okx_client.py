@@ -119,11 +119,40 @@ async def _exec_now(args: list[str], tg_id: int, timeout: float, env_extra: dict
     proc = await asyncio.create_subprocess_exec(
         *args, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
+    comm = asyncio.ensure_future(proc.communicate())
     try:
-        out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        out, err = await asyncio.wait_for(asyncio.shield(comm), timeout=timeout)
     except asyncio.TimeoutError:
-        proc.kill()
-        raise OkxError("timeout")
+        # On the small host the event loop can stall (CPU/IO starvation) past the limit while the CLI has already
+        # finished. Keep that finished result instead of failing a call whose answer is already in hand. communicate()
+        # is shielded so the timeout does not throw its output away.
+        finished = None
+        if comm.done() and not comm.cancelled():
+            finished = comm
+        elif proc.returncode is not None:
+            # exited, but its output has not been collected yet because the loop was stalled: collect it now
+            try:
+                await asyncio.wait_for(asyncio.shield(comm), timeout=LATE_OUTPUT_GRACE_S)
+                finished = comm
+            except (asyncio.TimeoutError, Exception):
+                finished = None     # e.g. a grandchild still holds the pipe: a genuine timeout
+        if finished is not None and not finished.cancelled() and finished.exception() is None:
+            out, err = finished.result()
+        else:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass    # already exited and reaped: killing it again must not replace the timeout with ProcessLookupError
+            raise OkxError("timeout")
+    except asyncio.CancelledError:
+        # the caller's own deadline (e.g. the per-user tick limit) cancelled us: do not leave the CLI running
+        if not comm.done():
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+            comm.cancel()
+        raise
     return proc.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace")
 
 
@@ -186,6 +215,7 @@ _READ_ONLY_SUB = {("bot", "grid"): {"details", "orders"}, ("swap", "algo"): {"or
 # Extra OKX API domains tried when the default route fails with a network/5xx error (aws.okx.com does not resolve).
 FALLBACK_BASE_URLS = ("https://www.okx.com", "https://app.okx.com", "https://my.okx.com")
 READ_ATTEMPTS = 3
+LATE_OUTPUT_GRACE_S = 2.0     # after a timeout, how long to collect output of a CLI that already exited
 READ_TIMEOUT_S = 20.0      # a hung read holds this user's connection: fail it early; orders keep the longer limit
 
 

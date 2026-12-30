@@ -121,10 +121,10 @@ describe("Sham Pro writes its own skills", () => {
     expect(Math.min(...db.versions.map((v) => v.version))).toBe(4);
   });
 
-  it("skill_restore is owner-only and skill_history is a Sham Pro self tool", async () => {
+  it("skill_restore is owner-only; both Shams have the history tools", async () => {
     const names = (variant: "v1" | "v2") => shamVariant.run(variant, () => shamTools(false).map((t) => t.function.name));
     expect(names("v2")).toEqual(expect.arrayContaining(["skill_history", "skill_restore"]));
-    expect(names("v1")).not.toContain("skill_history");
+    expect(names("v1")).toEqual(expect.arrayContaining(["skill_history", "skill_restore"]));
   });
 
   it("no row, no claim: a database that is down returns an error line, never 'saved'", async () => {
@@ -243,11 +243,10 @@ describe("self-development requests reach the tool loop", () => {
     for (const t of ["أضف مهارة إلى هذا المشروع", "حلّل لي المرحلة الثانية من المستودع", "طوّر لي صفحة الهبوط", "ما هي مهاراتك؟"]) expect(isSelfDevelopmentRequest(t)).toBe(false);
   });
 
-  it("only Sham Pro's tool list has skill_save / skill_list / skill_delete / self_review", () => {
+  it("Sham 1 and Sham Pro both list skill_save / skill_list / skill_delete / self_review", () => {
     const names = (variant: "v1" | "v2") => shamVariant.run(variant, () => shamTools(false).map((t) => t.function.name));
     expect(names("v2")).toEqual(expect.arrayContaining(["skill_save", "skill_list", "skill_delete", "self_review"]));
-    expect(names("v1")).not.toContain("skill_save");
-    expect(names("v1")).not.toContain("self_review");
+    expect(names("v1")).toEqual(expect.arrayContaining(["skill_save", "self_review"]));
     const save = shamVariant.run("v2", () => shamTools(false).find((t) => t.function.name === "skill_save")!);
     expect((save.function.parameters as { required: string[] }).required).toEqual(["name", "title", "when", "steps"]);
   });

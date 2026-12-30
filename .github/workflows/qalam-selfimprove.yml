@@ -54,7 +54,14 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install numpy pyyaml "tokenizers<1" pytest
+          pip install numpy pyyaml "tokenizers<1" pytest pillow kaggle
+
+      - name: The image codec's latest weights (for the vision rows; absent = a round without them)
+        continue-on-error: true
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: kaggle datasets download jonsnowjonsnow/qalam-image-codec --unzip -p /tmp/qalam_codec && ls -la /tmp/qalam_codec
 
       - name: Qalam unit tests first (a broken change never trains)
         working-directory: qalam
@@ -74,8 +81,9 @@ jobs:
         working-directory: qalam
         env:
           QALAM_STATE: /tmp/qalam_state
+          QALAM_CODEC_DIR: /tmp/qalam_codec
           QALAM_BUDGET_MIN: ${{ inputs.budget_min || '200' }}
-          QALAM_ARTICLES: ${{ inputs.articles || '1500' }}
+          QALAM_ARTICLES: ${{ inputs.articles || '3000' }}
           QALAM_PER_TOOL: ${{ inputs.per_tool || '24' }}
           # Ledger of 75 rounds (read 2026-12-27): copies of 1000-1500 steps merged 19 of 23 times, copies of 2000+ steps 3 of 31 (a longer copy
           # drifts too far from the live weights for any piece of it to measure BETTER). The minute budget stays as the upper limit for a slow runner.
@@ -93,7 +101,7 @@ jobs:
           [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
           gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of Qalam (weights, tokenizer, progress, ledger). Written by .github/workflows/qalam-selfimprove.yml; never edit by hand."
           cd /tmp/qalam_state
-          for f in ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
+          for f in image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
 
       - name: Backup the state as a run artifact

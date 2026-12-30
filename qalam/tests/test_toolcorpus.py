@@ -54,3 +54,15 @@ def test_verified_episodes_are_real_and_checked():
     assert {e["tool"] for e in ep} >= {"file_write", "file_read", "file_edit", "computer_run", "computer_search"}
     assert all(e["verified"] and sum(e["mask"]) > 0 and len(e["ids"]) == len(e["mask"]) for e in ep)
     assert all(e["shape"] == "verified" for e in ep)
+
+
+def test_a_real_failure_then_another_call_is_taught():
+    from qalam.config import small_config
+    from qalam.toolcorpus import recovery_episodes
+
+    cfg = small_config()
+    items = recovery_episodes(cfg, lambda t: list(t.encode("utf-8")), per_scenario=2, seed=3)
+    assert len(items) >= 4 and any(it["tool"] == "skill_save" for it in items)
+    for it in items:
+        assert it["ids"].count(cfg.special_id("FAIL")) == 1 and it["ids"].count(cfg.special_id("OK")) == 1
+        assert it["ids"].index(cfg.special_id("FAIL")) < it["ids"].index(cfg.special_id("OK")) and len(it["ids"]) == len(it["mask"])

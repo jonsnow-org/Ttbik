@@ -175,6 +175,32 @@ def build_domains(tok, cfg) -> dict[str, dict]:
     return out
 
 
+def add_vision(tok, cfg, domains: dict, step: int) -> None:
+    """Pictures in training (vision_data.py): the rows join the chat path; the held-out pictures are measured on their own (`vision_held`)."""
+    if SIZE == "tiny" or os.environ.get("QALAM_VISION", "1").strip() == "0":
+        return
+    import vision_data  # noqa: PLC0415
+    src = os.environ.get("QALAM_CODEC_DIR", "").strip()
+    try:
+        codec, why = vision_data.pinned_codec(STATE, Path(src) if src else None)
+        if codec is None:
+            say(f"vision: off ({why})")
+            return
+        train, held = vision_data.vision_rows(cfg, tok.encode, codec, seed=step)
+        train = [x for x in train if len(x[0]) <= SEQ]
+        held = [x for x in held if len(x[0]) <= SEQ]
+        if not train:
+            say("vision: no picture fit this round")
+            return
+        rows = pack(cfg, [x[0] for x in train], SEQ, loss_masks=[x[1] for x in train])
+        domains["chat"]["train"] = {k: torch.cat([v, rows[k]]) for k, v in domains["chat"]["train"].items()}
+        if held:
+            domains["vision"] = {"held": pack(cfg, [x[0] for x in held], SEQ, loss_masks=[x[1] for x in held])}
+        say(f"vision: {len(train)} picture rows ({why}), {len(held)} held out")
+    except Exception as exc:  # noqa: BLE001 - a download that failed costs this round its pictures, not the round
+        say(f"vision: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+
+
 def path_domains(tok, cfg, recs: dict) -> dict:
     """Reasoning, multi-step agent work and long context (think_data.py)."""
     import think_data  # noqa: PLC0415
@@ -224,7 +250,12 @@ def chat_domain(tok, cfg) -> dict:
         ex = [chat_example(cfg, tok.encode, "", [("user", u), ("assistant", a)]) for u, a in ps]
         return pack(cfg, [x[0] for x in ex], SEQ, loss_masks=[x[1] for x in ex])
     say(f"chat: {len(train)} train / {len(held)} frozen held-out conversations")
-    return {"train": rows(train), "held": rows(held)}
+    train_rows = rows(train)
+    import think_data  # noqa: PLC0415
+    r = random.Random(len(train))
+    recall = [chat_example(cfg, tok.encode, "", think_data.memory_dialogue(r)) for _ in range(12 if SIZE == "tiny" else max(100, len(train) // 8))]
+    extra = pack(cfg, [x[0] for x in recall], SEQ, loss_masks=[x[1] for x in recall])      # answers that are only in an earlier turn
+    return {"train": {k: torch.cat([v, extra[k]]) for k, v in train_rows.items()}, "held": rows(held)}
 
 
 def _take(rows: dict, idx: list[int]) -> dict:
@@ -347,6 +378,8 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     trained, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps, opt_box=box)
     before = {**before, "long": mean_loss(live, domains["long"]["held"])}       # recall of the fact hidden in a long document
     after = {d: mean_loss(trained, domains[d]["held"]) for d in before}
+    if "vision" in domains:
+        say(f"vision held-out loss {mean_loss(live, domains['vision']['held']):.3f} -> {mean_loss(trained, domains['vision']['held']):.3f}")
     worse = [d for d in before if not after[d] <= before[d] * MAX_WORSE]
     kept = n_steps > 0 and not worse
     start = step
@@ -383,6 +416,23 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
 
 
 # ------------------------------------------------------------------------------------------------ one round
+def practise_round(live, cfg, tok, domains: dict, step: int) -> None:
+    """The model's own verified attempts join this round's reasoning rows (self_practice.py). QALAM_PRACTICE=0 turns it off; a failure costs nothing but this practice."""
+    if os.environ.get("QALAM_PRACTICE", "1").strip() == "0" or "think" not in domains:
+        return
+    try:
+        import self_practice  # noqa: PLC0415
+        rows, stats = self_practice.practise(live, cfg, tok.encode, tok.decode, random.Random(step), tasks=2 if SIZE == "tiny" else 16, max_new=8 if SIZE == "tiny" else 120)
+        if rows:
+            extra = pack(cfg, [x[0] for x in rows], SEQ, loss_masks=[x[1] for x in rows])
+            domains["think"]["train"] = {k: torch.cat([v, extra[k]]) for k, v in domains["think"]["train"].items()}
+        with open(STATE / "practice_ledger.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"step": step, **stats}) + "\n")
+        say(f"own practice: solved {stats['solved']} of {stats['tasks']} checkable problems (first try {stats['pass_at_1']:.0%})")
+    except Exception as exc:  # noqa: BLE001
+        say(f"own practice skipped: {type(exc).__name__}: {str(exc)[:160]}")
+
+
 def main() -> int:
     STATE.mkdir(parents=True, exist_ok=True)
     cfg = config()
@@ -409,6 +459,8 @@ def main() -> int:
     say(f"live weights at step {step}; building the data")
     domains = build_domains(tok, cfg)
     slices, guards = make_slices(domains)
+    add_vision(tok, cfg, domains, step)
+    practise_round(live, cfg, tok, domains, step)
     before = {d: mean_loss(live, domains[d]["held"]) for d in DOMAINS}
     tool_acc_before = tool_id_accuracy(live, cfg, domains["tools"]["held_items"])
     say(f"held-out loss before: " + " ".join(f"{d}={v:.3f}" for d, v in before.items()) + f" | tool choice {tool_acc_before:.2f}")

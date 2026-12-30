@@ -1,0 +1,4 @@
+الأدوات المتاحة لك:
+- web_search()
+- computer_run()
+للأداة اكتب: <tool_call>{"name": "...", "arguments": {...}}</tool_call>

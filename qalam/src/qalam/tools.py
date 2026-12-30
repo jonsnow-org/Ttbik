@@ -200,6 +200,7 @@ _ALL += _t("web", "external", "outreach", "action:enum(prepare|send|status), pla
 _ALL += _t("selfdev", "read", "skill_history", "name:str", "every saved version of one skill (number, description) and which one is active")
 _ALL += _t("selfdev", "write", "skill_restore", "name:str, version:int", "make an earlier saved version of a skill the active one again (nothing is deleted)")
 _ALL += _t("web", "external", "promo", "action:enum(status|sync|post), chat_id?:str, project_id?:int", "the owner's promotion supervisor: see its state, register the owner's projects, or post one promotion to a chosen group (guarded by the supervisor's limits)")
+_ALL += _t("computer", "external", "computer_handoff", "kind:enum(signin|code|captcha|payment|confirm|other), reason:str, url?:url", "open a page on your screen and hand it to the user to sign in or confirm")
 
 REGISTRY: dict[str, ToolSpec] = {}
 for _s in _ALL:

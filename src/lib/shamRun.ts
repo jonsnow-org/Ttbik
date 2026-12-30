@@ -13,8 +13,11 @@ import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamVisibleOutput } from "@/lib/shamOutput";
 import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
+import { handoffEvent } from "@/lib/computerHandoff";
+import { SHAM1_STUCK_LINE, sham1AgentRun, type Sham1Move } from "@/lib/sham1Agent";
+import { SHAM1_CORE_TOOLS, sham1AgentOn } from "@/lib/shamTools";
 import { historyWithFacts, type loadMemory } from "@/lib/shamMemory";
-import { shamLastFailure, shamReplyTokens, shamStudioEnabled } from "@/lib/shamStudio";
+import { shamLastFailure, shamReplyTokens, shamSham1Move, shamStudioEnabled } from "@/lib/shamStudio";
 import { loadChatMemory } from "@/lib/shamThreads";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 
@@ -38,6 +41,8 @@ export interface ShamSurface {
   background(): Promise<void>;
   /** a write to the user's repository needs approval: show the question with approve / cancel for pending id `id` */
   confirm(text: string, id: string): Promise<void>;
+  /** A button in the chat that opens the model's screen over the conversation (it handed it to the user). */
+  screen?(): Promise<void>;
   /** the model's reply of any kind (words, picture, sound, clip). Returns true when the words were shown by finishing the live draft: then the turn is remembered. */
   deliverReply(reply: ShamReply | null): Promise<boolean>;
   /** the model's final words */
@@ -119,6 +124,8 @@ const ev = (runId: string, kind: string, text: string): Promise<void> => {
   return next;
 };
 const st = async (runId: string, status: string, steps?: number): Promise<void> => { await (await host()).task.status(runId, status, steps).catch(() => null); };
+
+/** A tool call needs more room than Sham 1's short chat reply (80 tokens): the file it writes is part of the call. */
 
 /** Hands a long task to its next leg (the signed continuation route). */
 export async function shamKickNextLeg(botId: string, chatId: number, runId: string, leg: number): Promise<{ ok: true } | { ok: false; uncertain: boolean; reason: string }> {
@@ -237,6 +244,7 @@ export async function shamDeliver(s: ShamSurface, chatId: number, r: ShamAgentRe
   }
   if (runId) { if (!streamed) await ev(runId, "text", out); await ev(runId, "done", ""); await st(runId, "done", r.steps); }
   await s.deliverWords(out);
+  if (r.kind === "ask" && r.used.at(-1) === "computer_handoff") await s.screen?.().catch(() => null);
   await saveChatTurn(chatId, request, out);
   return true;
 }
@@ -262,7 +270,7 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
         let streamed = false;
         const onDelta = (t: string) => { streamed = true; void ev(runId, "text", t); };
         const onReplace = (t: string) => { streamed = true; void ev(runId, "replace", t); };
-        if (variant === "v1") {
+        if (variant === "v1" && !sham1AgentOn()) {
           // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
           stage = "generate with Sham 1 (direct path)";
           await ev(runId, "info", "جاري التوليد عبر استوديو شام فقط.");
@@ -284,7 +292,7 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
         stage = "generate with selected Sham variant";
         await ev(runId, "info", `جاري التوليد عبر ${variant === "v2" ? "استوديو شام برو" : "استوديو شام"} فقط.`);
         // 2026-12-12 (bot «ابحث في الويب…»): the first agent step reads the tool block (~2,300 tokens, ~150 s on the 2-core Oracle body when not cached) and ended at ~110 s on «no answer in time»
-        const r = await shamAgentRun({ takeNotes: runId ? () => takeRunNotes(runId) : undefined, mediaAsked: (t) => P.mediaAsked(t), text, history: shamVariant.getStore() === "v2" ? historyWithFacts(mem?.history, mem?.facts, text) : mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 270000 : 50000, askMs: variant === "v2" ? 250000 : 44000, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await P.task.isActive(runId)) });
+        const r = await agentRun({ takeNotes: runId ? () => takeRunNotes(runId) : undefined, mediaAsked: (t) => P.mediaAsked(t), text, history: shamVariant.getStore() === "v2" ? historyWithFacts(mem?.history, mem?.facts, text) : mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 270000 : 50000, askMs: variant === "v2" ? 250000 : 44000, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await P.task.isActive(runId)) });
         if (!(await P.task.isActive(runId))) return;
         stage = "deliver model result";
         await shamDeliver(s, chatId, r, text, botId, 0, runId, streamed, mem?.history);
@@ -351,7 +359,7 @@ export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: str
   }, 4000);
   try {
     // 2026-12-12 (bot «ابحث في الويب…», twice): the first agent step reads the tool block (~2,300 tokens, ~150 s on the 2-core Oracle body until it is cached); a 110 s limit ended it on «no answer in time»
-    const r = await shamAgentRun({ takeNotes: runId ? () => takeRunNotes(runId) : undefined, mediaAsked: (t) => P.mediaAsked(t), text, history: shamVariant.getStore() === "v2" ? historyWithFacts(mem?.history, mem?.facts, text) : mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: (e) => { steps.onStep?.(e); onStepStream(e); }, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? 270000 : (detailedReply ? 95000 : 50000), askMs: v2 ? 250000 : (detailedReply ? 85000 : 44000), maxNew: shamReplyTokens(), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
+    const r = await agentRun({ takeNotes: runId ? () => takeRunNotes(runId) : undefined, mediaAsked: (t) => P.mediaAsked(t), text, history: shamVariant.getStore() === "v2" ? historyWithFacts(mem?.history, mem?.facts, text) : mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: (e) => { steps.onStep?.(e); onStepStream(e); }, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? 270000 : (detailedReply ? 95000 : 50000), askMs: v2 ? 250000 : (detailedReply ? 85000 : 44000), maxNew: shamReplyTokens(), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
     if (steps.flush) await steps.flush();
     return shamDeliver(s, chatId, r, text, botId, opts.leg ?? 0, runId, streamed, mem?.history);
   } finally {
@@ -469,6 +477,33 @@ export async function shamStartAppTask(a: { chatId: number; text: string; botId:
 
 // ---------------------------------------------------------------- media (a picture / a clip the user asked for)
 /** The model's own one-line understanding for the progress message: Sham's Studio, a tiny text-only call (28 tokens, 3.5 s cap). */
+/** Each model works through its OWN agent: Sham 1's decisions are made by its own code on its own host (sham1Agent.ts only runs the tools), Sham Pro's by its loop. */
+async function agentRun(opts: Parameters<typeof shamAgentRun>[0]): Promise<ShamAgentResult> {
+  // its own experience of a similar task goes above the request, and this task is remembered in turn (taskLessons.ts; one store per model)
+  const { recallLesson, recordTask, withLesson } = await import("@/lib/taskLessons");
+  const { chatId, modelId } = opts.ctx;
+  const failed: string[] = [];
+  const onStep: typeof opts.onStep = (e) => { if (e.type === "tool_end" && !e.ok) failed.push(e.name); opts.onStep?.(e); };
+  const line = opts.resume?.length ? "" : await recallLesson(chatId, modelId, opts.text);
+  const result = await ownAgentRun({ ...opts, text: withLesson(line, opts.text), onStep });
+  if (result.kind === "text" || result.kind === "ask") {
+    await recordTask(chatId, modelId, { request: opts.text, used: result.used, failed, ok: !(result.kind === "text" && result.text === SHAM1_STUCK_LINE) });
+  }
+  return result;
+}
+
+async function ownAgentRun(opts: Parameters<typeof shamAgentRun>[0]): Promise<ShamAgentResult> {
+  if (shamVariant.getStore() !== "v1") return shamAgentRun(opts);
+  return sham1AgentRun({
+    text: opts.text, budgetMs: opts.budgetMs, resume: opts.resume, continuable: opts.continuable, takeNotes: opts.takeNotes, shouldStop: opts.shouldStop, onStep: opts.onStep,
+    offered: opts.tools.map((t) => t.function.name).filter((n) => SHAM1_CORE_TOOLS.has(n)),
+    session: `${opts.ctx.chatId}:${opts.ctx.modelId}`,
+    onHandoff: (h) => opts.onEvent?.("screen", handoffEvent(opts.ctx.modelId, h, "chat")),
+    move: async (body, t) => (await shamSham1Move(body, t)) as Sham1Move | null,
+    exec: (call) => shamRunTool(call, opts.ctx),
+  });
+}
+
 export const shamUnderstandRequest = (text: string): (() => Promise<string | null>) => () => shamGenerate(understandingPrompt(text), 28, 3500);
 
 /**
@@ -642,7 +677,7 @@ export async function shamContinueRun(surfaceFor: (run: ShamRun) => ShamSurface,
       const stepsSurf2 = s.steps(run.request);
       const onDelta = (t: string) => { streamed = true; acc += t; stream?.push(acc); void ev(run.runId, "text", t); };
       const onReplace = (t: string) => { streamed = true; acc = t; stream?.push(t); void ev(run.runId, "replace", t); };
-      const r = await shamAgentRun({ takeNotes: run.runId ? () => takeRunNotes(run.runId as string) : undefined, mediaAsked: (t) => P.mediaAsked(t), text: run.request, resume: run.messages as never, onEvent, onDelta, onReplace, onStep: (e) => { stepsSurf2.onStep?.(e); onStepStream2(e); }, queueNote: (n) => shamQueueNote(run.runId || "", n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: 240000, askMs: 225000, maxSteps: 12, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: !last, shouldStop: run.runId ? async () => P.draftStopped(chatId) || !(await P.task.isActive(run.runId!)) : undefined });
+      const r = await agentRun({ takeNotes: run.runId ? () => takeRunNotes(run.runId as string) : undefined, mediaAsked: (t) => P.mediaAsked(t), text: run.request, resume: run.messages as never, onEvent, onDelta, onReplace, onStep: (e) => { stepsSurf2.onStep?.(e); onStepStream2(e); }, queueNote: (n) => shamQueueNote(run.runId || "", n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: 240000, askMs: 225000, maxSteps: 12, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: !last, shouldStop: run.runId ? async () => P.draftStopped(chatId) || !(await P.task.isActive(run.runId!)) : undefined });
       if (run.runId && !(await P.task.isActive(run.runId))) return;
       if (!(await shamDeliver(s, chatId, r, run.request, botId, run.leg, run.runId, streamed))) {
         const why = P.isOwner(chatId) && shamLastFailure() ? `\n\n🔧 للمالك: ${shamLastFailure()}` : "";
@@ -667,12 +702,12 @@ export async function shamChatTurn(s: ShamSurface, chatId: number, text: string,
     const mem = await loadChatMemory(chatId, text);
     const variant = shamVariant.getStore() || "v1";
     s.trace(`sham-text variant=${variant}`);
-    if (variant === "v2") {
+    if (variant === "v2" || sham1AgentOn()) {
       s.trace("agent-on path (durable task)");
       if (!(await claim())) return;                          // Telegram re-delivered this very message (same update id): it is already being handled
       await shamResumeLost(chatId);                          // a task cut off by a server restart goes on first; this message then joins it
       // a task of this chat is working right now: the message joins it (shamSteer.ts) instead of starting a second task on the same single model host
-      const working = await runningShamRun(chatId, "v2");
+      const working = await runningShamRun(chatId, variant);
       if (working && isStopMessage(text)) {
         await stopRunningRun(chatId, working);
         await s.sendChecked("⏹️ أوقفت المهمة الجارية.");

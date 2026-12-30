@@ -901,6 +901,11 @@ function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card
       if (!app) await bot.api.sendChatAction(chatId, "typing").catch(() => null);
     },
     confirm: async (t, id) => { if (!app) await bot.api.sendMessage(chatId, t, { reply_markup: new InlineKeyboard().text("✅ نفّذ", `shamok|${id}`).text("❌ ألغِ", `shamno|${id}`) }).catch(() => null); },
+    screen: async () => {                                  // owner 2026-12-30: the browser opens inside the user's own chat (a Telegram Mini App window over it)
+      if (app) return;
+      const { appUrl } = await import("@/lib/coderSections");
+      await bot.api.sendMessage(chatId, "🖥 الشاشة جاهزة: سجّل الدخول بنفسك ثم اضغط «تم».", { reply_markup: new InlineKeyboard().webApp("🖥 افتح الشاشة", appUrl()) }).catch(() => null);
+    },
     deliverReply: async (reply) => {
       const c = card();
       if (app) { await cardDrop(bot, chatId, c); return Boolean(reply?.type === "text" && reply.text); }

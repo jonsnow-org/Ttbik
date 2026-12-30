@@ -1420,6 +1420,12 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
             if _is_auth_lost(e):
                 await _relink_notice(store, notify, u)
     if exchange_error is not None:
+        if okx_client.is_transient(exchange_error):
+            # Temporary OKX/CLI problem: live positions keep their exchange-side stops and are reconciled next cycle.
+            # Do not abort the rest of this user's cycle (Patient settlement, risk checks) over one slow read.
+            log.warning("manage_positions %s: OKX positions temporarily unavailable: %s", uid, exchange_error)
+            store.log(uid, "manage_error", f"positions: {exchange_error}")
+            return
         raise exchange_error
 
 

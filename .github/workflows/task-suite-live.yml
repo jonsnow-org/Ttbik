@@ -5,6 +5,9 @@ name: "Task suite: every model separately, everyday tasks with pass/fail and sec
 on:
   workflow_dispatch:
     inputs:
+      sham1_agent:
+        description: "1 = run Sham 1 (model sham) as an agent for this exam only"
+        default: ""
       models:
         description: "comma list: coder (Nova), sham (Sham v1), sham_v2 (Sham v2); each runs as its own job"
         required: false
@@ -49,6 +52,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}      # derives the bearer tokens of the runner-hosted models from the public endpoint registry
           SUITE_MODELS: ${{ matrix.model }}
           SUITE_TASKS: ${{ inputs.tasks }}
+          SHAM1_AGENT: ${{ inputs.sham1_agent }}        # Sham 1's agent exam: its chat goes through the agent loop in this run only
           SUITE_GH_TOKEN: ${{ github.token }}          # read-only (permissions: contents: read): public repository reads are not rate-limited
           PROBE_OUT: ${{ runner.temp }}
         run: |

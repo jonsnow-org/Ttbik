@@ -573,6 +573,16 @@ def session_computer(sid: str):
     return computer, True
 
 
+def _learn_from_search(queries: list) -> None:
+    """What Sham looked up while answering goes to its training text (self_learn.note_search)."""
+    try:
+        from self_learn import note_search
+        for q in queries[:2]:
+            note_search(q)
+    except Exception as exc:  # noqa: BLE001 - learning never breaks an answer
+        print(f"learning from search skipped ({type(exc).__name__})", flush=True)
+
+
 def studio_generate(model, tokenizer, prompt: str, max_new_tokens: int = 60, today: datetime.date | None = None, search_fn="default", on_text=None) -> str:
     """The answer to `prompt`. `search_fn`: "default" = real web search unless SHAM_STUDIO_SEARCH=0, None = no search, or any callable(str)->str.
     Two diagnostic prompts for the owner: «#info» reports which path is active; «#raw <text>» answers <text> with the old raw continuation, so the two
@@ -611,12 +621,14 @@ def studio_generate(model, tokenizer, prompt: str, max_new_tokens: int = 60, tod
             shutil.rmtree(computer.home, ignore_errors=True)
     queries = [a["query"] for n, a, _ in calls if n == "search"]
     used = [n for n, _, _ in calls if n != "search"]
+    _learn_from_search(queries)
     text = tokenizer.decode(answer).strip()
     if text:
         head = ("[بحث: " + " | ".join(queries) + "] " if queries else "") + ("[حاسوب: " + " | ".join(used) + "] " if used else "")
         return head + text
     answer, queries = chat_generate_with_search(model, wrapped, max_new_tokens, tokenizer, search_fn=search_fn,
                                                 temperature=modes.get("temp", 0.6), top_k=40, top_p=0.9)
+    _learn_from_search(queries)
     text = tokenizer.decode(answer).strip()
     if not text:                                    # the model answered nothing: fall back to the raw path rather than return an empty reply
         if _raw_fallback():                         # 2026-10-16: old behaviour only with SHAM_STUDIO_RAW_FALLBACK=1 (line above kept)

@@ -192,7 +192,9 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
     # Patient is a spot-only, unleveraged sleeve. Auto enables it only in a sufficiently
     # confident uptrend/range; its own dip, lot-count, capital and loss brakes still apply.
     auto_picks = list(picks)
-    patient_eligible = state.name in ("uptrend", "sideways") and state.confidence_pct >= 35.0
+    # The score measures trend strength, so a range never reaches it: a range is gated by the BTC 100-day average instead.
+    patient_eligible = ((state.name == "uptrend" and state.confidence_pct >= 35.0)
+                        or (state.name == "sideways" and state.btc_bias == 1))
     if patient_eligible:
         auto_picks.append("patient")
     if state.name != "unknown" and btc_bias(btc) == 1:       # the spot grid has no signal: it works whenever BTC trends up
@@ -216,8 +218,8 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         off_ar.append("الشبكة الفورية (تحتاج BTC فوق متوسط 100 يوم)")
         off_en.append("spot grid (needs BTC above its 100-day average)")
     if "patient" not in auto_picks:
-        off_ar.append("صبور (يحتاج صعوداً أو سوقاً عرضياً)")
-        off_en.append("Patient (needs an uptrend or a range)")
+        off_ar.append("صبور (يحتاج صعوداً، أو سوقاً عرضياً وBTC فوق متوسط 100 يوم)")
+        off_en.append("Patient (needs an uptrend, or a range with BTC above its 100-day average)")
     wait_ar = " متوقفة بسبب حالة السوق: " + "، ".join(off_ar) + "." if off_ar else ""
     wait_en = " Off because of the market: " + ", ".join(off_en) + "." if off_en else ""
     if weights:

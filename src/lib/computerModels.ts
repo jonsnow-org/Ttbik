@@ -7,6 +7,7 @@ export const COMPUTER_MODEL_OPTIONS = [
   { id: "nova2", label: "Nova 2" },
   { id: "sham", label: "Sham (old)" },
   { id: "sham_v2", label: "Sham Pro" },
+  { id: "qalam", label: "Qalam" },            // its own private session on the computer hub (never another model's)
 ] as const;
 
 export const COMPUTER_MODEL_IDS = COMPUTER_MODEL_OPTIONS.map(({ id }) => id);

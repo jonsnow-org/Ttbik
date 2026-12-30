@@ -9,7 +9,7 @@ runs of `sham-transplant-trial` it started earlier (found by their tag in the ru
   compose  the survivors applied together to one copy, tested ONCE on windows 1536+; the run itself publishes the NEXT VERSION of the live line only if that verdict is BETTER and the line
            did not move meanwhile (the previous Kaggle version is the rollback). Nothing is applied otherwise.
   sync     after a live update: `sham-modelscope` pushes the weights to the Studio that serves the bot and the Mini App.
-Donors: the queue in the state (Sham's own training lines, then external models). One donor at a time; a failed run is retried once, then the donor is recorded as failed and the next starts.
+Donors: the queue in the state (Sham's own training lines ONLY — owner 2026-12-30: Sham 1 is original, no outside donor). One donor at a time; a failed run is retried once, then the donor is recorded as failed and the next starts.
 Never distillation, never a whole-model replacement, no secret is printed (the coordinator only calls the GitHub REST API through `gh`). The decisions are pure functions, unit-tested.
 """
 from __future__ import annotations
@@ -38,8 +38,6 @@ DEFAULT_QUEUE = [
     {"id": "sham-checkpoint", "kind": "line"},
     {"id": "sham-chat-checkpoint", "kind": "line"},
     {"id": "sham-multimodal-checkpoint", "kind": "line"},
-    {"id": "HuggingFaceTB/SmolLM2-135M", "kind": "hf"},
-    {"id": "Qwen/Qwen3-0.6B", "kind": "hf"},
 ]
 LINE_RE = re.compile(r"layer\s+(\d+)\s+(mlp|attn)\s+alpha\s+([0-9.]+)\s*: diff\s+([+-][0-9.]+) \(SE\s+([0-9.]+).*-> (BETTER|WORSE|no detectable change)")
 
@@ -205,6 +203,7 @@ def tick(state: dict) -> str:
     if not cur:
         if not state["queue"]:
             state["queue"] = [dict(d) for d in DEFAULT_QUEUE]          # a full round is done: start the next (each donor is re-measured on the new head; blends accumulate only where they still win)
+        state["queue"] = [d for d in state["queue"] if d.get("kind") != "hf"] or [dict(d) for d in DEFAULT_QUEUE]      # an outside model saved in an old queue is never tried
         donor = state["queue"].pop(0)
         stamp = time.strftime("%m%d%H%M")
         cur = state["current"] = {"donor": donor, "stage": "scan", "tag": f"auto-{stamp}-{donor['id'].split('/')[-1][:24]}-scan", "retried": False}

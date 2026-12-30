@@ -14,9 +14,12 @@ from qalam.data import Record, admit  # noqa: E402
 class Mix(unittest.TestCase):
     def test_registry_weights_and_licenses(self):
         mix = mix_data.load_mix()
-        self.assertAlmostEqual(sum(s["weight"] for s in mix["sources"]), 1.0, places=6)
+        # widen, never cut (owner 2026-12-30): the first ten sources keep their shares (1.0 together); what is added comes ON TOP, so no kind of text gets fewer documents
+        self.assertAlmostEqual(sum(s["weight"] for s in mix["sources"][:10]), 1.0, places=6)
+        self.assertGreater(sum(s["weight"] for s in mix["sources"]), 1.4)
         cats = {s["category"] for s in mix["sources"]}
-        self.assertEqual(cats, {"arabic_web", "arabic_books_news_dialogue", "english_web", "code", "math", "instructions_tool_use"})
+        self.assertLessEqual({"arabic_web", "arabic_books_news_dialogue", "arabic_dialects", "english_web", "english_science", "english_qa", "code", "math", "instructions_tool_use"}, cats)
+        self.assertEqual(len({(s["dataset"], s["config"]) for s in mix["sources"]}), len(mix["sources"]))
         for s in mix["sources"]:
             self.assertTrue(s["license"] and "verify" not in s["license"])
 

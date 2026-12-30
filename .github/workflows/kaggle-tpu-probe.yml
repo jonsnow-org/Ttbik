@@ -1,0 +1,33 @@
+# One-shot, by hand: push qalam/notebooks/kaggle_tpu_probe asking for Kaggle's TPU, wait for it, print what it found. Uses a few minutes of the weekly 20 TPU hours.
+name: Kaggle TPU probe (one short run)
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: kaggle-tpu-probe
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KAGGLE_USERNAME: jonsnowjonsnow
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -q --upgrade kaggle
+      - name: Push the probe (asks for the TPU)
+        run: kaggle kernels push -p qalam/notebooks/kaggle_tpu_probe
+      - name: Wait and print its log
+        run: |
+          for i in $(seq 1 80); do
+            s=$(kaggle kernels status jonsnowjonsnow/qalam-tpu-probe 2>&1 | head -1); echo "$s"
+            case "$s" in *COMPLETE*|*ERROR*|*CANCEL*) break;; esac
+            sleep 30
+          done
+          kaggle kernels logs jonsnowjonsnow/qalam-tpu-probe > /tmp/probe.log 2>&1 || true
+          grep -o 'TPU_PROBE[^"\\]*' /tmp/probe.log | head -40 || tail -c 1500 /tmp/probe.log
+          kaggle quota 2>&1 | head -8 || true

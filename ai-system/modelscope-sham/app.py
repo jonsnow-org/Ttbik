@@ -1021,6 +1021,62 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
 AGENT_STEP_MAX_S = 200    # longer than any time the site waits for one step (180 s): an answer nobody will read frees its slot
 
 
+def sham1_agent(body_json: str) -> str:
+    """Sham 1's own agent, one move at a time (sham_one_agent.py decides; the caller only runs the tool it asks for with the user's permissions)."""
+    if _V2:
+        return json.dumps({"type": "error", "text": "this is Sham 1's agent"}, ensure_ascii=False)
+    if STATE["phase"] != "ready":
+        return _json_notice("(شام يتهيأ بعد: " + STATE["phase"] + ")")
+    try:
+        body = json.loads(body_json or "{}")
+        user, steps = str(body["user"])[:4000], [x for x in body.get("steps") or [] if isinstance(x, dict) and x.get("name")]
+    except (ValueError, TypeError, KeyError):
+        return json.dumps({"type": "error", "text": "bad request"}, ensure_ascii=False)
+    import serve
+    import sham_gguf
+    import sham_one_agent
+    from generate import generate_tokens_iter
+    from model import SpecialTokens
+    from sham_toolcall import CLOSE_TAG
+    tok = serve._state["text_tokenizer"]
+
+    def writer(model):
+        def write(ids: list[int], temperature: float = 0.3) -> str:
+            import torch
+            out: list[int] = []
+            for t in generate_tokens_iter(model, torch.tensor([ids[-(model.cfg.max_seq_len - 256):]], dtype=torch.long), 220,
+                                          temperature=temperature, top_k=40, eos_id=SpecialTokens.EOS):
+                if t == SpecialTokens.EOS:
+                    break
+                out.append(t)
+                if t and len(out) % 4 == 0 and CLOSE_TAG in tok.decode(out):
+                    break
+            return tok.decode(out)
+        return write
+
+    def child_write(ids: list[int]) -> str:                 # each child takes a slot of its own: several agents on one server
+        with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
+            if model is None:
+                raise RuntimeError("busy")
+            return writer(model)(ids)
+
+    try:
+        with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
+            if model is None:
+                return _busy()
+            move = sham_one_agent.step(writer(model), tok.encode, user, steps, body.get("offered"))
+        if move.get("type") == "call" and move.get("name") == "computer_handoff":      # its own screen is inside this host: the page is opened here
+            import sham_embedded_tools
+            session = str(body.get("session") or "default")[:80]
+            move = {"type": "handoff", "arguments": move["arguments"], "result": sham_embedded_tools.run_handoff(move["arguments"], session)}
+        if move.get("type") == "call" and move.get("name") == "delegate":      # the parent's slot is free again while its children write
+            move = {"type": "did", "name": "delegate", "arguments": move["arguments"], "result": sham_one_agent.delegate(move["arguments"], child_write, tok.encode)}
+        return json.dumps(move, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 - the caller shows one clear line
+        print(f"sham1_agent failed: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        return json.dumps({"type": "error", "text": type(exc).__name__}, ensure_ascii=False)
+
+
 def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160, session: str = "") -> str:
     """Sham v2's structured agent API.
 
@@ -1621,6 +1677,9 @@ def build_ui():
                              gr.Textbox(label="structured agent result"), api_name="agent_step", flagging_mode="never", concurrency_limit=8)
         interfaces.insert(1, agent)
         labels.insert(1, "وكيل شام v2 (استدعاءات منظّمة)")
+    if not _V2:
+        interfaces.append(gr.Interface(sham1_agent, gr.Textbox(label="body"), gr.Textbox(label="move"), api_name="sham1_agent", flagging_mode="never", concurrency_limit=8))
+        labels.append("وكيل شام 1 (كوده هو)")
     interfaces.append(gr.Interface(computer_changes, gr.Textbox(label="body"), gr.Textbox(label="changes"),
                                    api_name="computer_changes", flagging_mode="never"))
     labels.append("تغييرات الحاسوب المدمج (قراءة فقط)")

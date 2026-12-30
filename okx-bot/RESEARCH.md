@@ -748,3 +748,8 @@ Live small stop-outs prompted a test of wider stops (portfolio replay, 2023-24 /
 return +1.69/+0.37% -> +1.81/+0.39%, PF 2.07/1.22 -> 2.28/1.26, max drawdown 9.0/6.4% -> 8.3/5.3%; size stays risk-based,
 so the position is smaller. Trades fall about 3-5%. 3.5 ATR points the same way. A stop floor for every method was worse.
 Spot grid, not adopted: dropping the sale on a BTC downturn helped 2023-24 but lost more in 2022 and 2026 in all 36 settings.
+## 2026-12-30: Patient never ran in a range
+Auto required confidence >= 35 for Patient in "uptrend or sideways", but that score measures trend strength: of 169 sideways
+days in 2022-2026 none reached it. Range days now need BTC above its 100-day average instead. Patient-only replay on
+BTC/ETH/SOL 1H (share of the account): 2022-24 +10.96% -> +11.86%, 2025-26 -4.69% -> -4.51%, max drawdown unchanged
+(3.15% / 7.09%), about 9% more buys. Wider gates (transition too) added more buys with a deeper 2022-24 drawdown: not taken.

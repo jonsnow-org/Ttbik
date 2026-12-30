@@ -26,21 +26,32 @@ def _fake(text: str) -> list[int]:
     return [ord(ch) % 4000 + 10 for ch in text]
 
 
+def _contains(ids: list[int], part: list[int]) -> bool:
+    return any(ids[k:k + len(part)] == part for k in range(len(ids) - len(part) + 1))
+
+
 class ToolCoverageTests(unittest.TestCase):
-    def test_v1_training_covers_its_live_tool_set_without_importing_sham_pro_tools(self):
+    def test_v1_training_covers_every_tool_the_engine_offers(self):
         source = SHAM_EXEC.read_text(encoding="utf-8")
         live = set(re.findall(r'tool\("([a-z_]+)"', source))
         self.assertTrue(live, "no tools parsed from shamExec.ts")
-
-        match = re.search(r"SHAM_SELF_TOOLS[^=]*=\s*new Set\(\[([^\]]+)\]\)", source, re.S)
-        self.assertIsNotNone(match, "Sham Pro-only tools must stay explicitly scoped")
-        pro_only = set(re.findall(r'"([a-z_]+)"', match.group(1)))
-        self.assertEqual(pro_only, {"self_review", "skill_save", "skill_list", "skill_delete", "skill_history", "skill_restore", "outreach", "promo"})
-        self.assertIn("proSkill || !SHAM_SELF_TOOLS.has(t.function.name)", source)
-        self.assertTrue(pro_only.isdisjoint(TOOL_SPECS), "Sham Pro-only tools must not leak into Sham v1 training")
-
-        missing = sorted(live - pro_only - set(TOOL_SPECS))
+        missing = sorted(live - set(TOOL_SPECS))
         self.assertEqual(missing, [], f"v1 tools offered by the engine but absent from v1 training: {missing}")
+
+    def test_training_shows_the_tool_list_the_engine_sends(self):
+        ex = tool_examples(_fake, random.Random(3), 40, max_len=4000)
+        shown = [i for i, _ in ex if _contains(i, _fake("الأدوات المتاحة لك:"))]
+        self.assertGreater(len(shown), len(ex) // 2, "the examples must carry the loaded-tools block the model will see at run time")
+
+    def test_the_compact_block_is_the_one_the_site_sends(self):
+        from sham_tools_data import compact_tool_block
+        pinned = (Path(__file__).parent / "fixtures" / "compact_tool_block.txt").read_text(encoding="utf-8")
+        self.assertEqual(compact_tool_block(["web_search", "computer_run"]), pinned)
+
+    def test_tool_examples_fit_sham_1s_window(self):
+        ex = tool_examples(_fake, random.Random(5), 200, max_len=100000)
+        chars = sorted(len(i) for i, _ in ex)          # _fake: one id per character
+        self.assertLess(chars[len(chars) // 2], 1500, "half the examples must fit 512 tokens (about 3 characters each)")
 
     def test_tool_batches_are_on_by_default_and_real(self):
         self.assertGreater(mix_share(), 0.0, "tool training must be ON by default")
@@ -145,3 +156,33 @@ class AbilityQuestionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_the_tool_lessons_show_a_failure_and_another_way():
+    import random
+
+    import sham_tools_data as d
+
+    specs = [d.any_spec(random.Random(i)) for i in range(600)]
+    recovered = [s for s in specs if len(s[1]) > 1 and str(s[1][0][2]).startswith("error")]
+    assert len(recovered) > 30
+    for _, steps, answer in recovered:
+        assert answer and (steps[1][0], steps[1][1]) != (steps[0][0], steps[0][1])          # never the same call again
+    assert any(s[1][0][0] == "computer_handoff" for s in specs)
+
+
+class JudgementAndExperienceTests(unittest.TestCase):
+    def test_the_experience_line_is_the_sites_own(self):
+        import sham_tools_data as D
+        site = (Path(__file__).resolve().parents[3] / "src" / "lib" / "taskLessons.ts").read_text(encoding="utf-8")
+        for words in ("خبرة سابقة في طلب مشابه: نجحت الأدوات", " وفشلت ", "خبرة سابقة في طلب مشابه: لم تنجح", "، فجرّب طريقة أخرى."):
+            self.assertIn(words, site)
+        self.assertEqual(D.lesson_line(True, ["web_search", "fetch_page"], ["fetch_page"]), "خبرة سابقة في طلب مشابه: نجحت الأدوات web_search. وفشلت fetch_page.")
+
+    def test_injection_unknown_and_experience_cases_are_in_the_mix(self):
+        import sham_tools_data as D
+        rng = random.Random(1)
+        texts = [(req, ans) for req, _steps, ans in (D.any_spec(rng) for _ in range(3000))]
+        self.assertTrue(any("فتجاهلته" in a for _r, a in texts))
+        self.assertTrue(any(a.startswith("لا أعرف") for _r, a in texts))
+        self.assertTrue(any(r.startswith("خبرة سابقة") for r, _a in texts))

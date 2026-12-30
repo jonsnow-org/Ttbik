@@ -126,3 +126,89 @@ class CarriedCandidate(unittest.TestCase):
         self.assertIn('"loss_history": LOSS_HISTORY', head)            # the candidate carries it
         self.assertIn('upload_dir / "loss_history.json"', cells[11])   # the published line carries it
 
+
+
+def test_recall_batches_reach_far_back_and_are_in_both_mixes():
+    import random
+
+    import torch
+
+    import sham_one_line as L
+
+    text = [torch.randint(10, 5000, (4, 512)) for _ in range(12)]
+    batches = L.recall_batches(text, random.Random(1), 3, budget=2048)
+    assert len(batches) == 3
+    for ids, labels in batches:
+        assert ids.shape == labels.shape and ids.shape[0] == 1 and ids.shape[1] == 2048
+        asked = [i for i, v in enumerate(labels[0].tolist()) if v != -100]
+        assert asked and all(int(ids[0, i]) == int(labels[0, i]) for i in asked)
+        half = len(asked)
+        needle = ids[0, asked[0] - half:].tolist()                       # first half again + second half
+        first = next(i for i in range(len(ids[0])) if ids[0, i:i + len(needle)].tolist() == needle)
+        assert first < asked[0] - half                                   # the same passage sits earlier: it has to be looked back for
+    assert L.MIX_SHARES["recall"] > 0 and L.MIX_SHARES_CHAT["recall"] > 0
+    assert L.recall_batches([], random.Random(1), 3) == []
+
+
+def test_a_memorised_target_does_not_block_a_copy_that_answers_better(monkeypatch):
+    import torch
+
+    import sham_one_line as L
+
+    values = {"final": (4.0, 4.08), "guard:dialogue": (2.22, 1.86), "target:identity": (0.00025, 0.0058)}
+
+    class Blend:
+        def __init__(self, live, cand):
+            self.groups, self.on = {"k": ["w"]}, False
+
+        def blend(self, spec):
+            state["on"] = True
+
+        def restore(self):
+            state["on"] = False
+
+    state = {"on": False}
+    monkeypatch.setattr(L, "Blender", Blend)
+    sets = {n: {"kind": "ragged", "rows": [n], "name": n} for n in values}
+    monkeypatch.setattr(L, "set_losses", lambda live, sub: torch.tensor([values[sub["rows"][0]][state["on"]]]))
+    res = L.whole_copy_check(None, {"w": 1}, sets, log=lambda *a: None)
+    assert res["decision"] == "candidate" and res["checks"]["target:identity"]["relative"] == 0.0
+    values["target:identity"] = (0.00025, 0.9)                                       # a real loss of the identity answers still blocks
+    res = L.whole_copy_check(None, {"w": 1}, sets, log=lambda *a: None)
+    assert res["decision"] == "no-change"
+
+
+def test_the_line_runs_its_own_self_improvement_and_one_failure_does_not_stop_the_rest(monkeypatch):
+    import sys
+    import types
+
+    import sham_one_line as L
+
+    calls = []
+    fake = lambda name, **kw: monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(**kw))
+    fake("sham_chat", load_arabic_dialogues=lambda progress, n: ([("س", "ج")] * n, progress))
+    fake("sham_reward", guarded_self_reward=lambda m, t, qa, d, gate_fn: calls.append(("reward", len(qa))) or "reward ok")
+
+    def broken(*a, **k):
+        raise RuntimeError("x")
+
+    fake("sham_grpo", guarded_grpo=broken)
+    fake("sham_correct", revision_gain=lambda *a, **k: calls.append(("correct",)) or {}, format_gain=lambda g: "correct ok")
+    tok = types.SimpleNamespace(encode=lambda t: [1])
+    progress = {"cidar": 1}
+    out = L.self_improve(None, tok, [([1], [1])], progress, 0, "cpu", 7200, log=lambda *_: None)
+    assert out[0] == "reward ok" and "RuntimeError" in out[1] and out[2] == "correct ok" and calls == [("reward", 16), ("correct",)] and progress == {"cidar": 1}
+    assert L.self_improve(None, tok, [([1], [1])], {}, 0, "cpu", 100, log=lambda *_: None)[0].startswith("self-improvement skipped")
+
+
+def test_memory_lessons_are_in_the_served_layout():
+    import sham_one_line as L
+
+    enc = lambda t: [1000 + ord(c) % 500 for c in t]
+    rows = L.memory_examples(enc, n=20, seed=3)
+    assert len(rows) == 20
+    block, ack = enc("معلومات عن المستخدم — "), enc("حسناً، سأتذكّر ذلك.")
+    for ids, labels in rows:
+        assert len(ids) == len(labels) and ids[2:2 + len(block)] == block          # the facts are the first turn, as served
+        assert any(ids[i:i + len(ack)] == ack for i in range(len(ids)))
+        assert any(v != -100 for v in labels)

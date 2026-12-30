@@ -1,0 +1,134 @@
+"""The TPU path's fixed-shape twins compute what Qalam's own training code computes (train/tpu_train.py). CPU only; no TPU, no network."""
+import random
+import sys
+from pathlib import Path
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
+
+import tpu_train as T  # noqa: E402
+from qalam import Qalam  # noqa: E402
+from qalam.config import tiny_config  # noqa: E402
+from qalam.predict import NextLatent  # noqa: E402
+from qalam.training import joint_loss  # noqa: E402
+
+
+def _model():
+    torch.manual_seed(0)
+    return Qalam(tiny_config())
+
+
+def _batch(cfg, b=3, t=65, docs=True):
+    g = torch.Generator().manual_seed(4)
+    ids = torch.randint(5, min(cfg.vocab_size, 200), (b, t), generator=g)
+    seg = torch.zeros(b, t, dtype=torch.long)
+    if docs:
+        seg[0, 30:] = 1                                   # two documents in the first row
+        seg[2, 50:] = -1                                  # padding at the end of the last row
+        ids[2, 50:] = cfg.special_id("PAD")
+    lm = torch.ones(b, t, dtype=torch.long)
+    lm[1, :10] = 0                                        # a user's words are not trained on
+    return ids, seg, lm
+
+
+def test_dense_moe_equals_the_sparse_moe():
+    m = _model()
+    m.train()
+    x = torch.randn(2, 9, m.cfg.width)
+    moe = m.blocks[0].moe
+    want = moe(x)
+    want_aux = moe.aux
+    got = T.dense_moe_forward(moe, x)
+    assert torch.allclose(want, got, atol=1e-5)
+    assert torch.allclose(want_aux, moe.aux, atol=1e-6)
+
+
+def test_dense_moe_gradients_equal():
+    m = _model()
+    m.train()
+    x = torch.randn(2, 7, m.cfg.width)
+    moe = m.blocks[1].moe
+    moe(x).pow(2).sum().backward()
+    want = {n: p.grad.clone() for n, p in moe.named_parameters() if p.grad is not None}
+    moe.zero_grad()
+    T.dense_moe_forward(moe, x).pow(2).sum().backward()
+    for n, p in moe.named_parameters():
+        if n in want:
+            assert torch.allclose(want[n], p.grad, atol=1e-5), n
+
+
+def test_static_tldm_equals_the_original_at_the_same_split():
+    m = _model()
+    ids, seg, lm = _batch(m.cfg)
+    for seed in range(4):
+        g1 = torch.Generator().manual_seed(seed)
+        want = m.tldm_loss(ids, block=16, cycles=2, generator=g1, loss_mask=lm, segments=seg)
+        g2 = torch.Generator().manual_seed(seed)
+        split = int(torch.randint(1, ids.shape[1] - 16 + 1, (1,), generator=g2))      # the original draws its split first, then the ratio and the mask
+        got = T.static_tldm_loss(m, ids, split, g2, block=16, cycles=2, loss_mask=lm, segments=seg)
+        assert torch.allclose(want, got, atol=1e-5), (seed, float(want), float(got))
+
+
+def test_static_next_latent_equals_the_original():
+    torch.manual_seed(1)
+    nl = NextLatent(32)
+    h = torch.randn(4, 40, 32)
+    seg = torch.zeros(4, 40, dtype=torch.long)
+    seg[1, 5:] = 1                                        # first document only 5 tokens: skipped (below MIN_SPAN)
+    seg[2, 20:] = 1
+    assert torch.allclose(nl(h, seg), T.static_next_latent(nl, h, seg), atol=1e-5)
+    assert torch.allclose(nl(h), T.static_next_latent(nl, h), atol=1e-5)
+    one = torch.zeros(1, 40, dtype=torch.long)
+    assert torch.allclose(nl(h[:1], one), T.static_next_latent(nl, h[:1], one), atol=1e-5)
+
+
+def test_static_joint_loss_equals_joint_loss():
+    m = _model()
+    m.train()
+    ids, seg, lm = _batch(m.cfg)
+    nl = NextLatent(m.cfg.width)
+    random.seed(3)
+    cyc = random.randint(1, m.cfg.cycles)                 # joint_loss draws its cycles from `random` first
+    g1 = torch.Generator().manual_seed(9)
+    random.seed(3)
+    want, info = joint_loss(m, ids, tldm_weight=0.7, segments=seg, loss_mask=lm, generator=g1, next_latent=nl)
+    g2 = torch.Generator().manual_seed(9)
+    split = int(torch.randint(1, ids.shape[1] - 16 + 1, (1,), generator=g2))
+    got, terms = T.static_joint_loss(m, ids, cyc, split, g2, tldm_weight=0.7, segments=seg, loss_mask=lm, next_latent=nl)
+    assert abs(float(terms["causal"]) - info["causal"]) < 1e-5
+    assert torch.allclose(want, got, atol=1e-4), (float(want), float(got))
+
+
+def test_patched_model_trains_the_same_step():
+    a, b = _model(), _model()
+    T.patch_for_xla(b)
+    ids, seg, lm = _batch(a.cfg)
+    for m in (a, b):
+        m.train()
+        g = torch.Generator().manual_seed(5)
+        loss, _ = T.static_joint_loss(m, ids, 2, 20, g, segments=seg, loss_mask=lm)
+        loss.backward()
+    for (n, pa), (_, pb) in zip(a.named_parameters(), b.named_parameters()):
+        if pa.grad is not None:
+            assert torch.allclose(pa.grad, pb.grad, atol=1e-5), n
+
+
+def test_splits_fit_the_rows():
+    r = random.Random(0)
+    for t in (513, 2047):
+        for _ in range(30):
+            s = T.pick_split(r, t)
+            assert 1 <= s <= t - 16
+
+
+def test_the_private_round_counter_moves_the_window(tmp_path, monkeypatch):
+    src, dst = tmp_path / "live", tmp_path / "state"
+    src.mkdir()
+    (src / "selfimprove_ledger.jsonl").write_text('{"a":1}\n{"a":2}\n', encoding="utf-8")
+    monkeypatch.setenv("QALAM_ARTICLES", "100")
+    monkeypatch.setattr(T, "AHEAD", 5)
+    assert T.prepare_round_counter(src, dst) == 2
+    assert len((dst / "selfimprove_ledger.jsonl").read_text(encoding="utf-8").splitlines()) == 7
+    import os
+    assert os.environ["QALAM_OFFSET"] == str(100 * (1 + 7))

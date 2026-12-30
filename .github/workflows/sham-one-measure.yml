@@ -2,6 +2,9 @@ name: "Sham 1 measure (read only): carried candidate vs published line on the fr
 on:
   workflow_dispatch:
     inputs:
+      agent_fit:
+        description: "1 = only check agent readiness: tool-example token lengths and the 2048 context on a copy"
+        default: "0"
       probe:
         description: "1 = also the learning-rate probe (continue the line a few dozen steps, measure; publishes nothing)"
         default: "0"
@@ -23,14 +26,20 @@ jobs:
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install "tokenizers<1" numpy kaggle six datasets
       - name: Compare the line with another checkpoint
-        if: ${{ inputs.compare != '' }}
+        if: ${{ inputs.compare != '' && inputs.agent_fit != '1' }}
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           OTHER_DATASET: ${{ inputs.compare }}
         run: python ai-system/supervision/sham_one_compare.py
+      - name: Agent readiness
+        if: ${{ inputs.agent_fit == '1' }}
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: python ai-system/supervision/sham_one_agent_fit.py
       - name: Measure
-        if: ${{ inputs.compare == '' }}
+        if: ${{ inputs.compare == '' && inputs.agent_fit != '1' }}
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
