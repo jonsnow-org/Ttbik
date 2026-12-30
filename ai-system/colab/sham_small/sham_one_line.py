@@ -335,6 +335,45 @@ def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, d
     return res
 
 
+def self_improve(model, tokenizer, holdout_rows: list, progress: dict, seed: int, device: str, seconds_left: float, log=print) -> list[str]:
+    """What the old chat stage did after training and this line had dropped (found 2026-12-30): Sham learns from its OWN attempts (best against worst, sham_reward),
+    from problems whose answer can be checked (sham_grpo, asleep until it solves enough of them), and measures whether it now repairs a damaged draft (sham_correct).
+    Each round is kept only if the held-out dialogue loss goes down; after that the publish gate judges the whole copy as before."""
+    reports: list[str] = []
+    if seconds_left < 3600 or not holdout_rows:
+        return ["self-improvement skipped: less than an hour left in this session"]
+
+    def gate(m) -> float:
+        was = m.training
+        m.eval()
+        try:
+            return float(ragged_losses(m, holdout_rows[:48]).mean())
+        finally:
+            m.train(was)
+
+    try:
+        from sham_chat import load_arabic_dialogues
+        qa, _ = load_arabic_dialogues(dict(progress), 48 if device != "cpu" else 16)      # a copy of the cursor: these rows are not consumed
+        from sham_reward import guarded_self_reward
+        reports.append(guarded_self_reward(model, tokenizer, qa, device, gate_fn=gate))
+    except Exception as exc:  # noqa: BLE001 - one method failing must not cost the session its training
+        reports.append(f"self-reward failed: {type(exc).__name__}: {str(exc)[:160]}")
+    try:
+        from sham_grpo import guarded_grpo
+        reports.append(guarded_grpo(model, tokenizer, device, gate_fn=gate, seed=seed))
+    except Exception as exc:  # noqa: BLE001
+        reports.append(f"verified reasoning failed: {type(exc).__name__}: {str(exc)[:160]}")
+    try:
+        from sham_correct import format_gain, revision_gain
+        held = [(q, a) for q, a in (qa or [])][:16]
+        reports.append(format_gain(revision_gain(model, tokenizer.encode, held, device, seed=seed)))
+    except Exception as exc:  # noqa: BLE001
+        reports.append(f"self-correction measure failed: {type(exc).__name__}: {str(exc)[:160]}")
+    for r in reports:
+        log(r)
+    return reports
+
+
 MEMORISED_LOSS = 0.05
 
 
