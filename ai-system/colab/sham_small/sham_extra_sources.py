@@ -78,17 +78,19 @@ class SpanStream:
             yield from pairs_of(str(r.get("id") or ""), r.get("text") or "")
 
 
-# key -> (dataset repo, config, plan weight). Arabic web text in the standard language and five dialects, (the owner's registry in the Lena9 repository, onecore-ai/data/sources.yaml). Arabic Wikipedia is NOT used: the notebooks already trained on it many times (owner, 2026-11-21).
+# key -> (dataset repo, config, plan weight). Arabic web text in the standard language and six dialects, (the owner's registry in the Lena9 repository, onecore-ai/data/sources.yaml). Arabic Wikipedia is NOT used: the notebooks already trained on it many times (owner, 2026-11-21).
 SOURCES = {
     "fineweb2_ar": ("HuggingFaceFW/fineweb-2", "arb_Arab", 0.4),
     "fineweb2_ar_egyptian": ("HuggingFaceFW/fineweb-2", "arz_Arab", 0.2),
+    "fineweb2_ar_levantine": ("HuggingFaceFW/fineweb-2", "apc_Arab", 0.2),        # the owner's own dialect (2026-12-30): it was in the text mixture, not in these pairs
     "fineweb2_ar_saudi": ("HuggingFaceFW/fineweb-2", "ars_Arab", 0.1),
     "fineweb2_ar_moroccan": ("HuggingFaceFW/fineweb-2", "ary_Arab", 0.1),
     "fineweb2_ar_iraqi": ("HuggingFaceFW/fineweb-2", "acm_Arab", 0.1),
     "fineweb2_ar_algerian": ("HuggingFaceFW/fineweb-2", "arq_Arab", 0.1),
 }
 SOURCE_SIZES = {"fineweb2_ar": 5_000_000, "fineweb2_ar_egyptian": 1_000_000, "fineweb2_ar_saudi": 300_000, "fineweb2_ar_moroccan": 300_000,
-                "fineweb2_ar_iraqi": 300_000, "fineweb2_ar_algerian": 300_000}
+                "fineweb2_ar_iraqi": 300_000, "fineweb2_ar_algerian": 300_000,
+                "fineweb2_ar_levantine": 60_000}
 
 
 def source(key: str) -> SpanStream:
