@@ -36,6 +36,23 @@ export function score(request: string, e: Episode, now: number): number {
   return (0.6 * sim + 0.25 * imp + 0.15 / (1 + days / 365)) * Math.exp(-days / (365 * (1 + 9 * imp)));
 }
 
+/** Many experiences of similar requests become one rule: a tool that failed more often than it worked is named as failed, one that mostly worked as working.
+ *  `list` is newest first; at an even split the newest experience decides. */
+export function consolidate(list: Pick<Episode, "ok" | "used" | "failed">[]): Pick<Episode, "ok" | "used" | "failed"> {
+  const seen = new Map<string, { good: number; bad: number; last: boolean }>();
+  for (const e of list) {
+    for (const t of new Set([...e.used, ...e.failed])) {
+      const worked = !e.failed.includes(t) && e.ok;
+      const c = seen.get(t) || { good: 0, bad: 0, last: worked };
+      if (worked) c.good++; else c.bad++;
+      seen.set(t, c);
+    }
+  }
+  const rate = [...seen].map(([t, c]) => ({ t, works: c.good > c.bad || (c.good === c.bad && c.last), share: c.good / (c.good + c.bad) }));
+  const used = rate.filter((x) => x.works).sort((a, b) => b.share - a.share).map((x) => x.t);
+  return { ok: used.length > 0, used, failed: rate.filter((x) => !x.works).map((x) => x.t) };
+}
+
 export function lessonLine(e: Pick<Episode, "ok" | "used" | "failed">): string {
   const failed = [...new Set(e.failed)].slice(0, 3);
   const worked = [...new Set(e.used)].filter((t) => !failed.includes(t)).slice(0, 4);
@@ -74,13 +91,10 @@ export async function recallLesson(chatId: number | string, model: string, reque
     const rows = await db.query<{ request: string; used: string; failed: string; ok: boolean; created_at: Date | string }>(
       `SELECT request, used, failed, ok, created_at FROM model_task_memory WHERE chat_id=$1 AND model=$2 ORDER BY id DESC LIMIT ${KEEP}`, String(chatId), model);
     const list = (s: string) => String(s || "").split(",").filter(Boolean);
-    let best: Episode | null = null, top = 0;
-    for (const r of rows) {
-      const e: Episode = { request: r.request, used: list(r.used), failed: list(r.failed), ok: Boolean(r.ok), at: new Date(r.created_at).getTime() };
-      const s = score(request, e, now);
-      if (s > top) { top = s; best = e; }          // newest first: at equal value the later experience stands
-    }
-    return best ? lessonLine(best) : "";
+    const similar = rows
+      .map((r) => ({ request: r.request, used: list(r.used), failed: list(r.failed), ok: Boolean(r.ok), at: new Date(r.created_at).getTime() }))
+      .filter((e) => score(request, e, now) > 0);
+    return similar.length ? lessonLine(consolidate(similar)) : "";
   } catch {
     return "";
   }

@@ -5,7 +5,7 @@
 // It builds no prompt and never falls back to another model: when Qalam's host cannot answer, the user is told so.
 import { prismaDb, type Db } from "@/lib/coderAuth";
 import * as T from "@/lib/shamThreads";
-import { loadMemory, saveTurn, scopeKey } from "@/lib/shamMemory";
+import { historyWithFacts, loadMemory, saveTurn, scopeKey } from "@/lib/shamMemory";
 import { qalamChat, type QalamAnswer } from "@/lib/qalamHost";
 import { qalamToolsOn, qalamWithHands } from "@/lib/qalamHands";
 
@@ -44,7 +44,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     const open = a.threadId || (await qalamActiveThread(a.chatId, db));
     const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
     r = qalamToolsOn()
-      ? await qalamWithHands((await import("@/lib/taskLessons").then(async (L) => L.withLesson(await L.recallLesson(a.chatId, "qalam", a.text), a.text))).slice(0, 4000), { history: mem?.history }, {
+      ? await qalamWithHands((await import("@/lib/taskLessons").then(async (L) => L.withLesson(await L.recallLesson(a.chatId, "qalam", a.text), a.text))).slice(0, 4000), { history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
           exec: async (name, args) => {
             used.push(name);
             const { qalamToolContext, shamRunTool } = await import("@/lib/shamExec");
@@ -55,7 +55,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
           },
           onTool: (name) => { void taskEvent(a.runId, "tool", name, tdb(db)).catch(() => null); },
         })
-      : await qalamChat(a.text.slice(0, 4000), { history: mem?.history }, globalThis.fetch);
+      : await qalamChat(a.text.slice(0, 4000), { history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
   } catch (e) {
     r = { ok: false, status: 503, error: String((e as Error)?.message || e).slice(0, 160) };
   }

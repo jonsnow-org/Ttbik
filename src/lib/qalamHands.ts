@@ -17,10 +17,16 @@ export async function qalamWithHands(
   const chat = deps.chat || qalamChat;
   const tools = [...QALAM_EXTERNAL_TOOLS];
   let r = await chat(text, { history: o.history, tools }, globalThis.fetch);
+  const failed = new Set<string>(); // a call that failed is not run again
   for (let i = 0; i < 8 && r.ok && r.call && r.stream; i++) {
     const { name, args } = r.call;
     if (!(tools as string[]).includes(name)) break;
     if (name === "ask_user") return { ...r, call: undefined, reply: String(args.question || "") };
+    const same = `${name} ${JSON.stringify(args)}`;
+    if (failed.has(same)) {
+      r = await chat(text, { tools, resume: { stream: r.stream, result: "error: this exact call already failed; take another way", ok: false } }, globalThis.fetch);
+      continue;
+    }
     deps.onTool?.(name);
     let ok = true;
     let run: Promise<string> | null = null;
@@ -35,6 +41,7 @@ export async function qalamWithHands(
       (out) => { ok = !/^\s*error/i.test(out); return out; },
       (e) => { ok = false; return `error: ${String((e as Error)?.message || e).slice(0, 200)}`; },
     );
+    if (!ok) failed.add(same);
     r = await chat(text, { tools, resume: { stream: r.stream, result: result.slice(0, 4000), ok } }, globalThis.fetch);
   }
   return r.ok && r.call ? { ...r, call: undefined, reply: r.reply || "(لم يكمل قلم المهمة ضمن حد الخطوات)" } : r;
