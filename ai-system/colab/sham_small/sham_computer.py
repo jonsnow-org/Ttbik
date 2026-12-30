@@ -27,6 +27,7 @@ Switch: SHAM_INTERNAL_COMPUTER=0 turns the loop off (default ON). Workspace root
 """
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -162,6 +163,18 @@ def clock_tz() -> str:
     if os.path.exists("/usr/share/zoneinfo/" + tz):
         return tz
     return "<+03>-3" if tz == "Europe/Istanbul" else tz
+
+def nearby_lines(text: str, old: str) -> str:
+    """What the file really says where the edit was aimed, so the next call can copy it (live 2026-12-30: a model invented the line it wanted to replace, got only
+    «not found», read the file again and again, and never made the edit)."""
+    if len(text) <= 3000:
+        return "The file says exactly this; copy `old` from these lines:\n" + text
+    lines = text.split("\n")
+    want = next((ln.strip() for ln in old.split("\n") if ln.strip()), "")
+    best = max(range(len(lines)), key=lambda i: difflib.SequenceMatcher(None, lines[i].strip(), want).ratio())
+    first = max(0, best - 4)
+    return f"The closest lines in the file (from line {first + 1}); copy `old` exactly from them:\n" + "\n".join(lines[first:best + 8])
+
 
 class Computer:
     def __init__(self, session: str = "default", root: str | Path | None = None, mem_mb: int = 3072, cpu_s: int = 300):
@@ -303,7 +316,7 @@ class Computer:
                     return "error: empty 'old' text"
                 c = text.count(o)
                 if c == 0:
-                    return f"error: text not found in {path}"
+                    return f"error: text not found in {path}; nothing was changed. {nearby_lines(text, o)}"
                 if c > 1 and not replace_all and not edits:
                     return f"error: the text occurs {c} times; give more context or replace_all"
                 text = text.replace(o, n) if (replace_all or c == 1) else text.replace(o, n, 1)
