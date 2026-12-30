@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://actively-rely-chips-automation.trycloudflare.com", "t": 1798618086, "started": 1798617310, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798618134, "started": 1798618133, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
