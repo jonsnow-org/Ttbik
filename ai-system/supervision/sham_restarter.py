@@ -252,6 +252,8 @@ EXTRA_KERNELS = {
     "jonsnowjonsnow/sham-pro-4b-tools-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_pro_4b_tools",
     # 2026-12-28 (owner: «video is not trained, why? it must be»): the motion tokenizer of Sham 1's own video. Its notebook existed and was never pushed; CPU.
     "jonsnowjonsnow/sham-video-tokenizer": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_video_tokenizer",
+    # 2026-12-30: Qalam's own image codec (its media were never trained: the codec did not exist). CPU only: the weekly GPU stays Sham 1's.
+    "jonsnowjonsnow/qalam-image-codec": Path(__file__).resolve().parents[2] / "qalam" / "notebooks" / "kaggle_image_codec",
 }
 
 # The notebooks that trained Sham 1 on separate copies (path A retires them: their copies could not be merged back, the gate refused all of them). They stay in the repository and on

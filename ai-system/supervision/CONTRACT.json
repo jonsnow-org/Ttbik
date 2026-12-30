@@ -2,6 +2,7 @@
   "version": 1,
   "about": "خريطة المدخلات والمخارج لكل دفتر وسير عمل في مشروع شام. أي تعديل يخرج عنها يُرفض في فحص sham_contract.py. حدّثها حين يضاف دفتر أو مجموعة بيانات.",
   "datasets": {
+    "qalam-image-codec": {"role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة", "writer": "qalam_image_codec"},
     "sham-checkpoint": {
       "role": "نقطة حفظ النص الأساسي (المرحلة الأولى) + مُرمِّز النص العام",
       "writer": "stage1_text"
@@ -308,6 +309,18 @@
       ],
       "writes": [
         "sham-one-checkpoint"
+      ]
+    },
+    "qalam_image_codec": {
+      "file": "qalam/notebooks/kaggle_image_codec/qalam_image_codec.ipynb",
+      "title": "قلم: مرمّز الصورة الخاص به (ملكه وحده)",
+      "kind": "notebook",
+      "accelerator": "CPU",
+      "reads": [
+        "qalam-image-codec"
+      ],
+      "writes": [
+        "qalam-image-codec"
       ]
     },
     "sham_one_context_2k": {
