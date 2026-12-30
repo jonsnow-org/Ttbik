@@ -190,7 +190,7 @@ class Engine:
         return reply, written[0], used
 
     # ---- one answer
-    def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None) -> dict:
+    def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None, history: list | None = None) -> dict:
         if not self.slots.acquire(timeout=1):
             return {"ok": False, "status": 429, "error": f"busy: Qalam is answering {SLOTS} others"}
         with self.lock:
@@ -203,6 +203,7 @@ class Engine:
             import torch  # noqa: PLC0415
             ids = tok.encode(text)
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
+            ids = with_history(model.cfg, tok.encode, history or [], ids, min(2048, model.cfg.max_seq - max_new - 3))
             t1 = time.time()
             reply, gen, used = self._agent(model, tok, ids, max_new, temperature, top_p, seed)
             self.last_used = time.time()
@@ -223,6 +224,21 @@ class Engine:
 
 
 ENGINE = Engine()
+
+
+def with_history(cfg, encode, history: list, ids: list[int], room: int) -> list[int]:
+    """The earlier turns of this chat in front of the new message, in the layout training shows (data.chat_example: USER q ASSISTANT a EOS USER ...). The oldest go
+    first when there is no room. The caller adds the outer USER … ASSISTANT around what is returned."""
+    sp = cfg.special_id
+    out = list(ids)
+    for turn in reversed(history[-6:]):
+        if not isinstance(turn, dict) or not str(turn.get("q", "")).strip() or not str(turn.get("a", "")).strip():
+            continue
+        older = encode(str(turn["q"])[:600]) + [sp("ASSISTANT")] + encode(str(turn["a"])[:600]) + [sp("EOS"), sp("USER")]
+        if len(older) + len(out) > room:
+            break
+        out = older + out
+    return out
 
 
 class H(BaseHTTPRequestHandler):
@@ -269,7 +285,7 @@ class H(BaseHTTPRequestHandler):
         temperature = max(0.0, min(float(body.get("temperature", 0.7)), 2.0))
         top_p = max(0.05, min(float(body.get("top_p", 0.9)), 1.0))
         seed = int(body["seed"]) if isinstance(body.get("seed"), int) else None
-        r = ENGINE.chat(text, max_new, temperature, top_p, seed)
+        r = ENGINE.chat(text, max_new, temperature, top_p, seed, body.get("history") if isinstance(body.get("history"), list) else None)
         self._send(200 if r.get("ok") else int(r.get("status", 500)), r)
 
 
