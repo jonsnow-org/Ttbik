@@ -254,7 +254,37 @@ EXTRA_KERNELS = {
     "jonsnowjonsnow/sham-video-tokenizer": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_video_tokenizer",
     # 2026-12-30: Qalam's own image codec (its media were never trained: the codec did not exist). CPU only: the weekly GPU stays Sham 1's.
     "jonsnowjonsnow/qalam-image-codec": Path(__file__).resolve().parents[2] / "qalam" / "notebooks" / "kaggle_image_codec",
+    # 2026-12-30 (owner: use the 20 free weekly TPU hours for Qalam first): a TPU copy of Qalam's live weights, kept in its own dataset qalam-tpu-copy; it never writes qalam-state.
+    "jonsnowjonsnow/qalam-tpu": Path(__file__).resolve().parents[2] / "qalam" / "notebooks" / "kaggle_tpu",
 }
+
+# A notebook whose repo metadata asks for the TPU (qalam-tpu) is pushed as it is (the GPU/CPU switch would strip the TPU), and at most TPU_STARTS_PER_WEEK times per quota week
+# (Kaggle resets the 20 free TPU hours on Saturday 00:00 UTC; a session is at most 9 hours, so two sessions stay under 20).
+TPU_STARTS_PER_WEEK = 2
+
+
+def is_tpu(slug: str) -> bool:
+    src = EXTRA_KERNELS.get(slug)
+    try:
+        return bool(src) and bool(json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8")).get("enable_tpu"))
+    except Exception:
+        return False
+
+
+def tpu_week_full(state: dict, slug: str, now=None) -> bool:
+    import datetime as _dt
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    week = now - _dt.timedelta(days=(now.weekday() - 5) % 7, hours=now.hour, minutes=now.minute, seconds=now.second, microseconds=now.microsecond)   # last Saturday 00:00 UTC
+    starts = [t for t in (state.get("tpu_starts") or {}).get(slug, []) if t >= week.isoformat()]
+    return len(starts) >= TPU_STARTS_PER_WEEK
+
+
+def tpu_started(state: dict, slug: str, now=None) -> None:
+    import datetime as _dt
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    keep = [t for t in (state.setdefault("tpu_starts", {})).get(slug, []) if t >= (now - _dt.timedelta(days=14)).isoformat()]
+    state["tpu_starts"][slug] = keep + [now.isoformat()]
+
 
 # The notebooks that trained Sham 1 on separate copies (path A retires them: their copies could not be merged back, the gate refused all of them). They stay in the repository and on
 # Kaggle untouched; the restarter just no longer pushes them, whatever the SHAM_RESTART_KERNELS secret or the tracks still name.
@@ -376,6 +406,14 @@ def main() -> int:
         if cpu_hold(slug, accel):
             return "held: waits for the GPU (measured 2026-12-22: on the CPU the 4B tools session trains 0 steps)"
         src = EXTRA_KERNELS.get(slug)
+        if src and is_tpu(slug):
+            if tpu_week_full(state, slug):
+                return f"held: {TPU_STARTS_PER_WEEK} TPU sessions already this quota week (20 free hours)"
+            out = resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug),
+                                api=_RepoMetaApi(api, src), sync_from_repo=True, auto_accelerator=False, state=accel, runtime_fixes=True)
+            if out == "pushed":
+                tpu_started(state, slug)
+            return out
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
                                  sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=wants_gpu(slug, accel))   # GPU when free, else CPU; see wants_gpu
@@ -425,7 +463,11 @@ def main() -> int:
         if not live:
             return "dry-run"
         src = EXTRA_KERNELS[slug]
+        if is_tpu(slug) and tpu_week_full(state, slug):
+            return f"held: {TPU_STARTS_PER_WEEK} TPU sessions already this quota week (20 free hours)"
         out = api.kernels_push(str(src))
+        if is_tpu(slug) and not (getattr(out, "error", None) or (out.get("error") if isinstance(out, dict) else None)):
+            tpu_started(state, slug)
         err = getattr(out, "error", None) or (out.get("error") if isinstance(out, dict) else None)
         return f"failed: {str(err)[:160]}" if err else "pushed (new notebook)"
 
@@ -576,6 +618,16 @@ def _self_test() -> None:
             _RepoMetaApi(NoPull(), src).kernels_pull(slug, d, metadata=True)
             meta = json.loads((Path(d) / "kernel-metadata.json").read_text(encoding="utf-8"))
             assert meta["id"] == slug and (Path(d) / meta["code_file"]).stat().st_size > 0, slug
+    # the TPU notebook is pushed as it is, at most twice per quota week (Saturday 00:00 UTC)
+    import datetime as _dt
+    assert is_tpu("jonsnowjonsnow/qalam-tpu") and not is_tpu(SHAM_ONE) and not is_tpu("jonsnowjonsnow/qalam-image-codec")
+    _st: dict = {}
+    _sat = _dt.datetime(2027, 1, 2, 0, 0, tzinfo=_dt.timezone.utc)
+    tpu_started(_st, "x", _sat - _dt.timedelta(hours=1))
+    assert not tpu_week_full(_st, "x", _sat - _dt.timedelta(minutes=30))
+    tpu_started(_st, "x", _sat - _dt.timedelta(minutes=20))
+    assert tpu_week_full(_st, "x", _sat - _dt.timedelta(minutes=10))
+    assert not tpu_week_full(_st, "x", _sat + _dt.timedelta(hours=1))       # a new quota week
     assert GPU_FIRST == (SHAM_ONE,), GPU_FIRST                     # only Sham 1 asks for the weekly GPU outright
     assert SHAM_ONE not in PAUSED and SHAM_PRO_TOOLS in PAUSED      # Sham 1 is always watched; the 1.7B Sham Pro notebooks are not restarted
     # the 4B tools stage takes the GPU only after Sham 1 got it
