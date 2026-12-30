@@ -1,13 +1,14 @@
 // Qalam's hand on the site. Qalam's own server decides (qalam/serve/server.py) and hands back a call it wants run in the USER's places; this file runs it with that
 // user's permissions, in Qalam's own workspace, and sends the result back to go on from. It writes no prompt and imports no other model's loop.
 import { qalamChat, type QalamAnswer } from "@/lib/qalamHost";
+import { qalamToSite } from "@/lib/mediaEdit";
 import { cleanHandoff, handoffChatText, type Handoff } from "@/lib/computerHandoff";
 
 /** Off until Qalam passes its exam: its answers are not sensible yet (QALAM_TOOLS=1 turns it on). */
 export const qalamToolsOn = (): boolean => process.env.QALAM_TOOLS === "1";
 
 /** The same names the server knows (EXTERNAL_TOOLS). */
-export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file", "computer_handoff", "memory_save", "ask_user"] as const;
+export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file", "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit"] as const;
 
 export async function qalamWithHands(
   text: string,
@@ -37,7 +38,7 @@ export async function qalamWithHands(
       if (h && !/^\s*error/i.test(opened)) return { ...r, call: undefined, reply: handoffChatText(h, "قلم"), handoff: h };
       run = Promise.resolve(h ? opened : "error: give kind and a short reason (what the user should do on the screen)");
     }
-    const result = await (run ?? deps.exec(name, args)).then(
+    const result = await (run ?? Promise.resolve().then(() => { const c = qalamToSite(name, args); return deps.exec(c.name, c.args); })).then(
       (out) => { ok = !/^\s*error/i.test(out); return out; },
       (e) => { ok = false; return `error: ${String((e as Error)?.message || e).slice(0, 200)}`; },
     );

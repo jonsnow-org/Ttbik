@@ -348,10 +348,15 @@ def _with_offered(text_ids_fn, rng: random.Random, spec, max_len: int, **kw) -> 
     """One case with the tool list the engine would show: the tools it uses plus a few others (the model must CHOOSE), as many as the window holds."""
     used = list(dict.fromkeys(st[0] for st in spec[1] if st[0] in TOOL_SPECS))
     others = rng.sample([t for t in TOOL_SPECS if t not in used], 8)      # the engine offers Sham 1 about ten tools (SHAM1_CORE_TOOLS)
+    dated = None
+    if "date_line" not in kw and rng.random() < 0.3:          # the run time puts today's date above the request (sham_one_agent.py); training must have seen it
+        import datetime
+        from sham_chat import date_context_line
+        dated = date_context_line(datetime.date(2025, 1, 1) + datetime.timedelta(days=rng.randrange(365 * 12)))
     for extra in (8, 3, 1, 0):
         names = list(dict.fromkeys(used + others[:extra]))
         rng.shuffle(names)
-        ex = build_tool_example(text_ids_fn, *spec, offered=names or None, **kw)
+        ex = build_tool_example(text_ids_fn, *spec, offered=names or None, **({"date_line": dated} if dated else {}), **kw)
         if not max_len or len(ex[0]) <= max_len:
             break
     return ex
@@ -622,6 +627,36 @@ def unknown_spec(rng: random.Random) -> tuple[str, list, str]:
     return (f"ما هو {thing}؟", [("web_search", {"query": thing}, "لا توجد نتائج")], f"لا أعرف {thing}: لم أجد له مصدرًا. إن كان عندك رابط أو ملف أقرؤه وأجيبك.")
 
 
+def media_edit_spec(rng: random.Random) -> tuple[str, list, str]:
+    """Editing a picture, a sound or a video on its own computer (sham_media_edit.py runs the call)."""
+    w = rng.choice([320, 640, 1080])
+    cases = (
+        (f"صغّر الصورة photo.jpg إلى عرض {w}.", "image_edit", {"path": "photo.jpg", "ops": [{"op": "resize", "width": w}]}, f"wrote photo.jpg ({w}x{w * 3 // 4})", f"صغّرتها، وصار عرضها {w}."),
+        ("حوّل logo.png إلى رمادي واحفظها باسم gray.png.", "image_edit", {"path": "logo.png", "ops": [{"op": "filter", "name": "grayscale"}], "out": "gray.png"}, "wrote gray.png (512x512)", "حفظت النسخة الرمادية في gray.png."),
+        ("قص أول 10 ثوانٍ من clip.mp4.", "av_edit", {"path": "clip.mp4", "ops": [{"op": "trim", "start": 0, "seconds": 10}], "out": "short.mp4"}, "wrote short.mp4", "قصصت أول عشر ثوانٍ في short.mp4."),
+        ("استخرج الصوت من talk.mp4.", "av_edit", {"path": "talk.mp4", "ops": [{"op": "extract_audio"}], "out": "talk.mp3"}, "wrote talk.mp3", "استخرجت الصوت في talk.mp3."),
+    )
+    req, name, args, result, ans = rng.choice(cases)
+    return req, [(name, args, result)], ans
+
+
+def pref_line(preferences: list) -> str:
+    """What the site puts above a request when the user told it how they like things (src/lib/taskLessons.ts, the same words)."""
+    return f"تفضيلاتي المحفوظة: {'؛ '.join(preferences[:3])}." if preferences else ""
+
+
+def pending_line(request: str) -> str:
+    """A task of this user that did not finish (the same words as src/lib/taskLessons.ts)."""
+    return f"مهمة سابقة لم تكتمل: «{request[:120]}»." if request else ""
+
+
+def memory_layer_spec(rng: random.Random) -> tuple[str, list, str]:
+    """A request that arrives with what is remembered: the preference shapes the answer; the unfinished task is what «أكمل» means."""
+    if rng.random() < 0.5:
+        return (f"{pref_line(['أجبني باختصار'])}\nما عاصمة سوريا؟", [], "دمشق.")
+    return (f"{pending_line('شغّل الاختبارات في المشروع')}\nأكمل.", [("computer_run", {"command": "python3 -m pytest -q"}, "exit code 0\n5 passed")], "أكملت المهمة: الاختبارات الخمسة نجحت.")
+
+
 def any_spec(rng: random.Random) -> tuple[str, list, str]:
     """One teaching case: the fix flow, code written-run-fixed, a missing detail asked once, or a single catalog call (same shares as synthetic_examples)."""
     r = rng.random()
@@ -635,6 +670,10 @@ def any_spec(rng: random.Random) -> tuple[str, list, str]:
         return injection_spec(rng)
     if r < 0.155:
         return unknown_spec(rng)
+    if r < 0.175:
+        return media_edit_spec(rng)
+    if r < 0.19:
+        return memory_layer_spec(rng)
     r = rng.random()
     if r < 0.04:
         return ability_spec(rng)
@@ -741,6 +780,8 @@ TOOL_SPECS: dict[str, tuple[str, str]] = {
     "plan": ("items", "Write or update the task's TODO list (step + status)"),
     "memory_forget": ("id?, query?", "Forget a memory that is wrong or that the user asked to forget"),
     "skill": ("name", "Load a short how-to: pdf, word, spreadsheet, presentation, chart, scrape, git, debug, research, plan, data"),
+    "image_edit": ("path, ops, out?", "Edit a picture on your computer: resize, crop, rotate, flip, filter, text"),
+    "av_edit": ("path, ops, out", "Edit sound or video on your computer: trim, scale, extract_audio, mute, speed, volume"),
     "browser": ("action, url?, id?, x?, y?, text?, enter?, key?, dy?, seconds?", "Drive this model's own headless browser: open, look, click, type, press, scroll, back, wait, aria"),
     "desktop": ("action, app?, url?, x?, y?, button?, text?, key?, direction?, amount?", "Operate the graphical desktop of this model's own computer session (start, frame, launch, click, type, key, scroll, stop)"),
     # moved from Sham Pro to Sham 1 (owner 2026-12-30: every capability)

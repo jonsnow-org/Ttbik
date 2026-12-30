@@ -63,6 +63,23 @@ def fetch_rows(src: dict, offset: int, n: int, cache: Path | None = None) -> lis
     return out
 
 
+def recent_articles(lang: str, n: int, get=None) -> list[dict]:
+    """The introductions of pages changed just now: training keeps meeting what is new, in whatever year the round runs (no key, CC BY-SA)."""
+    if get is None:
+        from _common import _get as get  # noqa: PLC0415
+    out: list[dict] = []
+    cont: dict = {}
+    for _ in range(max(1, min(40, n // 10 + 1))):
+        q = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "recentchanges", "grcnamespace": 0, "grctype": "new|edit", "grclimit": 20,
+                                    "prop": "extracts", "exintro": 1, "explaintext": 1, "exlimit": 20, **cont})
+        reply = get(f"https://{lang}.wikipedia.org/w/api.php?{q}")
+        out += [{"text": f"{p.get('title', '')}\n{p.get('extract', '')}"} for p in (reply.get("query", {}).get("pages", {}) or {}).values() if p.get("extract")]
+        cont = reply.get("continue") or {}
+        if len(out) >= n or not cont:
+            break
+    return out[:n]
+
+
 def _records(src: dict, rows: list[dict], offset: int, Record) -> list:
     out = []
     for i, row in enumerate(rows):
@@ -92,7 +109,7 @@ def rotating(state: Path, articles: int, Record, say=print) -> tuple[dict, list]
         n = max(20, int(round(float(src["weight"]) * articles)))
         off = base + (r * int(mix.get("stride", 400))) % 200_000
         try:
-            rows = fetch_rows(src, off, n, state / "raw")
+            rows = recent_articles(src["config"], n) if src.get("api") == "wikipedia_recent" else fetch_rows(src, off, n, state / "raw")
         except Exception as exc:  # noqa: BLE001
             rep.append(f"{src['category']}/{src['dataset']}: not read ({type(exc).__name__})")
             continue
@@ -113,6 +130,8 @@ def frozen(state: Path, Record, say=print) -> dict:
     else:
         data = []
         for src in mix["sources"]:
+            if src.get("api"):
+                continue                      # a live source has no fixed rows to freeze
             try:
                 rows = fetch_rows(src, 0, int(mix.get("frozen_rows", 60)), state / "raw")
             except Exception as exc:  # noqa: BLE001

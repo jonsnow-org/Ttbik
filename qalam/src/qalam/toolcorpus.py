@@ -218,6 +218,24 @@ def _judgement(rng: random.Random):
            lambda res: q(f"في {path}.", f"In {path}."))
 
 
+def _media(rng: random.Random):
+    """The media editor on real files (owner 2026-12-31): a small picture is written, edited for real, and the answer says what came out. Same shape as `_scenarios`."""
+    ar = rng.random() < 0.5
+    q = (lambda a_, e_: a_ if ar else e_)
+    w, h = rng.randint(2, 6), rng.randint(2, 6)
+    pic = f"work/p{rng.randint(1, 999)}.ppm"
+    out = pic[:-4] + ".png"
+    body = f"P3\n{w} {h}\n255\n" + " ".join(str(rng.randint(0, 255)) for _ in range(3 * w * h))
+    nw = rng.randint(8, 24)
+    nh = max(1, round(h * nw / w))
+    for op, ask, size in (({"op": "resize", "width": nw}, q(f"اجعل عرض {pic} يساوي {nw} واحفظه في {out}", f"Resize {pic} to width {nw} and save it as {out}"), f"{nw}x{nh}"),
+                          ({"op": "rotate", "degrees": 90}, q(f"دوّر {pic} ربع دورة واحفظه في {out}", f"Rotate {pic} a quarter turn and save it as {out}"), f"{h}x{w}"),
+                          ({"op": "filter", "name": "grayscale"}, q(f"حوّل {pic} إلى رمادي واحفظه في {out}", f"Make {pic} grayscale and save it as {out}"), f"{w}x{h}")):
+        yield ("image_edit", {"path": pic, "ops": [op], "out": out}, [("file_write", {"path": pic, "content": body})], ask,
+               lambda res, rt, size=size: size in res and (rt.root / out).exists(),
+               lambda res, size=size: q(f"تم، الصورة الجديدة {out} بقياس {size}.", f"Done: {out} is {size}."))
+
+
 def _recoveries(rng: random.Random):
     """(setup, failing call, another call that works, request, check, answer): the first way REALLY fails here, and the model is shown taking a different one."""
     ar = rng.random() < 0.5
@@ -291,7 +309,7 @@ def verified_episodes(cfg: ModelConfig, encode: Callable[[str], list[int]], per_
     for _ in range(per_scenario):
         with tempfile.TemporaryDirectory() as td:
             rt = executors.Runtime(root=td)
-            for name, args, setup, prompt, check, answer in [*_scenarios(rng), *_judgement(rng)]:
+            for name, args, setup, prompt, check, answer in [*_scenarios(rng), *_judgement(rng), *_media(rng)]:
                 if name not in tools.REGISTRY:
                     continue
                 ok_setup = True

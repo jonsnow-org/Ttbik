@@ -1065,6 +1065,18 @@ def sham1_agent(body_json: str) -> str:
             if model is None:
                 return _busy()
             move = sham_one_agent.step(writer(model), tok.encode, user, steps, body.get("offered"))
+        if move.get("type") == "call" and str(move.get("name")) in ("computer_run", "computer_read", "computer_write", "computer_edit", "browser", "image_edit", "av_edit"):
+            # its computer and browser are inside this host (sham_embedded_tools.py): the call runs here, in this user's own workspace, and the site is told what happened
+            import sham_embedded_tools
+            import sham_media_edit
+            session = str(body.get("session") or "default")[:80]
+            name, args = move["name"], move["arguments"]
+            try:
+                call = {"name": "computer_run", "arguments": {"command": sham_media_edit.command(name, args)}} if name in sham_media_edit.NAMES else {"name": name, "arguments": args}
+                result = sham_embedded_tools.run_call(call, session)
+            except (ValueError, KeyError, TypeError) as exc:
+                result = f"error: {str(exc)[:200]}"
+            move = {"type": "did", "name": name, "arguments": args, "result": result}
         if move.get("type") == "call" and move.get("name") == "computer_handoff":      # its own screen is inside this host: the page is opened here
             import sham_embedded_tools
             session = str(body.get("session") or "default")[:80]
