@@ -55,6 +55,15 @@ export function decideRerun() {
 }
 const hours = (iso, now) => (now - Date.parse(iso)) / 3600_000;
 
+export function classifyPostLog(log) {
+  if (typeof log !== "string") return { postOutcome: "unknown" };
+  if (log.includes("POST_CONFIRMED")) return { postOutcome: "posted" };
+  const skipped = log.match(/POST_SKIPPED:\\s*([^\\r\\n]+)/);
+  if (skipped) return { postOutcome: "skipped", postReason: skipped[1].trim().slice(0, 80) };
+  if (log.includes("DRY_RUN_ONLY")) return { postOutcome: "dry-run", postReason: "dry-run" };
+  return { postOutcome: "unknown" };
+}
+
 /** Pure: facts -> checks. level: ok | warn | fail | info */
 export function evaluate(d, now = Date.now(), currentRunId = null) {
   const out = [], add = (name, level, detail) => out.push({ name, level, detail });
@@ -70,24 +79,41 @@ export function evaluate(d, now = Date.now(), currentRunId = null) {
       (!w.def[3] || w.def[3].includes(r.event)) &&
       (!w.def[4] || w.def[4].includes(r.head_branch))
     );
+    const postAware = name === "Channel posts" || name === "Coins channel posts";
+    const completed = runs.filter((r) =>
+      (r.status === "completed" || r.conclusion) &&
+      (!currentRunId || String(r.id) !== String(currentRunId))
+    );
+    // For channel workflows, a green Actions conclusion is not proof of a Telegram post:
+    // quiet-hours and dry-run responses are successful HTTP responses but publish nothing.
+    const good = completed.find((r) => r.conclusion === "success" && (!postAware || r.postOutcome === "posted"));
     const active = runs.find((r) => r.status === "in_progress" || r.status === "queued" || r.status === "waiting" || r.status === "requested" || r.status === "pending");
     if (active) {
       const startedAt = active.run_started_at || active.created_at || active.updated_at;
       const activeAge = startedAt ? hours(startedAt, now) : Infinity;
       const elapsed = Number.isFinite(activeAge) ? Math.max(0, Math.round(activeAge * 10) / 10) + "h" : "an unknown time";
-      add(`Workflow: ${name}`, activeAge > maxH ? "warn" : "ok", `run ${active.status} for ${elapsed}: ${active.html_url || "GitHub Actions"}`);
+      if (postAware) {
+        const postAge = good ? hours(good.updated_at, now) : Infinity;
+        add(`Workflow: ${name}`, postAge > maxH ? "fail" : "ok",
+          `run ${active.status} for ${elapsed}; last confirmed Telegram post ${good ? Math.round(postAge) + "h ago" : "unknown"}: ${good?.html_url || active.html_url || "GitHub Actions"}`);
+      } else {
+        add(`Workflow: ${name}`, activeAge > maxH ? "warn" : "ok", `run ${active.status} for ${elapsed}: ${active.html_url || "GitHub Actions"}`);
+      }
       continue;
     }
-    const completed = runs.filter((r) =>
-      (r.status === "completed" || r.conclusion) &&
-      (!currentRunId || String(r.id) !== String(currentRunId))
-    );
-    const last = completed[0], good = completed.find((r) => r.conclusion === "success");
+    const last = completed[0];
     if (!last) { add(`Workflow: ${name}`, "warn", "no completed run yet"); continue; }
+    if (postAware && !good) {
+      const skipped = completed.find((r) => r.postOutcome === "skipped" || r.postOutcome === "dry-run");
+      const reason = skipped ? `latest available successful run did not publish (${skipped.postReason || skipped.postOutcome})` : "no run log confirmed a published Telegram post";
+      add(`Workflow: ${name}`, "fail", `${reason}; no confirmed post within ${maxH}h. Last run: ${last.html_url || "GitHub Actions"}`);
+      continue;
+    }
     const age = good ? hours(good.updated_at, now) : Infinity;
-    if (age > maxH) add(`Workflow: ${name}`, "fail", `no successful run for ${good ? Math.round(age) + "h" : "ever"} (limit ${maxH}h). Last: ${last.conclusion} ${last.html_url}`);
-    else if (last.conclusion !== "success" && (!good || Date.parse(last.updated_at) > Date.parse(good.updated_at))) add(`Workflow: ${name}`, "warn", `latest run ${last.conclusion}: ${last.html_url} (last success ${Math.round(age)}h ago)`);
-    else add(`Workflow: ${name}`, "ok", `last success ${Math.round(age)}h ago`);
+    if (age > maxH) add(`Workflow: ${name}`, "fail", `no ${postAware ? "confirmed post" : "successful run"} for ${good ? Math.round(age) + "h" : "ever"} (limit ${maxH}h). Last: ${last.conclusion} ${last.html_url}`);
+    else if (postAware && last.conclusion === "success" && last.postOutcome !== "posted" && Date.parse(last.updated_at) > Date.parse(good.updated_at)) add(`Workflow: ${name}`, "warn", `latest successful run did not publish (${last.postReason || last.postOutcome || "unconfirmed"}); last confirmed post ${Math.round(age)}h ago: ${good.html_url}`);
+    else if (last.conclusion !== "success" && Date.parse(last.updated_at) > Date.parse(good.updated_at)) add(`Workflow: ${name}`, "warn", `latest run ${last.conclusion}: ${last.html_url} (last confirmed post ${Math.round(age)}h ago)`);
+    else add(`Workflow: ${name}`, "ok", postAware ? `last confirmed Telegram post ${Math.round(age)}h ago: ${good.html_url}` : `last success ${Math.round(age)}h ago`);
   }
   if (d.promoArtifacts) {
     const a = d.promoArtifacts;
@@ -179,6 +205,10 @@ async function main() {
     const r = await fetch(`https://api.github.com${path}`, { ...init, headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "content-type": "application/json" }, signal: AbortSignal.timeout(30000) }).catch(() => ({ status: 0, json: async () => null }));
     return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
   };
+  const ghText = async (path) => {
+    const r = await fetch(`https://api.github.com${path}`, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28" }, signal: AbortSignal.timeout(30000) }).catch(() => ({ status: 0, text: async () => "" }));
+    return { status: r.status, text: await r.text().catch(() => "") };
+  };
   // shared facts (one read for all sections)
   const er = await gh(`/repos/${repo}/issues?state=open&labels=auto-error&per_page=50`);
   const parts = [];
@@ -186,7 +216,23 @@ async function main() {
     const cfg = SECTIONS[section];
     const data = { site: [], workflows: [], frozen: cfg.frozen ? (process.env.FROZEN_CHECK === "ok" ? "ok" : "fail") : undefined };
     for (const [label, path, b, pred, info] of cfg.site) { const r = b === "gate" ? await publicSiteHttp(site, path) : await http(base[b] + path); data.site.push({ label, status: r.status, ok: r.status === 200 && pred(r.text), info: !!info, via: r.via || b }); }
-    for (const def of cfg.workflows) { const perPage = def[3] ? 100 : 10; const r = await gh(`/repos/${repo}/actions/workflows/${def[0]}/runs?per_page=${perPage}`); data.workflows.push(r.status === 200 ? { def, runs: r.body.workflow_runs || [] } : { def, runs: [], error: `HTTP ${r.status}` }); }
+    for (const def of cfg.workflows) {
+      const postAware = def[1] === "Channel posts" || def[1] === "Coins channel posts";
+      const perPage = def[3] ? 100 : postAware ? 20 : 10;
+      const r = await gh(`/repos/${repo}/actions/workflows/${def[0]}/runs?per_page=${perPage}`);
+      const workflow = r.status === 200 ? { def, runs: r.body.workflow_runs || [] } : { def, runs: [], error: `HTTP ${r.status}` };
+      data.workflows.push(workflow);
+      if (postAware && !workflow.error) {
+        for (const run of workflow.runs.filter((item) => item.status === "completed" && item.conclusion === "success")) {
+          const jobs = await gh(`/repos/${repo}/actions/runs/${run.id}/jobs?per_page=20`);
+          const job = jobs.status === 200 ? (jobs.body?.jobs || []).find((item) => item.name === "post") : null;
+          if (!job) { run.postOutcome = "unknown"; continue; }
+          const logs = await ghText(`/repos/${repo}/actions/jobs/${job.id}/logs`);
+          Object.assign(run, classifyPostLog(logs.status === 200 ? logs.text : ""));
+          if (run.postOutcome === "posted") break;
+        }
+      }
+    }
     if (section === "promo") {
       const promoWorkflow = data.workflows.find((entry) => entry.def[0] === "promo-projects.yml");
       if (promoWorkflow && !promoWorkflow.error) {
