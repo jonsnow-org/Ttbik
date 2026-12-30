@@ -9,55 +9,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-multimodal-checkpoint",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12300111-sham-multimodal-checkpoi-compose",
-  "retried": false,
-  "scanned": 68,
-  "selected": [
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00014,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.0001,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 3,
-    "family": "attn",
-    "alpha": "0.05",
-    "diff": -0.0001,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "3,8,9",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "9:mlp:0.05,8:mlp:0.05,3:attn:0.05"
-  },
-  "spec": "9:mlp:0.05,8:mlp:0.05,3:attn:0.05"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-cpu-track-checkpoint-v2",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1797373281,
-   "stage": "compose"
-  },
   {
    "donor": "sham-research-track-checkpoint-v2",
    "note": "no component beat the head by >= 0.0001 (120 tests)",
@@ -410,6 +363,12 @@
    "donor": "sham-chat-checkpoint",
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1798593077,
+   "stage": "compose"
+  },
+  {
+   "donor": "sham-multimodal-checkpoint",
+   "note": "APPLIED to the Kaggle live line: 9:mlp:0.05,8:mlp:0.05,3:attn:0.05 (diff -0.00037); ModelScope Studio sync deferred because provider accounts are blocked",
+   "at": 1798610455,
    "stage": "compose"
   }
  ],
