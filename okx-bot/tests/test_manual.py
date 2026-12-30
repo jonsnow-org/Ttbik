@@ -160,3 +160,17 @@ class SpotGridCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await patient.grid_buy_one(*args, "SOL-USDT", 150.0))     # that level is taken
         lots = patient.load(store, 1, "paper")["lots"]
         self.assertEqual((len(lots), lots[0]["kind"], lots[0]["cost"]), (1, "grid", 9.38))
+
+
+class PatientInRangeTests(unittest.TestCase):
+    def test_patient_joins_auto_in_a_range_only_above_the_btc_average(self):
+        import regime
+        def series(level):
+            return [Candle(i * 86_400_000, level(i), level(i) + 1.5, level(i) - 1.5, level(i), 1000.0) for i in range(200)]
+        for level, expected in ((lambda i: 100.0 + (1.0 if i % 2 else -1.0) + (i >= 199) * 1.0, True),
+                                (lambda i: 100.0 + (1.0 if i % 2 else -1.0) - (i >= 199) * 2.0, False)):
+            btc = series(level)
+            state = regime.classify_market(btc)
+            self.assertEqual(state.name, "sideways")
+            self.assertEqual(state.btc_bias == 1, expected)
+            self.assertEqual("patient" in regime.choose(btc, 0, 0).strategies, expected)

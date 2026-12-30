@@ -742,3 +742,9 @@ Raising entries per day (8->14), open positions (16->24), method slots (x2) or t
 lowers 2025-26. Same-side 10->16: more trades (41->48 a month), 2025-26 +0.30%. All together: 56 trades, +0.25%, DD 9.7.
 Only the size factor on existing methods raises return (0.8: +2.50% / +0.46%, DD 11.6 / 8.5; 1.0: +3.02% / +0.60%, DD 14.5 /
 10.6). That is more risk, not a better edge; left at 0.6 pending the owner's decision.
+
+## 2026-12-30: Patient never ran in a range
+Auto required confidence >= 35 for Patient in "uptrend or sideways", but that score measures trend strength: of 169 sideways
+days in 2022-2026 none reached it. Range days now need BTC above its 100-day average instead. Patient-only replay on
+BTC/ETH/SOL 1H (share of the account): 2022-24 +10.96% -> +11.86%, 2025-26 -4.69% -> -4.51%, max drawdown unchanged
+(3.15% / 7.09%), about 9% more buys. Wider gates (transition too) added more buys with a deeper 2022-24 drawdown: not taken.
