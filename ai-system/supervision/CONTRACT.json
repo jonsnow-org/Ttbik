@@ -2,6 +2,7 @@
   "version": 1,
   "about": "خريطة المدخلات والمخارج لكل دفتر وسير عمل في مشروع شام. أي تعديل يخرج عنها يُرفض في فحص sham_contract.py. حدّثها حين يضاف دفتر أو مجموعة بيانات.",
   "datasets": {
+    "qalam-audio-codec": {"role": "مرمّز صوت قلم الخاص به: الأوزان وسجل الجلسات", "writer": "qalam_image_codec"},
     "qalam-image-codec": {"role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة", "writer": "qalam_image_codec"},
     "sham-checkpoint": {
       "role": "نقطة حفظ النص الأساسي (المرحلة الأولى) + مُرمِّز النص العام",
@@ -317,10 +318,12 @@
       "kind": "notebook",
       "accelerator": "CPU",
       "reads": [
-        "qalam-image-codec"
+        "qalam-image-codec",
+        "qalam-audio-codec"
       ],
       "writes": [
-        "qalam-image-codec"
+        "qalam-image-codec",
+        "qalam-audio-codec"
       ]
     },
     "sham_one_context_2k": {
