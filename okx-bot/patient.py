@@ -459,6 +459,57 @@ async def grid_step(store, md, notify, u: dict, live: bool, now_ms: int, budget:
         return
 
 
+async def _grid_step_size(md, inst: str) -> tuple[float, float]:
+    """(centre, step) for a user-tapped grid lot: the last finished daily close and one daily ATR under it."""
+    daily = await md.candles(inst, "1D", 120)
+    pct = daily_atr_pct(daily)
+    return (daily[-1].c, daily[-1].c * pct * GRID_SPACING_ATR) if pct > 0 else (0.0, 0.0)
+
+
+async def grid_offers(md) -> list[tuple[str, float, float]]:
+    """(coin, price, step) where the spot grid's first level is reached now; nothing unless BTC trends up."""
+    if await _btc_bias(md) != 1:
+        return []
+    out = []
+    for inst in COINS:
+        try:
+            px = await md.last_price(inst)
+            centre, step = await _grid_step_size(md, inst)
+        except Exception:                                # noqa: BLE001 - one coin must not hide the others
+            continue
+        if step > 0 and px <= centre - step:
+            out.append((inst, px, step))
+    return out
+
+
+async def grid_buy_one(store, md, notify, u: dict, live: bool, now_ms: int, inst: str, budget: float) -> bool:
+    """The manual twin of grid_step: one lot of one coin the user tapped, under the same levels, budget and block."""
+    uid = int(u["tg_id"])
+    if inst not in COINS or budget < MIN_LOT_USDT or await _btc_bias(md) != 1:
+        return False
+    ledger = "live" if live else "paper"
+    st = load(store, uid, ledger)
+    grids, blocks = st.setdefault("grid", {}), st.setdefault("grid_block", {})
+    lot_usdt = round(max(MIN_LOT_USDT, budget / 16), 2)
+    if now_ms < int(blocks.get(inst, 0)) or deployed({"lots": _grid_lots(st)}) + lot_usdt > budget + 1e-9:
+        return False
+    px = await md.last_price(inst)
+    held, g = _grid_lots(st, inst), grids.get(inst)
+    if not held or not g:                                # an empty grid is centred afresh
+        centre, step = await _grid_step_size(md, inst)
+        if step <= 0:
+            return False
+        g = grids[inst] = {"c": centre, "step": step, "t": now_ms}
+    taken = {l.get("level") for l in held}
+    level = next((n for n in range(1, GRID_LEVELS + 1) if n not in taken and px <= g["c"] - n * g["step"]), None)
+    if level is None:
+        return False
+    before = len(st["lots"])
+    await _buy(store, md, notify, u, live, now_ms, st, ledger, inst, px, lot_usdt,
+               {"kind": "grid", "level": level, "gain": g["step"] / (g["c"] - level * g["step"])})
+    return len(load(store, uid, ledger)["lots"]) > before
+
+
 async def _buy(store, md, notify, u: dict, live: bool, now_ms: int, st: dict, ledger: str,
                inst: str, px: float, lot_usdt: float, extra: dict) -> None:
     """One spot market buy, recorded before anything else can fail; the profit sell follows in _settle_live."""

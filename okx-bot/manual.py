@@ -24,6 +24,7 @@ log = logging.getLogger("tgbot.manual")
 SIGNAL_STRATEGIES = ("deepdip", "trend", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "momentum4h", "copy", "grid", "wgrid", "indicators",
                      "trend_x_wide", "momentum4h_wide", "breakout1h")   # last: they must not crowd out the older cards
 CARDS_PER_DAY = 20
+DAY_MS = 86_400_000
 PATIENT_BUCKET_MS = 6 * 3_600_000      # at most one Patient dip card per coin in this window
 LATEST: dict[tuple[str, str, str], Signal] = {}     # what a tapped card refers to; replaced on every engine tick
 
@@ -43,12 +44,18 @@ async def _patient_signals(md, now_ms: int) -> list[Signal]:
     return out
 
 
+async def _spotgrid_signals(md, now_ms: int) -> list[Signal]:
+    return [Signal("spotgrid", inst, "long", px, 0.0, px + step, "grid", now_ms // DAY_MS * DAY_MS)
+            for inst, px, step in await patient.grid_offers(md)]
+
+
 async def push(store, md, send, sigs: dict, bias, now_ms: int) -> int:
     """Send each manual-mode user the strategy signals they have not seen yet. `send(uid, signal)`."""
     signals = [s for sid in SIGNAL_STRATEGIES for s in sigs.get(sid, []) if regime.bias_allows(REGISTRY[sid], s.side, bias)]
     users = store.feed_users(config.DISCLAIMER_VERSION)
     if users:
         signals += await _patient_signals(md, now_ms)
+        signals += await _spotgrid_signals(md, now_ms)
     # One card per coin per weekly book. Long and short together, so the BTC direction filter does not apply.
     book = resmom.book(store)
     signals += [dataclasses.replace(s, bar_ts=book["day"] * resmom.DAY) for s in resmom.signals(book, now_ms)]
@@ -108,6 +115,13 @@ async def open_signal(store, md, notify, uid: int, sid: str, inst: str, side: st
         before = len(patient.load(store, uid, ledger)["lots"])
         await patient.buy_step(store, md, notify, u, live, now_ms, only=inst)
         return "ok" if len(patient.load(store, uid, ledger)["lots"]) > before else "blocked"
+    if sid == "spotgrid":
+        if not exchanges.supports(uid, "patient"):
+            return "blocked"
+        amount = float(u["amount"])
+        ok = await patient.grid_buy_one(store, md, notify, u, live, now_ms, inst,
+                                        amount * regime.BASE_WEIGHT["spotgrid"])
+        return "ok" if ok else "blocked"
     if abs(price - sig.entry) > 0.5 * abs(sig.entry - sig.stop):
         return "stale"                                      # half the stop distance already gone: not this signal any more
     open_pos = engine._ledger_positions(store, uid, live)
