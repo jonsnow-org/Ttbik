@@ -12,8 +12,10 @@ import time
 import config
 import engine
 import patient
+import exchanges
 import prefs
 import regime
+import resmom
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -47,6 +49,9 @@ async def push(store, md, send, sigs: dict, bias, now_ms: int) -> int:
     users = store.feed_users(config.DISCLAIMER_VERSION)
     if users:
         signals += await _patient_signals(md, now_ms)
+    # One card per coin per weekly book. Long and short together, so the BTC direction filter does not apply.
+    book = resmom.book(store)
+    signals += [dataclasses.replace(s, bar_ts=book["day"] * resmom.DAY) for s in resmom.signals(book, now_ms)]
     LATEST.clear()
     LATEST.update({(s.strategy, s.inst, s.side): s for s in signals})
     sent, day = 0, now_ms // 86_400_000
@@ -61,6 +66,8 @@ async def push(store, md, send, sigs: dict, bias, now_ms: int) -> int:
                 break
             if store.seen(uid, "card:" + s.strategy, s.inst, s.bar_ts):
                 continue
+            if s.strategy == resmom.ID and exchanges.of(uid) != exchanges.DEFAULT:
+                continue                                    # its coin universe is OKX's
             try:
                 await send(uid, s)
             except Exception:                               # noqa: BLE001
@@ -106,7 +113,11 @@ async def open_signal(store, md, notify, uid: int, sid: str, inst: str, side: st
     open_pos = engine._ledger_positions(store, uid, live)
     if any(p["inst"] == inst for p in open_pos):
         return "already_open"
-    if sid in engine.GRID_IDS:
+    if sid == resmom.ID:
+        # kept under its own id: the sleeve's size, instrument list and weekly exit apply, as tested
+        ok = await engine._open(store, md, notify, u, resmom.STRATEGY, sig, live, open_pos,
+                                reserved_exposure=patient.deployed(patient.load(store, uid, ledger)))
+    elif sid in engine.GRID_IDS:
         ok = await engine._open_grid(store, md, notify, u, REGISTRY[sid], dataclasses.replace(sig, entry=price), live,
                                      open_pos, float(u["amount"]), price)
     else:

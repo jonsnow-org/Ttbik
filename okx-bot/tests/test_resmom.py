@@ -54,7 +54,7 @@ class MathTests(unittest.TestCase):
         self.assertEqual((risk.RESMOM_RISK, risk.RESMOM_CAP, risk.RESMOM_MIN_CONTRACT_RISK, risk.EXISTING_AUTO_RISK_SCALE),
                          (0.0015, 0.012, 0.005, 0.6))
         self.assertEqual(resmom.STRATEGY.risk_per_trade, risk.RESMOM_RISK)
-        self.assertEqual((resmom.stop_distance(0.001), resmom.stop_distance(0.05), resmom.stop_distance(0.5)), (0.03, 3 * 0.05, 0.5))
+        self.assertEqual((resmom.stop_distance(0.001), resmom.stop_distance(0.05), resmom.stop_distance(0.5)), (0.03, 3 * 0.05, 0.3))
 
     def test_hard_limits_unchanged(self):
         self.assertEqual((risk.DAILY_LOSS_CAP_PCT, risk.KILL_DRAWDOWN_PCT, risk.MAX_LEVERAGE, risk.MAX_PORTFOLIO_RISK_PCT),
@@ -297,3 +297,47 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManualModeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_weekly_book_reaches_manual_users_once_per_coin(self):
+        import tempfile, time as _t
+        from pathlib import Path
+        from unittest.mock import patch
+        import manual, store as st
+        now = int(_t.time() * 1000)
+        day, today = resmom.rebalance_day(now), resmom.last_closed_day(now)
+        state = {"day": day, "vol_day": today, "scored": 40,
+                 "targets": [{"inst": "WIF-USDT-SWAP", "side": "short", "score": -2, "close": 1.0, "dist": 0.2, "cost": 0.002}]}
+        s = st.Store(Path(tempfile.mkdtemp()) / "t.db")
+        resmom.save(s, state)
+        sent = []
+        async def send(uid, sig):
+            sent.append((uid, sig.strategy, sig.inst, sig.side))
+        with patch.object(s, "feed_users", return_value=[{"tg_id": 7}]), \
+             patch.object(manual, "_patient_signals", return_value=[]):
+            await manual.push(s, None, send, {}, 1, now)
+            await manual.push(s, None, send, {}, 1, now)
+        self.assertEqual(sent, [(7, "resmom", "WIF-USDT-SWAP", "short")])
+        self.assertIn(("resmom", "WIF-USDT-SWAP", "short"), manual.LATEST)
+
+    async def test_tapping_the_card_opens_it_under_the_sleeve(self):
+        import manual
+        from test_engine import FakeMD, Notes, make_user
+        now = time.time()
+        now_ms = int(now * 1000)
+        s = Store(Path(tempfile.mkdtemp()) / "t.db")
+        md, notes = FakeMD(), Notes()
+        md.px["WIF-USDT-SWAP"] = 1.0
+        make_user(s, amount=200.0, strategy="manual")
+        resmom.save(s, {"day": resmom.rebalance_day(now_ms), "vol_day": resmom.last_closed_day(now_ms), "scored": 40,
+                        "targets": [{"inst": "WIF-USDT-SWAP", "side": "short", "score": -2, "close": 1.0,
+                                     "dist": 0.2, "cost": 0.002}]})
+        sig = resmom.signals(resmom.book(s), now_ms)[0]
+        manual.LATEST[("resmom", sig.inst, "short")] = sig
+        with patch.object(manual.config, "DEMO_ENABLED", True, create=True):
+            code = await manual.open_signal(s, md, notes, 1, "resmom", sig.inst, "short", now)
+        self.assertEqual(code, "ok")
+        pos = s.open_positions(1)
+        self.assertEqual([(p["strategy"], p["side"]) for p in pos], [("resmom", "short")])
+        self.assertAlmostEqual(pos[0]["stop"], 1.2)

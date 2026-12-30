@@ -354,8 +354,9 @@ EXPANSION_NAMES = {"trend_x_wide": ("الاتجاه المفلتر الموسّ�
                    "breakout1h": ("اختراق الساعة", "Hourly breakout")}
 
 
-# Manual signals only: on its own 20 coins it failed the acceptance test (RESEARCH.md 2026-12-30).
-AUTO_HELD = ("momentum4h_wide",)
+# Methods kept out of Auto. momentum4h_wide was held here for failing the acceptance test on its own coins; it is back
+# because the whole book draws down less with it (RESEARCH.md 2026-12-30).
+AUTO_HELD: tuple[str, ...] = ()
 
 EXPANSION_NOTE = (" طرق إضافية بمخاطرة 0.1% للصفقة: ", " Extra methods at 0.1% risk per trade: ")
 

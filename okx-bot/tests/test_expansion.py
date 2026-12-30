@@ -259,9 +259,9 @@ if __name__ == "__main__":
 
 
 class HeldAndManualTests(unittest.TestCase):
-    def test_manual_mode_offers_the_wider_methods_and_auto_holds_the_failed_one(self):
+    def test_the_wider_methods_are_in_manual_and_auto(self):
         import manual
         import regime
         for sid in ("trend_x_wide", "momentum4h_wide", "breakout1h"):
             self.assertIn(sid, manual.SIGNAL_STRATEGIES)
-        self.assertEqual(regime.AUTO_HELD, ("momentum4h_wide",))
+        self.assertEqual(regime.AUTO_HELD, ())

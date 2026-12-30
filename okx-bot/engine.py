@@ -2845,7 +2845,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
             await warm(risk.ALLOWED_INSTRUMENTS)
         except Exception:                                       # noqa: BLE001
             log.warning("open-interest warm-up failed")
-    if any(is_auto(u) for u in users):
+    if any(is_auto(u) for u in users) or store.feed_users(config.DISCLAIMER_VERSION):   # manual users get its cards
         resmom.schedule(store, md, now_ms)
     sigs = await gather_signals(md, now_ms, store)
     try:

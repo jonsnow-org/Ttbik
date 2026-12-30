@@ -717,3 +717,21 @@ Replaying the cut with real contract sizes (other methods only, 2025-26): before
 from the market factor. Leverage is lowered so liquidation stays about twice as far as the stop. Spread, funding and OI
 entry checks apply, with a depth floor scaled to the order. The volatility and correlation overlay is not applied to this
 sleeve. Loss guards are shared with the account; slots and the daily trade count are separate. No future profit is implied.
+
+## 2026-12-30: residual momentum checked independently, stop capped at 30%, wide momentum back in Auto
+
+Independent replay of the shipped ranking code on 281 currently listed coins (survivors; 70 USDT, contract minimums,
+flat funding charge, mean of the seven weekdays): 2025-26 PF 1.41, +0.52%/month, drawdown 6.9%; doubled costs PF 1.37;
+2022-24 PF 1.21 (2022 alone 0.84). This agrees with the figures above. Capping the stop at 30% instead of 50% gave PF
+1.45, +0.58% in 2025-26 and left 2022-24 unchanged; adopted. Universe 30/60, a 10M liquidity floor, 21-day momentum and
+skipping wild coins were not better on both periods.
+
+`momentum4h_wide` still fails alone (thin liquidity PF 1.01, 2025-26 PF 0.96; liquidity floors made it worse). It is
+back in Auto because the book draws down less with it (five orderings: 15.3% -> 13.6% in 2023-24, 12.3% -> 10.2% in
+2025-26 against the book without it).
+
+Whole book, this change against the previous base (closed-trade equity for the other methods, mean of four orderings;
+copy, grids, crash catcher and spot sleeves not replayed): 2025-26 +0.40% -> +0.86% a month, drawdown 11.4% -> 7.6%;
+2023-24 +2.77% -> +2.15%, drawdown 11.1% -> 7.5%. Past results, not a promise.
+
+Manual mode now receives the weekly book as cards; a tapped card opens at the sleeve's size and closes on rank exit.
