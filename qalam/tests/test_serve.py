@@ -154,7 +154,7 @@ def test_the_served_agent_delegates_to_a_child_and_refuses_commands(tmp_path):
             return torch.tensor([script[len(seen) - 1]])
 
     eng._batcher = lambda model: Scripted()
-    reply, written, used = eng._agent(eng.model, tok, tok.encode("hi"), 16, 0.0, 0.9, None)
+    reply, written, used, paused = eng._agent(eng.model, tok, tok.encode("hi"), 16, 0.0, 0.9, None)
     assert seen[0][0] == sp("USER") and seen[0][-1] == sp("ASSISTANT")          # the trained chat layout
     assert used == ["delegate"] and reply == "qalam" and len(seen) == 4
     assert written == sum(len(x) for x in script)

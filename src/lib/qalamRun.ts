@@ -7,6 +7,7 @@ import { prismaDb, type Db } from "@/lib/coderAuth";
 import * as T from "@/lib/shamThreads";
 import { loadMemory, saveTurn, scopeKey } from "@/lib/shamMemory";
 import { qalamChat, type QalamAnswer } from "@/lib/qalamHost";
+import { qalamToolsOn, qalamWithHands } from "@/lib/qalamHands";
 
 export const QALAM_VARIANT = "qalam";
 export const QALAM_SLOT = "qalam";
@@ -41,7 +42,16 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     // Qalam's own open chat so far: its server puts these turns in front of the message, the way its training shows a conversation
     const open = a.threadId || (await qalamActiveThread(a.chatId, db));
     const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
-    r = await qalamChat(a.text.slice(0, 4000), { history: mem?.history }, globalThis.fetch);
+    r = qalamToolsOn()
+      ? await qalamWithHands(a.text.slice(0, 4000), { history: mem?.history }, {
+          exec: async (name, args) => {
+            const { qalamToolContext, shamRunTool } = await import("@/lib/shamExec");
+            const call = { id: `q_${Date.now()}`, type: "function" as const, function: { name, arguments: JSON.stringify(args) } };
+            return shamRunTool(call as never, await qalamToolContext(a.chatId, undefined, sdb(db) as never));
+          },
+          onTool: (name) => { void taskEvent(a.runId, "tool", name, tdb(db)).catch(() => null); },
+        })
+      : await qalamChat(a.text.slice(0, 4000), { history: mem?.history }, globalThis.fetch);
   } catch (e) {
     r = { ok: false, status: 503, error: String((e as Error)?.message || e).slice(0, 160) };
   }
