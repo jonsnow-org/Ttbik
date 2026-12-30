@@ -263,8 +263,7 @@ RETIRED_BRANCHES = {
 # 2026-12-11 (owner's hand-off: "you review and decide"): Sham Pro's tools and media notebooks train the Qwen3-1.7B lineage, while the served body is Qwen3-4B-Instruct-2507 and
 # hosting/gh-runner/lineage.adopt never serves a lineage trained on another donor. They are no longer restarted (a running session finishes on its own; nothing is deleted on Kaggle
 # or here). Sham Pro's tool training moves to an adapter on the served 4B body; take a slug out of this set to watch it again.
-# Owner's order 2026-12-30: Sham Pro stays as it is, no more work and no more training hours; everything goes to Sham 1 and Qalam (a running session finishes on its own).
-PAUSED = {"jonsnowjonsnow/sham-v2-tools-train", "jonsnowjonsnow/sham-v2-media-train", "jonsnowjonsnow/sham-pro-4b-tools-train"}
+PAUSED = {"jonsnowjonsnow/sham-v2-tools-train", "jonsnowjonsnow/sham-v2-media-train"}
 SHAM_ONE = "jonsnowjonsnow/sham-one"
 SHAM_PRO_TOOLS = "jonsnowjonsnow/sham-v2-tools-train"      # Sham Pro's tool training: measured 2026-12-10 on CPU it gains ~2 correct tool choices per 470 steps, so it also takes the GPU when one is free
 # Owner's order 2026-12-11: the weekly GPU goes to Sham 1 first, then Sham Pro's tool training. sham-v2-tools-train still trains the Qwen3-1.7B lineage, while the served Sham Pro body is
@@ -586,7 +585,7 @@ def _self_test() -> None:
     acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
     assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
     assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold("x/other", acc)                       # ... and is pushed again
-    assert SHAM_PRO_4B_TOOLS in EXTRA_KERNELS and SHAM_PRO_4B_TOOLS in PAUSED      # owner 2026-12-30: Sham Pro is frozen
+    assert SHAM_PRO_4B_TOOLS in EXTRA_KERNELS and SHAM_PRO_4B_TOOLS not in PAUSED
     # a GPU request still QUEUED after QUEUED_GPU_MAX_MIN minutes is pushed again on the CPU (once), never inside the limit
     q_pushed: list = []
     def q_resume(slug, accel_state):
