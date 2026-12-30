@@ -199,3 +199,16 @@ def test_the_line_runs_its_own_self_improvement_and_one_failure_does_not_stop_th
     out = L.self_improve(None, tok, [([1], [1])], progress, 0, "cpu", 7200, log=lambda *_: None)
     assert out[0] == "reward ok" and "RuntimeError" in out[1] and out[2] == "correct ok" and calls == [("reward", 16), ("correct",)] and progress == {"cidar": 1}
     assert L.self_improve(None, tok, [([1], [1])], {}, 0, "cpu", 100, log=lambda *_: None)[0].startswith("self-improvement skipped")
+
+
+def test_memory_lessons_are_in_the_served_layout():
+    import sham_one_line as L
+
+    enc = lambda t: [1000 + ord(c) % 500 for c in t]
+    rows = L.memory_examples(enc, n=20, seed=3)
+    assert len(rows) == 20
+    block, ack = enc("معلومات عن المستخدم — "), enc("حسناً، سأتذكّر ذلك.")
+    for ids, labels in rows:
+        assert len(ids) == len(labels) and ids[2:2 + len(block)] == block          # the facts are the first turn, as served
+        assert any(ids[i:i + len(ack)] == ack for i in range(len(ids)))
+        assert any(v != -100 for v in labels)
