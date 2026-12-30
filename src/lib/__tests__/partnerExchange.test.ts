@@ -6,7 +6,7 @@ import {
   selectXaddadAds,
   withXaddadRef,
 } from "@/config/partner-exchange";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 describe("partner-exchange config", () => {
@@ -166,12 +166,23 @@ describe("xaddad feed sanitization", () => {
       "src/components/PartnerExchangeSlot.tsx",
       "src/config/partner-exchange.ts",
     ];
+    const roots = [
+      join(__dirname, "..", "..", ".."),
+      join(__dirname, "..", "..", "..", ".."),
+      process.cwd(),
+      join(process.cwd(), ".."),
+    ];
+    const readRepoFile = (file: string) => {
+      const found = roots.map((root) => join(root, file)).find((candidate) => existsSync(candidate));
+      if (!found) throw new Error(`missing ${file}`);
+      return readFileSync(found, "utf8");
+    };
     for (const file of files) {
-      const src = readFileSync(join(process.cwd(), file), "utf8");
+      const src = readRepoFile(file);
       expect(src).not.toMatch(/dangerouslySetInnerHTML/);
       expect(src).not.toMatch(/innerHTML/);
     }
-    const client = readFileSync(join(process.cwd(), "src/components/XaddadExchange.tsx"), "utf8");
+    const client = readRepoFile("src/components/XaddadExchange.tsx");
     expect(client).toContain('id="x-banner-box"');
     expect(client).toContain('id="x-banner-inner"');
     expect(client).toContain("https://www.xaddad.net");

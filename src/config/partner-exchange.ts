@@ -56,7 +56,6 @@ export const XADDAD_SITES_URL =
 /** Our own hosts, never shown inside our own exchange slot. */
 export const XADDAD_OWN_HOSTS: readonly string[] = [
   "ttbik-gate.jonsnowx1r.workers.dev",
-  "ttbik.vercel.app",
 ];
 
 export type XaddadAd = {
