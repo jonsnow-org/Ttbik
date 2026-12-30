@@ -1,21 +1,7 @@
 {
  "queue": [],
- "current": {
-  "donor": {
-   "id": "Qwen/Qwen3-0.6B",
-   "kind": "hf"
-  },
-  "stage": "scan",
-  "tag": "auto-12301151-Qwen3-0.6B-scan",
-  "retried": false
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-checkpoint",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1797405512,
-   "stage": "compose"
-  },
   {
    "donor": "sham-chat-checkpoint",
    "note": "no component beat the head by >= 0.0001 (68 tests)",
@@ -369,6 +355,12 @@
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1798631471,
    "stage": "compose"
+  },
+  {
+   "donor": "Qwen/Qwen3-0.6B",
+   "note": "no component beat the head by >= 0.0001 (120 tests)",
+   "at": 1798645473,
+   "stage": "scan"
   }
  ],
  "last_error": {
