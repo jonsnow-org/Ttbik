@@ -61,6 +61,8 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
   try {
     if (r.ok) {
       await taskEvent(a.runId, "text", text, tdb(db));
+      const handoff = (r as { handoff?: import("@/lib/computerHandoff").Handoff }).handoff;
+      if (handoff) await taskEvent(a.runId, "screen", (await import("@/lib/computerHandoff")).handoffEvent("qalam", handoff, "chat"), tdb(db));
       await taskEvent(a.runId, "done", "", tdb(db));
       await taskStatus(a.runId, "done", 1, tdb(db));
     } else {

@@ -6,7 +6,7 @@ from qalam import tools
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-ADDED = ["current_time", "conversation_search", "skill_list", "self_review", "skill_save", "skill_delete", "notebook_read", "notebook_edit", "file_diff", "chart_create", "notify_user", "outreach", "skill_history", "skill_restore", "promo"]
+ADDED = ["current_time", "conversation_search", "skill_list", "self_review", "skill_save", "skill_delete", "notebook_read", "notebook_edit", "file_diff", "chart_create", "notify_user", "outreach", "skill_history", "skill_restore", "promo", "computer_handoff"]
 
 
 def test_the_new_tools_are_appended_and_no_existing_id_moved():
@@ -20,7 +20,7 @@ def test_every_added_tool_validates_with_its_required_arguments_and_refuses_with
     samples = {"current_time": {}, "conversation_search": {"query": "ما قلته أمس"}, "skill_list": {}, "self_review": {}, "skill_save": {"name": "add_two", "code": "def f(x):\n    return x + 2\n", "tests": "assert f(1) == 3"},
                "skill_delete": {"name": "n"}, "notebook_read": {"path": "a.ipynb"}, "notebook_edit": {"path": "a.ipynb", "ops": []}, "file_diff": {"path": "a", "other": "b"},
                "chart_create": {"path": "d.csv", "kind": "bar", "out": "c.png"}, "notify_user": {"text": "تم"}, "outreach": {"action": "prepare"},
-               "skill_history": {"name": "n"}, "skill_restore": {"name": "n", "version": 1}, "promo": {"action": "status"}}
+               "skill_history": {"name": "n"}, "skill_restore": {"name": "n", "version": 1}, "promo": {"action": "status"}, "computer_handoff": {"kind": "signin", "reason": "ادخل"}}
     groups = {tools.REGISTRY[n].group for n in ADDED}
     for name, args in samples.items():
         assert tools.validate(name, args, loaded=groups).ok, name

@@ -16,7 +16,7 @@ from sham_tools_data import build_tool_example
 
 # the tools Sham 1 is shown at run time; the training distractors are drawn over every tool, so any subset in this layout is familiar
 CORE_TOOLS = ("web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file",
-              "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate")
+              "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate", "computer_handoff")
 MAX_STEPS = 8
 _CALL = re.compile(re.escape(OPEN_TAG) + r"(.*?)" + re.escape(CLOSE_TAG), re.S)
 
