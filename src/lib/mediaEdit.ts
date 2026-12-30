@@ -33,8 +33,8 @@ export function mediaEditCommand(name: "image_edit" | "av_edit", args: Record<st
   const ops = args.ops as Record<string, unknown>[];
   if (!Array.isArray(ops) || !ops.length || ops.length > 8 || !ops.every((o) => o && typeof o === "object" && o.op)) throw new Error("ops must be a list of {op: ...}");
   if (name === "image_edit") {
-    const code = Buffer.from(PIL, "utf8").toString("base64");
-    return `python3 -c "import base64;exec(base64.b64decode('${code}'))" ${quote(JSON.stringify({ path, out, ops }))}`;
+    // the program goes in on standard input, the call as one quoted argument: nothing of the model's text is ever run as code
+    return `python3 - ${quote(JSON.stringify({ path, out, ops }))} <<'QALAM_EDIT'\n${PIL.trim()}\nQALAM_EDIT`;
   }
   if (out === path) throw new Error("av_edit needs out: another file");
   const before: string[] = [], after: string[] = [], vf: string[] = [], af: string[] = [];

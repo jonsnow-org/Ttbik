@@ -20,7 +20,8 @@ describe("Qalam's words for a tool become the site's", () => {
   });
   test("the command runs as written (a quoted file name survives the shell)", () => {
     const cmd = mediaEditCommand("image_edit", { path: "it's.png", ops: [{ op: "flip" }] });
-    expect(execFileSync("bash", ["-c", `set -- ; printf %s ${cmd.slice(cmd.indexOf(" '{") + 1)}`]).toString()).toContain("it's.png");
+    const echo = cmd.replace(/^python3 - /, "printf %s ").split(" <<")[0];
+    expect(execFileSync("bash", ["-c", echo]).toString()).toContain("it's.png");
   });
   test("the memory lines are the words training shows", () => {
     const py = readFileSync(join(__dirname, "../../../ai-system/colab/sham_small/sham_tools_data.py"), "utf8");

@@ -3,7 +3,6 @@ ops for a picture: resize{width,height?} | crop{box} | rotate{degrees} | flip{ax
 ops for sound / video: trim{start,seconds} | scale{width} | extract_audio | mute | speed{factor} | volume{factor}"""
 from __future__ import annotations
 
-import base64
 import json
 import posixpath
 import shlex
@@ -45,8 +44,9 @@ def command(name: str, args: dict) -> str:
     if not isinstance(ops, list) or not ops or len(ops) > 8 or not all(isinstance(o, dict) and o.get("op") for o in ops):
         raise ValueError("ops must be a list of {op: ...}")
     if name == "image_edit":
-        code = base64.b64encode(_PIL.encode()).decode()
-        return f"python3 -c \"import base64;exec(base64.b64decode('{code}'))\" {shlex.quote(json.dumps({'path': path, 'out': out, 'ops': ops}, ensure_ascii=False))}"
+        # the program goes in on standard input, the call as one quoted argument: nothing of the model's text is ever run as code
+        data = shlex.quote(json.dumps({"path": path, "out": out, "ops": ops}, ensure_ascii=False))
+        return f"python3 - {data} <<'SHAM_EDIT'\n{_PIL.strip()}\nSHAM_EDIT"
     if name != "av_edit":
         raise ValueError("unknown editor")
     if out == path:
