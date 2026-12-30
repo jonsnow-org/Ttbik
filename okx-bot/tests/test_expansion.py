@@ -34,7 +34,7 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(REGISTRY["momentum4h_wide"].shorts)
         h = REGISTRY["breakout1h"]
         self.assertEqual((h.bar, h.ENTRY_N, h.EMA_N, h.STOP_K, h.TRAIL_K, h.max_positions, len(h.instruments)),
-                         ("1H", 120, 200, 2.5, 4.0, 5, 10))
+                         ("1H", 120, 200, 4.0, 4.0, 5, 10))
 
     def test_slots_and_money_caps(self):
         self.assertEqual((risk.AUTO_MAX_OPEN_POSITIONS, risk.MAX_SAME_SIDE_POSITIONS, protections.AUTO_MAX_TRADES_PER_DAY), (16, 10, 8))
@@ -69,7 +69,7 @@ class RuleTests(unittest.TestCase):
         cs = hourly(now)
         sig = h.signal_from(BTC, cs)
         self.assertEqual(sig.side, "long")
-        self.assertAlmostEqual(sig.entry - sig.stop, 2.5 * wilder_atr(cs)[-1])
+        self.assertAlmostEqual(sig.entry - sig.stop, 4.0 * wilder_atr(cs)[-1])
         self.assertEqual(h.signal_from(BTC, hourly(now, 96.0)).side, "short")
         self.assertIsNone(h.signal_from(BTC, hourly(now, 100.2)))
         self.assertIsNone(h.signal_from(BTC, cs[-100:]))

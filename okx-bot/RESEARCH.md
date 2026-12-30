@@ -742,3 +742,9 @@ Raising entries per day (8->14), open positions (16->24), method slots (x2) or t
 lowers 2025-26. Same-side 10->16: more trades (41->48 a month), 2025-26 +0.30%. All together: 56 trades, +0.25%, DD 9.7.
 Only the size factor on existing methods raises return (0.8: +2.50% / +0.46%, DD 11.6 / 8.5; 1.0: +3.02% / +0.60%, DD 14.5 /
 10.6). That is more risk, not a better edge; left at 0.6 pending the owner's decision.
+
+## 2026-12-30: hourly breakout initial stop 2.5 -> 4 ATR
+Live small stop-outs prompted a test of wider stops (portfolio replay, 2023-24 / 2025-26). Hourly breakout at 4 ATR: monthly
+return +1.69/+0.37% -> +1.81/+0.39%, PF 2.07/1.22 -> 2.28/1.26, max drawdown 9.0/6.4% -> 8.3/5.3%; size stays risk-based,
+so the position is smaller. Trades fall about 3-5%. 3.5 ATR points the same way. A stop floor for every method was worse.
+Spot grid, not adopted: dropping the sale on a BTC downturn helped 2023-24 but lost more in 2022 and 2026 in all 36 settings.

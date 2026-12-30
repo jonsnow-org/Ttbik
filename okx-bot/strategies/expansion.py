@@ -3,7 +3,7 @@
 * trend_x_wide, momentum4h_wide: the unchanged 4-hour rules on 20 more coins, as their own sleeves so the original
   coins keep their own slots and priority.
 * breakout1h: a close beyond the 120-hour (5-day) range on the hourly chart, in the direction of EMA200 and of the BTC
-  daily regime. Initial stop 2.5 ATR; the stop then trails 4 ATR behind the best close and rests on the exchange.
+  daily regime. Initial stop 4 ATR; the stop then trails 4 ATR behind the best close and rests on the exchange.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class HourlyBreakout(_CachedScan, Strategy):
     max_positions = 5
     btc_filter = True
     exchange_trail = True        # the trailing level itself is the resting stop, as in the test
-    ENTRY_N, EMA_N, ATR_N, STOP_K, TRAIL_K = 120, 200, 14, 2.5, 4.0
+    ENTRY_N, EMA_N, ATR_N, STOP_K, TRAIL_K = 120, 200, 14, 4.0, 4.0
 
     def signal_from(self, inst, cs):
         if len(cs) < self.EMA_N + 20:
