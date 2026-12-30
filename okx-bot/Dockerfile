@@ -14,6 +14,9 @@ COPY *.py ./
 COPY strategy_promotion_policy.json quant_policy.json ./
 COPY strategies ./strategies
 COPY exchanges ./exchanges
+# exit_ml_forward.py (the research-only forward exit-ML observer) imports backtest.exit_ml; without this package
+# every forward_paper cycle logged "No module named 'backtest'". Only stdlib + httpx are imported at module load.
+COPY backtest ./backtest
 RUN useradd -r -u 10001 -m bot && mkdir -p /data && chown bot /data
 USER bot
 ENV PATH=/venv/bin:$PATH DATA_DIR=/data PYTHONUNBUFFERED=1
