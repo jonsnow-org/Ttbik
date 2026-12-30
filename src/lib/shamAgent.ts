@@ -874,6 +874,12 @@ async function shamAgentRunInner(opts: {
       } else if (embeddedRuns.has(sig)) {
         messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
       }
+      // The same rule for a clone the host ran itself (live 2026-12-30: four clones, then «already cloned into …» as the answer): take the tool away, keep working.
+      if (c.function.name === "computer_repo" && !failed && embeddedRuns.has(sig)) {
+        deadTools.add("computer_repo");
+        messages.push({ role: "user", content: "The repository is already cloned on your computer. It is not the task's result: now work on its files (read, edit, run) until the request is done." });
+        continue;
+      }
       const kept = clip(result, toolClip);                      // as the transcript keeps it, so that a resumed leg compares the same text
       if (!failed && embeddedRuns.get(sig) === kept) {          // the same answer again (a job log that moved on is progress, not a repeat)
         embeddedRepeats.set(sig, (embeddedRepeats.get(sig) || 0) + 1);
