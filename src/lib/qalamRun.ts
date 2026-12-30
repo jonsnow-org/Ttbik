@@ -5,7 +5,7 @@
 // It builds no prompt and never falls back to another model: when Qalam's host cannot answer, the user is told so.
 import { prismaDb, type Db } from "@/lib/coderAuth";
 import * as T from "@/lib/shamThreads";
-import { saveTurn, scopeKey } from "@/lib/shamMemory";
+import { loadMemory, saveTurn, scopeKey } from "@/lib/shamMemory";
 import { qalamChat, type QalamAnswer } from "@/lib/qalamHost";
 
 export const QALAM_VARIANT = "qalam";
@@ -38,7 +38,10 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
   let noticeTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => { void taskEvent(a.runId, "info", QALAM_LOADING_NOTICE, db as never).catch(() => null); }, 6000);
   let r: QalamAnswer;
   try {
-    r = await qalamChat(a.text.slice(0, 4000), {}, globalThis.fetch);
+    // Qalam's own open chat so far: its server puts these turns in front of the message, the way its training shows a conversation
+    const open = a.threadId || (await qalamActiveThread(a.chatId, db));
+    const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
+    r = await qalamChat(a.text.slice(0, 4000), { history: mem?.history }, globalThis.fetch);
   } catch (e) {
     r = { ok: false, status: 503, error: String((e as Error)?.message || e).slice(0, 160) };
   }

@@ -103,3 +103,22 @@ def long_document(cfg, encode, filler: list[str], rng: random.Random, length: in
     ids = body[:at] + fact + body[at:] + question + answer
     mask = [0 if answer_only else 1] * (len(ids) - len(answer)) + [1] * len(answer)
     return ids, mask
+
+
+_FACTS = ((("اسمي {v}", "ما اسمي؟", "اسمك {v}."), ("سالم", "ليلى", "عمر", "هدى", "يزن", "رنا")), (("أسكن في {v}", "أين أسكن؟", "تسكن في {v}."), ("دمشق", "حلب", "حمص", "اللاذقية", "حماة", "درعا")),
+          (("لوني المفضل {v}", "ما لوني المفضل؟", "لونك المفضل {v}."), ("الأخضر", "الأزرق", "الأحمر", "الأصفر")), (("My name is {v}", "What is my name?", "Your name is {v}."), ("Sam", "Lina", "Omar", "Nora")),
+          (("I live in {v}", "Where do I live?", "You live in {v}."), ("Paris", "Cairo", "Berlin", "Amman")))
+
+
+def memory_dialogue(rng: random.Random) -> list[tuple[str, str]]:
+    """A conversation whose last answer is only in an EARLIER turn: what the served chat sends as history, so reading it is learnt."""
+    picks = rng.sample(range(len(_FACTS)), 2)
+    turns, asks = [], []
+    for k in picks:
+        (tell, ask, answer), values = _FACTS[k]
+        v = rng.choice(values)
+        ar = any("\u0600" <= c <= "\u06ff" for c in tell)
+        turns += [("user", tell.format(v=v)), ("assistant", "حسنًا، سأتذكر." if ar else "Got it, I will remember.")]
+        asks.append((ask, answer.format(v=v)))
+    ask, answer = rng.choice(asks)
+    return turns + [("user", ask), ("assistant", answer)]
