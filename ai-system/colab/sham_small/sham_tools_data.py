@@ -562,8 +562,42 @@ def ability_spec(rng: random.Random) -> tuple[str, list, str]:
     return q, [], ans
 
 
+# A tool that fails, then ANOTHER way (owner 2026-12-29: «إذا فشل بطريقة فليستخدم طريقة أخرى أو حاسوبًا آخر»). Until 2026-12-30 not one example showed a failed result at all.
+RECOVERY = [
+    ("اقرأ الملف {path} من المستودع {repo} وأخبرني ما فيه.", [("github_read_file", {"repo": "{repo}", "path": "{path}"}, "error: not found"), ("github_list_files", {"repo": "{repo}"}, "{path2}\nREADME.md"), ("github_read_file", {"repo": "{repo}", "path": "{path2}"}, "port = 8080")], "الملف {path} غير موجود، ووجدت {path2} وفيه: port = 8080."),
+    ("افتح صفحة {url} ولخّصها.", [("fetch_page", {"url": "{url}"}, "error: timeout"), ("web_search", {"query": "{url}"}, "{url}: صفحة مشروع مفتوح لإدارة المهام")], "لم تفتح الصفحة مباشرة، ومن البحث: هي صفحة مشروع مفتوح لإدارة المهام."),
+    ("شغّل الاختبارات في حاسوبك.", [("computer_run", {"command": "pytest -q"}, "error: pytest: command not found"), ("computer_run", {"command": "python3 -m unittest -q"}, "Ran 4 tests OK")], "لم يكن pytest مثبتًا، فشغّلتها بـ unittest: نجحت 4 اختبارات."),
+    ("اعرض محتوى {path} على حاسوبك.", [("computer_read", {"path": "{path}"}, "error: no such file"), ("computer_run", {"command": "ls -R ."}, "./src/{path2}"), ("computer_read", {"path": "src/{path2}"}, "hello")], "لم يكن الملف في ذلك المكان، ووجدته في src/{path2} ومحتواه: hello."),
+    ("غيّر القيمة 80 إلى 8080 في {path} على حاسوبك.", [("computer_edit", {"path": "{path}", "old": "port=80", "new": "port=8080"}, "error: text not found"), ("computer_read", {"path": "{path}"}, "port = 80"), ("computer_edit", {"path": "{path}", "old": "port = 80", "new": "port = 8080"}, "edited {path}")], "غيّرت القيمة إلى 8080. كان في السطر مسافتان حول علامة المساواة."),
+    ("هل الموقع {url} يعمل؟", [("computer_run", {"command": "curl -s -o /dev/null -w %{{http_code}} {url}"}, "error: network is unreachable"), ("fetch_page", {"url": "{url}"}, "200 OK")], "نعم يعمل: تعذّر فحصه من الحاسوب، وفتحته بأداة الصفحات فردّ 200."),
+]
+
+
+def recovery_spec(rng: random.Random) -> tuple[str, list, str]:
+    """One case where the first way fails and the model takes another, then answers from what really came back."""
+    req, steps, ans = rng.choice(RECOVERY)
+    fill = {"repo": rng.choice(["acme/app", "nour/site", "jad/bot"]), "path": rng.choice(["config.py", "settings.ini", "app.conf"]),
+            "path2": rng.choice(["config.yaml", "main.cfg", "server.toml"]), "url": rng.choice(["https://example.org", "https://docs.example.net/a"])}
+
+    def f(v):
+        return v.format(**fill) if isinstance(v, str) else v
+
+    return f(req), [(n, {k: f(v) for k, v in a.items()}, f(res)) for n, a, res in steps], f(ans)
+
+
+def handoff_spec(rng: random.Random) -> tuple[str, list, str]:
+    site = rng.choice(["https://example.org/login", "https://mail.example.net"])
+    return (f"ادخل إلى حسابي في {site}.", [("computer_handoff", {"url": site, "reason": "تسجيل الدخول بكلمة سرك"}, "handed to the user; they are signed in")],
+            "سلّمتك الصفحة لتكتب كلمة السر بنفسك، وقد تم الدخول وأكمل من هنا.")
+
+
 def any_spec(rng: random.Random) -> tuple[str, list, str]:
     """One teaching case: the fix flow, code written-run-fixed, a missing detail asked once, or a single catalog call (same shares as synthetic_examples)."""
+    r = rng.random()
+    if r < 0.10:
+        return recovery_spec(rng)
+    if r < 0.11:
+        return handoff_spec(rng)
     r = rng.random()
     if r < 0.04:
         return ability_spec(rng)
