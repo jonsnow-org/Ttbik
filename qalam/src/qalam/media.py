@@ -124,7 +124,7 @@ def motion_layout(cfg: ModelConfig, codes: torch.Tensor, time_offset: int = 0) -
 
 def parse_motion(cfg: ModelConfig, ids: torch.Tensor) -> torch.Tensor:
     """Inverse of motion_layout: [steps, rows, columns]; every step must have the same shape."""
-    ids = ids.tolist()
+    device, ids = ids.device, ids.tolist()
     if not ids or ids[0] != cfg.special_id("MOT_BEGIN") or ids[-1] != cfg.special_id("MOT_END"):
         raise ValueError("not a motion stream")
     steps, rows, row = [], [], []
@@ -141,7 +141,7 @@ def parse_motion(cfg: ModelConfig, ids: torch.Tensor) -> torch.Tensor:
             raise ValueError("unexpected token inside motion")
     if row or rows or not steps or len({len(r) for s in steps for r in s}) != 1 or len({len(s) for s in steps}) != 1:
         raise ValueError("ragged or empty motion")
-    return torch.tensor(steps, dtype=torch.long)
+    return torch.tensor(steps, dtype=torch.long, device=device)
 
 
 def delay_codes(codes: torch.Tensor, pad: int) -> torch.Tensor:
