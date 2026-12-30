@@ -193,6 +193,59 @@ def _scenarios(rng: random.Random):
            lambda res: q(f"وُجد النص في {path}.", f"Found it in {path}."))
 
 
+def _recoveries(rng: random.Random):
+    """(setup, failing call, another call that works, request, check, answer): the first way REALLY fails here, and the model is shown taking a different one."""
+    ar = rng.random() < 0.5
+    q = (lambda a_, e_: a_ if ar else e_)
+    w = rng.choice(_WORDS_AR if ar else _WORDS_EN)
+    n = rng.randint(2, 99)
+    body = f"{w} {n}"
+    real = f"work/{rng.choice(('a', 'b', 'c'))}{rng.randint(1, 99)}.txt"
+    wrong = f"work/x{rng.randint(100, 999)}.txt"
+    yield ([("file_write", {"path": real, "content": body})], ("file_read", {"path": wrong}), ("computer_search", {"pattern": body, "path": "."}),
+           q(f"اقرأ {wrong} وفيه «{body}»", f"Read {wrong}, the file that holds '{body}'"),
+           lambda res, rt: real in res, q(f"لا يوجد {wrong}، والنص في {real}.", f"{wrong} does not exist; the text is in {real}."))
+    a, b = rng.randint(2, 60), rng.randint(2, 60)
+    yield ([], ("computer_run", {"command": f"calc-tool {a}*{b}"}), ("computer_run", {"command": f"python3 -c \"print({a}*{b})\""}),
+           q(f"احسب {a} × {b} على الحاسوب", f"Compute {a} * {b} on the computer"),
+           lambda res, rt: str(a * b) in res.split(), q(f"الأمر الأول غير موجود، وببايثون الناتج {a * b}.", f"The first command is missing; with Python the result is {a * b}."))
+
+
+def recovery_episodes(cfg: ModelConfig, encode: Callable[[str], list[int]], per_scenario: int = 8, seed: int = 0) -> list[dict]:
+    """A call that fails (RESULT … FAIL, the way the agent loop writes it: agent.py), a different call, then an answer from what came back. Both calls really run."""
+    import tempfile
+    from . import executors
+    sp = cfg.special_id
+    rng = random.Random(seed)
+    out: list[dict] = []
+    for _ in range(per_scenario):
+        for setup, first, second, prompt, check, answer in _recoveries(rng):
+            if first[0] not in tools.REGISTRY or second[0] not in tools.REGISTRY:
+                continue
+            with tempfile.TemporaryDirectory() as td:
+                rt = executors.Runtime(root=td)
+                if not all(executors.run_tool(rt, sn, sa)[0] for sn, sa in setup):
+                    continue
+                try:
+                    bad_ok, bad = executors.run_tool(rt, *first)
+                    ok, res = executors.run_tool(rt, *second)
+                except Exception:
+                    continue
+                if bad_ok or not ok or not check(str(res), rt):
+                    continue
+            ids: list[int] = [sp("USER")] + encode(prompt) + [sp("ASSISTANT")]
+            mask: list[int] = [0] * len(ids)
+            for (name, args), result, flag in ((first, bad, "FAIL"), (second, res, "OK")):
+                spec = tools.REGISTRY[name]
+                call = [sp("TOOL_BEGIN"), tools.tool_id(cfg, name)] + encode(episode_text(spec, args)[0]) + [sp("TOOL_END")]
+                back = [sp("RESULT_BEGIN")] + encode(tools.shape_result(str(result))[:400]) + [sp(flag), sp("RESULT_END")]
+                ids += call + back
+                mask += [1] * len(call) + [0] * len(back)
+            end = encode(answer) + [sp("EOS")]
+            out.append({"tool": second[0], "args": second[1], "prompt": prompt, "ids": ids + end, "mask": mask + [1] * len(end), "shape": "verified", "verified": True})
+    return out
+
+
 def verified_episodes(cfg: ModelConfig, encode: Callable[[str], list[int]], per_scenario: int = 8, seed: int = 0) -> list[dict]:
     """Episodes with real results. Same item shape as `episodes` plus {"verified": True}. Needs the tools to exist in the registry; a failing execution or check drops the episode."""
     import tempfile
@@ -220,5 +273,5 @@ def verified_episodes(cfg: ModelConfig, encode: Callable[[str], list[int]], per_
                 spec = tools.REGISTRY[name]
                 ids, mask = encode_episode(cfg, encode, spec, args, prompt, real=(str(res)[:400], answer(str(res))))
                 out.append({"tool": name, "args": args, "prompt": prompt, "ids": ids, "mask": mask, "shape": "verified", "verified": True})
-    return out
+    return out + recovery_episodes(cfg, encode, per_scenario, seed + 1)
 
