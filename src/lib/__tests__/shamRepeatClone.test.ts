@@ -25,3 +25,16 @@ it("a file echoed back after a failed edit is not given as the answer", async ()
   expect(echoedInsteadOfEdit(file, ["edited x (1 replacement)", file], true)).toBe(false);
   expect(echoedInsteadOfEdit("أضفت الفاصل الزمني وهذا الفرق.", [file], true)).toBe(false);
 });
+
+it("a clone the host ran itself is not repeated into the answer either", async () => {
+  const step = { type: "embedded_step" as const, text: "", result: "already cloned into repos/o-r", tool_call: { id: "c1", type: "function" as const, function: { name: "computer_repo", arguments: '{"url":"https://github.com/o/r"}' } } };
+  const offered: string[][] = [];
+  let n = 0;
+  const ask: ShamAsk = async (_p, _m, _t, tools) => {
+    offered.push((tools || []).map((t) => t.function.name));
+    return (n++ < 3 ? step : { type: "text", text: "عدّلت الملف." }) as never;
+  };
+  const r = await shamVariant.run("v2", () => shamAgentRun({ text: "استنسخ المستودع وعدّل الملف", ctx, tools: shamToolDefs(false), budgetMs: 120000, ask }));
+  expect(r).toMatchObject({ kind: "text", text: "عدّلت الملف." });
+  expect(offered[offered.length - 1]).not.toContain("computer_repo");
+});
