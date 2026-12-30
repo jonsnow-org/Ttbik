@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://speak-polymer-mart-crew.trycloudflare.com", "t": 1798617266, "started": 1798616486, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798617311, "started": 1798617310, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
