@@ -180,8 +180,7 @@ class WatchdogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_position_query_failure_is_skipped(self):
         self.okx.position_error = okx_client.TransientOkxError("timeout")
-        with self.assertRaises(okx_client.TransientOkxError):
-            await self.cycle()
+        await self.cycle()      # a temporary read failure skips live management without aborting the user's cycle
         self.okx.position_error = None
         self.assert_untouched()
 
