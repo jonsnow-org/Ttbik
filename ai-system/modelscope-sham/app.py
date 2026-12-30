@@ -1065,6 +1065,10 @@ def sham1_agent(body_json: str) -> str:
             if model is None:
                 return _busy()
             move = sham_one_agent.step(writer(model), tok.encode, user, steps, body.get("offered"))
+        if move.get("type") == "call" and move.get("name") == "computer_handoff":      # its own screen is inside this host: the page is opened here
+            import sham_embedded_tools
+            session = str(body.get("session") or "default")[:80]
+            move = {"type": "handoff", "arguments": move["arguments"], "result": sham_embedded_tools.run_handoff(move["arguments"], session)}
         if move.get("type") == "call" and move.get("name") == "delegate":      # the parent's slot is free again while its children write
             move = {"type": "did", "name": "delegate", "arguments": move["arguments"], "result": sham_one_agent.delegate(move["arguments"], child_write, tok.encode)}
         return json.dumps(move, ensure_ascii=False)

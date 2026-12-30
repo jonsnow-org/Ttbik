@@ -13,6 +13,7 @@ import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamVisibleOutput } from "@/lib/shamOutput";
 import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
+import { handoffEvent } from "@/lib/computerHandoff";
 import { sham1AgentRun, type Sham1Move } from "@/lib/sham1Agent";
 import { SHAM1_CORE_TOOLS, sham1AgentOn } from "@/lib/shamTools";
 import { historyWithFacts, type loadMemory } from "@/lib/shamMemory";
@@ -40,6 +41,8 @@ export interface ShamSurface {
   background(): Promise<void>;
   /** a write to the user's repository needs approval: show the question with approve / cancel for pending id `id` */
   confirm(text: string, id: string): Promise<void>;
+  /** A button in the chat that opens the model's screen over the conversation (it handed it to the user). */
+  screen?(): Promise<void>;
   /** the model's reply of any kind (words, picture, sound, clip). Returns true when the words were shown by finishing the live draft: then the turn is remembered. */
   deliverReply(reply: ShamReply | null): Promise<boolean>;
   /** the model's final words */
@@ -241,6 +244,7 @@ export async function shamDeliver(s: ShamSurface, chatId: number, r: ShamAgentRe
   }
   if (runId) { if (!streamed) await ev(runId, "text", out); await ev(runId, "done", ""); await st(runId, "done", r.steps); }
   await s.deliverWords(out);
+  if (r.kind === "ask" && r.used.at(-1) === "computer_handoff") await s.screen?.().catch(() => null);
   await saveChatTurn(chatId, request, out);
   return true;
 }
@@ -479,6 +483,8 @@ async function agentRun(opts: Parameters<typeof shamAgentRun>[0]): Promise<ShamA
   return sham1AgentRun({
     text: opts.text, budgetMs: opts.budgetMs, resume: opts.resume, continuable: opts.continuable, takeNotes: opts.takeNotes, shouldStop: opts.shouldStop, onStep: opts.onStep,
     offered: opts.tools.map((t) => t.function.name).filter((n) => SHAM1_CORE_TOOLS.has(n)),
+    session: `${opts.ctx.chatId}:${opts.ctx.modelId}`,
+    onHandoff: (h) => opts.onEvent?.("screen", handoffEvent(opts.ctx.modelId, h, "chat")),
     move: async (body, t) => (await shamSham1Move(body, t)) as Sham1Move | null,
     exec: (call) => shamRunTool(call, opts.ctx),
   });

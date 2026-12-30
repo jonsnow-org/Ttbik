@@ -29,7 +29,7 @@ const FORMAT_CODE = " وإذا كتبت كوداً أو عدّلت مشروعا�
 export const sham1AgentOn = (): boolean => process.env.SHAM1_AGENT === "1";
 
 /** The tools offered to Sham 1: a small set, like the lists its tool training shows (it chooses among a handful, not seventy). */
-export const SHAM1_CORE_TOOLS: ReadonlySet<string> = new Set(["web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file", "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate"]);
+export const SHAM1_CORE_TOOLS: ReadonlySet<string> = new Set(["web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file", "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate", "computer_handoff"]);
 
 /** Sham 1's window is small: names only and one format line, the SAME text its tool training shows (sham_tools_data.compact_tool_block). */
 export function shamCompactToolBlock(names: string[]): string {

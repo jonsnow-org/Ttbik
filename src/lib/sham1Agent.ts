@@ -1,11 +1,13 @@
 // The hand of Sham 1's agent. Every decision is made by the model's own code (ai-system/colab/sham_small/sham_one_agent.py, served as `sham1_agent`):
 // this file only runs the tool it asks for, with the user's own permissions, and sends the result back. It imports no other model's loop or prompts.
+import { cleanHandoff, handoffChatText, type Handoff } from "@/lib/computerHandoff";
 import type { ShamMessage as CoderMessage, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 
 export type Sham1Move =
   | { type: "call"; name: string; arguments: Record<string, unknown> }
   | { type: "did"; name: string; arguments: Record<string, unknown>; result: string } // the model's host did it itself (its own sub-agents)
   | { type: "final"; text: string }
+  | { type: "handoff"; arguments: Record<string, unknown>; result: { ok?: boolean; error?: string } } // its screen is the user's now
   | { type: "stuck" | "error" | "notice" | "busy" | "loading"; text: string };
 export type Sham1Step = { name: string; arguments: Record<string, unknown>; result: string };
 export type Sham1Result =
@@ -38,7 +40,9 @@ export async function sham1AgentRun(opts: {
   text: string;
   budgetMs: number;
   offered: string[];
-  move: (body: { user: string; steps: Sham1Step[]; offered: string[] }, timeoutMs: number) => Promise<Sham1Move | null>;
+  session?: string;
+  onHandoff?: (h: Handoff) => void;
+  move: (body: { user: string; steps: Sham1Step[]; offered: string[]; session?: string }, timeoutMs: number) => Promise<Sham1Move | null>;
   exec: (call: CoderToolCall) => Promise<string>;
   resume?: CoderMessage[];
   continuable?: boolean;
@@ -62,9 +66,18 @@ export async function sham1AgentRun(opts: {
       return { kind: "text", text: SHAM1_STUCK_LINE, used: used(), steps: steps.length };
     }
     opts.onStep?.({ type: "think" });
-    const move = await opts.move({ user, steps, offered: opts.offered }, Math.min(left, 200000));
+    const move = await opts.move({ user, steps, offered: opts.offered, session: opts.session }, Math.min(left, 200000));
     if (move?.type === "did" && steps.length < 12) {
       steps.push({ name: move.name, arguments: move.arguments, result: String(move.result).slice(0, RESULT_MAX) });
+      continue;
+    }
+    if (move?.type === "handoff" && steps.length < 12) {
+      const h = move.result?.ok === false ? null : cleanHandoff(move.arguments);
+      if (h) {
+        opts.onHandoff?.(h);
+        return { kind: "ask", question: handoffChatText(h, "شام"), used: [...used(), "computer_handoff"], steps: steps.length + 1 };
+      }
+      steps.push({ name: "computer_handoff", arguments: move.arguments, result: `error: ${String(move.result?.error || "the screen could not be handed over").slice(0, 200)}` });
       continue;
     }
     if (!move || move.type !== "call") {
