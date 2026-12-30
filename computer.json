@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://tan-pledge-settlement-amp.trycloudflare.com", "t": 1798590527, "started": 1798585058, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798590545, "started": 1798590539, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
