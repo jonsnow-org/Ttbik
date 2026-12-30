@@ -15,6 +15,7 @@ import { fetchMarkets } from "@/lib/markets";
 import { fetchEnMarkets } from "@/lib/autoFeeds";
 import { withinMs } from "@/lib/lastGood";
 import PaidBanner from "@/components/PaidBanner";
+import PartnerExchangeSlot from "@/components/PartnerExchangeSlot";
 import TelegramSwipeLock from "@/components/TelegramSwipeLock";
 import { LIVE_BOTS } from "@/lib/liveBots";
 
@@ -193,6 +194,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <a href="/" className="hover:text-brand-700">Arabic site</a>
                 </p>
               </div>
+              <PartnerExchangeSlot lang="en" />
               <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-6 text-xs text-slate-400 sm:flex-row">
                 <p>© {new Date().getFullYear()} Sham AI. All rights reserved.</p>
                 <p className="flex items-center gap-4">
@@ -291,6 +293,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 ))}
               </nav>
             </div>
+            <PartnerExchangeSlot lang="ar" />
             <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-6 text-xs text-slate-400 sm:flex-row">
               <p>© {new Date().getFullYear()} شام AI — جميع الحقوق محفوظة.</p>
               <p className="flex items-center gap-4">
