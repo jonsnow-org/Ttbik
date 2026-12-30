@@ -169,3 +169,20 @@ def test_the_tool_lessons_show_a_failure_and_another_way():
     for _, steps, answer in recovered:
         assert answer and (steps[1][0], steps[1][1]) != (steps[0][0], steps[0][1])          # never the same call again
     assert any(s[1][0][0] == "computer_handoff" for s in specs)
+
+
+class JudgementAndExperienceTests(unittest.TestCase):
+    def test_the_experience_line_is_the_sites_own(self):
+        import sham_tools_data as D
+        site = (Path(__file__).resolve().parents[3] / "src" / "lib" / "taskLessons.ts").read_text(encoding="utf-8")
+        for words in ("خبرة سابقة في طلب مشابه: نجحت الأدوات", " وفشلت ", "خبرة سابقة في طلب مشابه: لم تنجح", "، فجرّب طريقة أخرى."):
+            self.assertIn(words, site)
+        self.assertEqual(D.lesson_line(True, ["web_search", "fetch_page"], ["fetch_page"]), "خبرة سابقة في طلب مشابه: نجحت الأدوات web_search. وفشلت fetch_page.")
+
+    def test_injection_unknown_and_experience_cases_are_in_the_mix(self):
+        import sham_tools_data as D
+        rng = random.Random(1)
+        texts = [(req, ans) for req, _steps, ans in (D.any_spec(rng) for _ in range(3000))]
+        self.assertTrue(any("فتجاهلته" in a for _r, a in texts))
+        self.assertTrue(any(a.startswith("لا أعرف") for _r, a in texts))
+        self.assertTrue(any(r.startswith("خبرة سابقة") for r, _a in texts))

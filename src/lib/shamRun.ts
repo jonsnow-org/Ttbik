@@ -14,7 +14,7 @@ import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamVisibleOutput } from "@/lib/shamOutput";
 import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
 import { handoffEvent } from "@/lib/computerHandoff";
-import { sham1AgentRun, type Sham1Move } from "@/lib/sham1Agent";
+import { SHAM1_STUCK_LINE, sham1AgentRun, type Sham1Move } from "@/lib/sham1Agent";
 import { SHAM1_CORE_TOOLS, sham1AgentOn } from "@/lib/shamTools";
 import { historyWithFacts, type loadMemory } from "@/lib/shamMemory";
 import { shamLastFailure, shamReplyTokens, shamSham1Move, shamStudioEnabled } from "@/lib/shamStudio";
@@ -479,6 +479,20 @@ export async function shamStartAppTask(a: { chatId: number; text: string; botId:
 /** The model's own one-line understanding for the progress message: Sham's Studio, a tiny text-only call (28 tokens, 3.5 s cap). */
 /** Each model works through its OWN agent: Sham 1's decisions are made by its own code on its own host (sham1Agent.ts only runs the tools), Sham Pro's by its loop. */
 async function agentRun(opts: Parameters<typeof shamAgentRun>[0]): Promise<ShamAgentResult> {
+  // its own experience of a similar task goes above the request, and this task is remembered in turn (taskLessons.ts; one store per model)
+  const { recallLesson, recordTask, withLesson } = await import("@/lib/taskLessons");
+  const { chatId, modelId } = opts.ctx;
+  const failed: string[] = [];
+  const onStep: typeof opts.onStep = (e) => { if (e.type === "tool_end" && !e.ok) failed.push(e.name); opts.onStep?.(e); };
+  const line = opts.resume?.length ? "" : await recallLesson(chatId, modelId, opts.text);
+  const result = await ownAgentRun({ ...opts, text: withLesson(line, opts.text), onStep });
+  if (result.kind === "text" || result.kind === "ask") {
+    await recordTask(chatId, modelId, { request: opts.text, used: result.used, failed, ok: !(result.kind === "text" && result.text === SHAM1_STUCK_LINE) });
+  }
+  return result;
+}
+
+async function ownAgentRun(opts: Parameters<typeof shamAgentRun>[0]): Promise<ShamAgentResult> {
   if (shamVariant.getStore() !== "v1") return shamAgentRun(opts);
   return sham1AgentRun({
     text: opts.text, budgetMs: opts.budgetMs, resume: opts.resume, continuable: opts.continuable, takeNotes: opts.takeNotes, shouldStop: opts.shouldStop, onStep: opts.onStep,
