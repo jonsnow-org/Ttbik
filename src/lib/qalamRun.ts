@@ -44,7 +44,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     const open = a.threadId || (await qalamActiveThread(a.chatId, db));
     const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
     r = qalamToolsOn()
-      ? await qalamWithHands((await import("@/lib/taskLessons").then(async (L) => L.withLesson(await L.recallLesson(a.chatId, "qalam", a.text), a.text))).slice(0, 4000), { history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
+      ? await qalamWithHands((await import("@/lib/taskLessons").then((L) => L.withMemory(a.chatId, "qalam", a.text))).slice(0, 4000), { history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
           exec: async (name, args) => {
             used.push(name);
             const { qalamToolContext, shamRunTool } = await import("@/lib/shamExec");

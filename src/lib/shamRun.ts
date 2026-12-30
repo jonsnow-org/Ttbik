@@ -1,6 +1,6 @@
 import type { Db } from "@/lib/runSteer";
 import { addRunNote, isStopMessage, runningShamRun, stopRunningRun, takeRunNotes } from "@/lib/runSteer";
-import { shamCheckpoint, shamClaimLostRuns, shamClearCheckpoint, shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
+import { shamCheckpoint, shamClaimLostRuns, shamClearCheckpoint, shamConfirmText, shamPreferences, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
 import { stepStart, stepEnd, renderSteps, type StepLog } from "@/lib/stepStream";
 import type { ShamAgentResult, ShamStepEvent } from "@/lib/shamAgent";
 import type { ShamReply } from "@/lib/shamStudio";
@@ -480,12 +480,13 @@ export async function shamStartAppTask(a: { chatId: number; text: string; botId:
 /** Each model works through its OWN agent: Sham 1's decisions are made by its own code on its own host (sham1Agent.ts only runs the tools), Sham Pro's by its loop. */
 async function agentRun(opts: Parameters<typeof shamAgentRun>[0]): Promise<ShamAgentResult> {
   // its own experience of a similar task goes above the request, and this task is remembered in turn (taskLessons.ts; one store per model)
-  const { recallLesson, recordTask, withLesson } = await import("@/lib/taskLessons");
+  const { recordTask, withMemory } = await import("@/lib/taskLessons");
   const { chatId, modelId } = opts.ctx;
   const failed: string[] = [];
   const onStep: typeof opts.onStep = (e) => { if (e.type === "tool_end" && !e.ok) failed.push(e.name); opts.onStep?.(e); };
-  const line = opts.resume?.length ? "" : await recallLesson(chatId, modelId, opts.text);
-  const result = await ownAgentRun({ ...opts, text: withLesson(line, opts.text), onStep });
+  const preferences = opts.resume?.length ? [] : await shamPreferences(opts.ctx).catch(() => []);
+  const text = opts.resume?.length ? opts.text : await withMemory(chatId, modelId, opts.text, preferences);
+  const result = await ownAgentRun({ ...opts, text, onStep });
   if (result.kind === "text" || result.kind === "ask") {
     await recordTask(chatId, modelId, { request: opts.text, used: result.used, failed, ok: !(result.kind === "text" && result.text === SHAM1_STUCK_LINE) });
   }

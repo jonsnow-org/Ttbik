@@ -13,7 +13,7 @@ import { clearStopped as clearStoppedFlag, draftStopped as draftStoppedFlag } fr
 import { later as laterRun } from "@/lib/coderRuntime";
 import { reapStaleTasks } from "@/lib/coderTasks";
 import { connectedIds, connectorApi, mcpRequest } from "@/lib/coderConnectors";
-import { memoryTool, searchConversations } from "@/lib/coderMemory";
+import { listMemories, memoryTool, searchConversations } from "@/lib/coderMemory";
 import * as S from "@/lib/coderSchedules";
 import { prismaDb as shamDb } from "@/lib/shamDb";
 import type { ShamHost } from "@/lib/shamExec";
@@ -88,6 +88,7 @@ export const shamHost: ShamHost = {
     },
   },
   memory: (memoryKey, tool, args, runId, db) => memoryTool(memoryKey, tool, args, runId, d(db)),
+  preferences: async (memoryKey, db) => (await listMemories(memoryKey, d(db))).filter((m) => m.kind === "preference").map((m) => m.text),
   conversations: (threadOwner, query, count, db) => searchConversations(threadOwner, query, count, d(db)),
   pictureBytes: async (url) => (await safeGetBytes(url, { maxBytes: 12 * 1024 * 1024 })).bytes,
   schedules: {

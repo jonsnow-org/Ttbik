@@ -40,6 +40,8 @@ export interface ShamHost {
    *  so a self-review never reports a ghost task as live and no orphan stays behind. null = could not be read (never zeros). */
   tasks: { review(chatId: number, model: string, db: Db): Promise<{ total: number; done: number; failed: number; running: number } | null> };
   memory(memoryKey: string, tool: string, args: Record<string, unknown>, runId: string, db: Db): Promise<string>;
+  /** What this user said they like (the preference layer of memory). */
+  preferences?(memoryKey: string, db: Db): Promise<string[]>;
   /** What this user said to Sham in EARLIER chats (ranked by words and meaning). `threadOwner` is the chat id the app files Sham's threads under. */
   conversations(threadOwner: string, query: string, count: number, db: Db): Promise<string>;
   /** The bytes of a public picture (safe fetch: no private addresses, size-capped). */
@@ -48,6 +50,7 @@ export interface ShamHost {
 }
 let hostImpl: ShamHost | null = null;
 export const setShamHost = (h: ShamHost | null) => { hostImpl = h; };
+export const shamPreferences = async (ctx: ShamCtx): Promise<string[]> => (await (await host()).preferences?.(ctx.chatKey, ctx.db).catch(() => [])) || [];
 const host = async (): Promise<ShamHost> => hostImpl || (hostImpl = (await import("@/lib/shamHost")).shamHost);
 
 export type ShamCtx = { sendFile?: (name: string, bytes: Buffer, caption?: string) => Promise<void>; chatId: number; botId?: string; db: Db; githubToken: string | null; connectors?: string[]; chatKey: string; runId: string; modelId: string; owner: boolean; prefsKey?: string; fetchImpl?: typeof fetch };
@@ -79,6 +82,8 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("memory_save", "Remember a lasting fact, preference or decision about this user for later conversations. Never secrets.", obj({ text: s("one sentence"), kind: { type: "string", enum: ["preference", "fact", "decision"] }, repo: s("owner/name if it is about one repo") }, ["text"])),
   tool("memory_search", "Search what is remembered about this user.", obj({ query: s("what to look for"), repo: s("owner/name (optional)") }, ["query"])),
   tool("conversation_search", "Search what was said in this user's EARLIER conversations with you (other chats, previous days). Use it when they refer to something from before that is not in this chat.", obj({ query: s("what to look for"), count: { type: "number", description: "how many passages, default 4" } }, ["query"])),
+  tool("image_edit", "Edit a picture on your computer: ops = resize{width,height?}, crop{box}, rotate{degrees}, flip{axis}, filter{name}, text{text,xy}.", obj({ path: s("picture file"), ops: { type: "array", items: { type: "object" } }, out: s("new file; empty = over the same one") }, ["path", "ops"])),
+  tool("av_edit", "Edit sound or video on your computer: ops = trim{start,seconds}, scale{width}, extract_audio, mute, speed{factor}, volume{factor}.", obj({ path: s("sound or video file"), ops: { type: "array", items: { type: "object" } }, out: s("new file") }, ["path", "ops", "out"])),
   tool("view_image", "LOOK at a picture (a public URL, or a file in the VM) with your own vision and get what it shows, or an answer to your question about it.", obj({ url: s("public picture URL"), path: s("a picture file in the VM"), question: s("what to look for (optional)"), cwd: s("working directory for path") })),
   tool("view_video", "LOOK at a video that is a file in the VM with your own vision: it reads frames spread over the video, in order, and tells what happens.", obj({ path: s("a video file in the VM"), question: s("what to look for (optional)"), frames: { type: "number", description: "frames to read, 2-8, default 4" }, cwd: s("working directory") }, ["path"])),
   tool("schedule_list", "List this user's scheduled tasks.", obj({})),
@@ -618,6 +623,10 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
     }
     if (name === "conversation_search") {
       return clip(await (await host()).conversations(String(ctx.chatId), String(a.query || ""), Number(a.count) || 4, ctx.db));
+    }
+    if (name === "image_edit" || name === "av_edit") {                    // one command on this model's computer (Sham 1's own host runs its own before it gets here)
+      const { mediaEditCommand } = await import("@/lib/mediaEdit");
+      return await shamRunTool({ ...call, function: { name: "computer_run", arguments: JSON.stringify({ command: mediaEditCommand(name, a) }) } }, ctx, approved);
     }
     if (name === "view_image") {
       const q = String(a.question || "") || "صف ما تراه في هذه الصورة بدقة، وانقل أي نص ظاهر فيها.";

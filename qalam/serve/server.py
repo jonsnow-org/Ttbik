@@ -51,7 +51,7 @@ SAFE_TOOLS = frozenset({"plan", "think", "delegate", "file_read", "web_search", 
 # Tools that run in the USER's own places (their computer, browser, repositories): never on this host. When Qalam calls one the site offered, this server stops and hands the
 # call back; the site runs it with that user's permissions and sends the result to go on from.
 EXTERNAL_TOOLS = frozenset({"computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file",
-                            "computer_handoff", "memory_save", "ask_user"})
+                            "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit"})
 MAX_STATE = 6000          # ids of a paused answer the site may send back
 
 class _Handed(Exception):

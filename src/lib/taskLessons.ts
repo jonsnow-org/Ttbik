@@ -100,6 +100,27 @@ export async function recallLesson(chatId: number | string, model: string, reque
   }
 }
 
+export const prefLine = (preferences: string[]): string => (preferences.length ? `تفضيلاتي المحفوظة: ${preferences.slice(0, 3).join("؛ ")}.` : "");
+export const pendingLine = (request: string): string => (request ? `مهمة سابقة لم تكتمل: «${request.slice(0, 120)}».` : "");
+
+/** The unfinished task of the last day (the prospective layer): what «أكمل» means when the chat has moved on. */
+export async function recallPending(chatId: number | string, model: string, db: Db = sqlDb(), now = Date.now()): Promise<string> {
+  try {
+    await table(db);
+    const rows = await db.query<{ request: string; ok: boolean; created_at: Date | string }>(`SELECT request, ok, created_at FROM model_task_memory WHERE chat_id=$1 AND model=$2 ORDER BY id DESC LIMIT 1`, String(chatId), model);
+    const last = rows[0];
+    return last && !last.ok && now - new Date(last.created_at).getTime() < 86_400_000 ? pendingLine(last.request) : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Everything this model remembers that bears on this request, above it: preferences, the unfinished task, its experience of similar ones. */
+export async function withMemory(chatId: number | string, model: string, request: string, preferences: string[] = [], db?: Db): Promise<string> {
+  const lines = [prefLine(preferences), await recallPending(chatId, model, db), await recallLesson(chatId, model, request, db)].filter(Boolean);
+  return lines.reduceRight((below, line) => withLesson(line, below), request);
+}
+
 /** «انسَ معلوماتي» takes the experience too. */
 export async function forgetTasks(chatId: number | string, db: Db = sqlDb()): Promise<void> {
   try { await table(db); await db.exec(`DELETE FROM model_task_memory WHERE chat_id=$1`, String(chatId)); } catch { /* nothing stored */ }
