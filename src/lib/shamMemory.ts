@@ -282,6 +282,7 @@ export async function forgetMemory(chatId: number | string, db: Db = prismaDb): 
   try {
     await ensureTables(db);
     await db.exec(`DELETE FROM sham_chat_memory WHERE chat_key=$1 OR chat_key LIKE $2`, key, key + "|%");
+    await (await import("@/lib/taskLessons")).forgetTasks(chatId, db);
     await db.exec(`DELETE FROM sham_user_facts WHERE chat_key=$1 OR chat_key=$2 OR chat_key=$3`, key, modelMemoryKey(chatId, "v1"), modelMemoryKey(chatId, "v2"));
     // the chat list goes too (its turns are gone); the table may not exist yet, which is fine
     try {
