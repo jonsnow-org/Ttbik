@@ -76,6 +76,9 @@ export function stripSpeakerLabel(text: string): string {
   return String(text || "").replace(/^\s*(?:شام(?:\s*برو)?|sham(?:\s*pro)?)\s*[:：]\s*/i, "");
 }
 
+/** The longest answer (or call) one non-streamed step writes after it has a tool result to read. */
+export const SHAM_AFTER_TOOL_TOKENS = 700;
+
 /** The last failure says the host itself was unreachable (tunnel or server down), not that the model answered badly or slowly. */
 export const hostAway = (why: string): boolean => /HTTP (502|503|530) on (submit|result)|fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET/i.test(why);
 
@@ -765,8 +768,11 @@ async function shamAgentRunInner(opts: {
     // A step that has tool results to read (a file, a command's output) takes this CPU host well over 90 s; cutting it there also left the cut call running on
     // the host, so every retry queued behind it (live 2026-12-29: the github code edit died after eleven such steps).
     const stepWait = opts.askMs ?? (messages.some((m) => (m as { role?: string }).role === "tool") ? 180000 : 90000);
+    // The step is not streamed: asked for up to 4,096 tokens, an answer about a file never came back before its limit on this CPU (a few tokens a second;
+    // live 2026-12-29/30: every «analyse this file» ended «no answer in time»). After a tool result the step writes at most this much.
+    const stepNew = messages.some((m) => (m as { role?: string }).role === "tool") ? Math.min(maxNew, SHAM_AFTER_TOOL_TOKENS) : maxNew;
     let askT = Math.min(stepWait, left() - 1000);        // what this call was really given (the leg's budget may be what limits it)
-    let reply = await stepAsk(prompt, maxNew, askT, toolsNow);
+    let reply = await stepAsk(prompt, stepNew, askT, toolsNow);
     if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
     // every Studio is on other people's work: the request WAITS in line (the user sees the position, never "busy") and is asked again; out of time it moves to the next background leg
     for (let q = 1; (reply?.type === "busy" || reply?.type === "loading") && left() > 14000 && q <= 12; q++) {
@@ -774,7 +780,7 @@ async function shamAgentRunInner(opts: {
       opts.onEvent?.("info", info || `⏳ طلبك في الدور وسيبدأ تلقائياً (محاولة ${q})`);
       opts.onStep?.({ type: "queue", text: info || `في الدور (محاولة ${q})` });
       await new Promise((res) => setTimeout(res, process.env.NODE_ENV === "test" ? 0 : 4000 + Math.floor(Math.random() * 3000)));
-      reply = await stepAsk(prompt, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
+      reply = await stepAsk(prompt, stepNew, Math.min(stepWait, left() - 1000), toolsNow);
     }
     if (opts.continuable && (reply?.type === "busy" || reply?.type === "loading") && (!opts.resume || used.length > 0 || steps > 0)) return { kind: "more", messages, used, steps };
     // The model's host is not there (its free studio restarts itself every few hours and takes ~15 minutes to come back at a NEW address: HTTP 530 from the old
@@ -784,7 +790,7 @@ async function shamAgentRunInner(opts: {
       while (!reply && hostAway(shamLastFailure()) && left() > 45000) {
         await new Promise((res) => setTimeout(res, process.env.NODE_ENV === "test" ? 0 : 30000));
         if (await isStopped()) return { kind: "stopped", used, steps };
-        reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+        reply = await stepAsk(prompt, stepNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
       }
       if (!reply) return { kind: "more", messages, used, steps };
     }
@@ -809,7 +815,7 @@ async function shamAgentRunInner(opts: {
     }
     if (reply.type === "tool_call_error" && left() > 6000) {
       opts.onEvent?.("info", "استدعاء الأداة لم يجتز فحص الصيغة؛ طلبت من شام تصحيحه ولم أنفّذ شيئاً.");
-      const retry = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\n[تصحيح من المحرك] لم يُنفّذ أي استدعاء. أعد بناء استدعاء واحد لأداة موجودة في القائمة بصيغة JSON صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
+      const retry = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\n[تصحيح من المحرك] لم يُنفّذ أي استدعاء. أعد بناء استدعاء واحد لأداة موجودة في القائمة بصيغة JSON صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, stepNew, Math.min(stepWait, left() - 1000), toolsNow);
       if (retry) reply = retry;
     }
     if (reply.type === "tool_call_error") return { kind: "text", text: await plainFallback(), used, steps: steps + 1 };
@@ -887,7 +893,7 @@ async function shamAgentRunInner(opts: {
       if (!p.calls.length && brokenCallAttempt(p.text)) problems.push("الصيغة غير صحيحة (JSON مكسور أو أداة غير محمّلة).");
       const note = problems.length ? shamCorrectionNote(problems) : !p.calls.length && codeNotTried(p.text, messages, toolsNow) ? SHAM_CODE_NOTE : "";
       if (!note) break;
-      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 600)}\n${note}\nشام:`, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
+      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 600)}\n${note}\nشام:`, stepNew, Math.min(stepWait, left() - 1000), toolsNow);
       if (!again || (again.type !== "text" && again.type !== "tool_calls")) break;
       text = String(again.text || "");
       p = unpackToolReply(again, toolsNow);
@@ -897,7 +903,7 @@ async function shamAgentRunInner(opts: {
     // («this exact call already ran» is a notice, not a tool failure: live 2026-12-29 the model then wrote the right answer and this branch threw it away and asked for the call again)
     if (lastMsg?.role === "tool" && /^error/i.test(String(lastMsg.content || "")) && !/^error: this exact call already ran/.test(String(lastMsg.content || "")) && !p.calls.some((c) => !validateShamCall(c, toolsNow)) && recoveries < 2 && left() > 10000) {
       recoveries++;
-      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 300)}\n[تصحيح من المحرك] الأداة أعادت خطأً (انظر نتيجة الأداة أعلاه). أعد الاستدعاء بمعاملات صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(stepWait, left() - 1000), toolsNow);
+      const again = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\nشام: ${text.slice(0, 300)}\n[تصحيح من المحرك] الأداة أعادت خطأً (انظر نتيجة الأداة أعلاه). أعد الاستدعاء بمعاملات صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, stepNew, Math.min(stepWait, left() - 1000), toolsNow);
       if (again && (again.type === "text" || again.type === "tool_calls")) { text = String(again.text || ""); p = unpackToolReply(again, toolsNow); }
     }
     if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
