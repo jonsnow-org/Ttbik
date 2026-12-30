@@ -50,6 +50,7 @@ _LOCK = threading.RLock()
 
 
 def _note(step: str) -> None:
+    print(f"browser: {step[:200]}", flush=True)      # the host publishes these lines: where an install stops can be read from outside (live 2026-12-30)
     with _LOCK:
         STATE["steps"] = (STATE["steps"] + [step[:240]])[-30:]
 

@@ -815,6 +815,15 @@ def _log_hits() -> list:
         return []
 
 
+def hub_browser_log() -> list:
+    """The hub browser's install steps (browser_computer prints them), the only part of the hub's log that goes to the public record."""
+    try:
+        lines = (WORK.parent / "computer.log").read_text(errors="ignore").splitlines()
+        return [re.sub(r"[A-Za-z0-9_-]{32,}", "…", ln[:220]) for ln in lines if ln.startswith("browser: ")][-12:]
+    except OSError:
+        return []
+
+
 def _top_tail() -> list:
     """The busiest processes of the box right now, so a slow model can be explained from the public registry (2026-12-25: the Studio decoded at 1 s/token with load 4.0 and nobody could see what was using the CPUs)."""
     try:
@@ -1359,7 +1368,7 @@ def main() -> int:
                 except (OSError, ValueError):
                     shown["line_step"] = None
                 shown["line_note"] = LINE_NOTE["text"]
-            publish(url, "ready", force=not published, tail=json.dumps({"status": shown, "log": _log_hits()}, ensure_ascii=False))
+            publish(url, "ready", force=not published, tail=json.dumps({"status": shown, "log": hub_browser_log() if MODEL == "computer" else _log_hits()}, ensure_ascii=False))
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
