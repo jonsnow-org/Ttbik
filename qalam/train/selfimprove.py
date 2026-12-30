@@ -175,6 +175,32 @@ def build_domains(tok, cfg) -> dict[str, dict]:
     return out
 
 
+def add_vision(tok, cfg, domains: dict, step: int) -> None:
+    """Pictures in training (vision_data.py): the rows join the chat path; the held-out pictures are measured on their own (`vision_held`)."""
+    if SIZE == "tiny" or os.environ.get("QALAM_VISION", "1").strip() == "0":
+        return
+    import vision_data  # noqa: PLC0415
+    src = os.environ.get("QALAM_CODEC_DIR", "").strip()
+    try:
+        codec, why = vision_data.pinned_codec(STATE, Path(src) if src else None)
+        if codec is None:
+            say(f"vision: off ({why})")
+            return
+        train, held = vision_data.vision_rows(cfg, tok.encode, codec, seed=step)
+        train = [x for x in train if len(x[0]) <= SEQ]
+        held = [x for x in held if len(x[0]) <= SEQ]
+        if not train:
+            say("vision: no picture fit this round")
+            return
+        rows = pack(cfg, [x[0] for x in train], SEQ, loss_masks=[x[1] for x in train])
+        domains["chat"]["train"] = {k: torch.cat([v, rows[k]]) for k, v in domains["chat"]["train"].items()}
+        if held:
+            domains["vision"] = {"held": pack(cfg, [x[0] for x in held], SEQ, loss_masks=[x[1] for x in held])}
+        say(f"vision: {len(train)} picture rows ({why}), {len(held)} held out")
+    except Exception as exc:  # noqa: BLE001 - a download that failed costs this round its pictures, not the round
+        say(f"vision: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+
+
 def path_domains(tok, cfg, recs: dict) -> dict:
     """Reasoning, multi-step agent work and long context (think_data.py)."""
     import think_data  # noqa: PLC0415
@@ -352,6 +378,8 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     trained, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps, opt_box=box)
     before = {**before, "long": mean_loss(live, domains["long"]["held"])}       # recall of the fact hidden in a long document
     after = {d: mean_loss(trained, domains[d]["held"]) for d in before}
+    if "vision" in domains:
+        say(f"vision held-out loss {mean_loss(live, domains['vision']['held']):.3f} -> {mean_loss(trained, domains['vision']['held']):.3f}")
     worse = [d for d in before if not after[d] <= before[d] * MAX_WORSE]
     kept = n_steps > 0 and not worse
     start = step
@@ -431,6 +459,7 @@ def main() -> int:
     say(f"live weights at step {step}; building the data")
     domains = build_domains(tok, cfg)
     slices, guards = make_slices(domains)
+    add_vision(tok, cfg, domains, step)
     practise_round(live, cfg, tok, domains, step)
     before = {d: mean_loss(live, domains[d]["held"]) for d in DOMAINS}
     tool_acc_before = tool_id_accuracy(live, cfg, domains["tools"]["held_items"])
