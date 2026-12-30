@@ -1,0 +1,72 @@
+"""Sham 1's own agent: one decision at a time (owner 2026-12-30: model logic lives in the model's own code, and no model is mixed with another).
+
+The site is only the hand: it runs the tool this code asks for (with the user's own permissions) and sends the result back. Everything that decides what Sham 1 does is
+here: the tools it is shown, the exact tokens it reads (built by the SAME function its training examples are built with, so run time = training), how its call is read,
+and what happens when the call is unreadable or repeats one that just failed.
+
+    step(model_write, encode, decode, user, steps, offered) -> {"type": "call", "name", "arguments"} | {"type": "final", "text"} | {"type": "stuck", "text"}
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from sham_toolcall import CLOSE_TAG, OPEN_TAG, repair_call
+from sham_tools_data import build_tool_example
+
+# the tools Sham 1 is shown at run time; the training distractors are drawn over every tool, so any subset in this layout is familiar
+CORE_TOOLS = ("web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file",
+              "memory_save", "ask_user")
+MAX_STEPS = 8
+_CALL = re.compile(re.escape(OPEN_TAG) + r"(.*?)" + re.escape(CLOSE_TAG), re.S)
+
+
+def prompt_ids(encode, user: str, steps: list, offered: list) -> list[int]:
+    """What the model reads before it writes its next move: the training layout itself (build_tool_example with no answer yet)."""
+    triples = [(s["name"], s.get("arguments") or {}, str(s.get("result", ""))) for s in steps]
+    return build_tool_example(encode, user, triples, "", offered=list(offered))[0]
+
+
+def read_move(text: str, offered) -> dict:
+    """The model's own words -> a call, a final answer, or why the call cannot be run."""
+    if OPEN_TAG not in text:
+        answer = text.strip()
+        return {"type": "final", "text": answer} if answer else {"type": "invalid", "reason": "empty"}
+    found = _CALL.search(repair_call(text))
+    if not found:
+        return {"type": "invalid", "reason": "unreadable call"}
+    try:
+        body = json.loads(found.group(1).strip())
+        name, args = body["name"], body.get("arguments") or {}
+    except (ValueError, TypeError, KeyError):
+        return {"type": "invalid", "reason": "unreadable call"}
+    if name not in offered:
+        return {"type": "invalid", "reason": f"no such tool: {str(name)[:60]}"}
+    if not isinstance(args, dict):
+        return {"type": "invalid", "reason": "arguments must be an object"}
+    return {"type": "call", "name": name, "arguments": args}
+
+
+def _repeats_a_failure(move: dict, steps: list) -> bool:
+    return any(s["name"] == move["name"] and (s.get("arguments") or {}) == move["arguments"] and str(s.get("result", "")).lstrip().lower().startswith("error")
+               for s in steps)
+
+
+def step(model_write, encode, user: str, steps: list, offered=None, attempts: int = 3) -> dict:
+    """`model_write(ids, temperature) -> str` writes until it closes a call or ends its answer. An unreadable call, or the very call that just failed, is not run:
+    the model writes again with more freedom, so it tries another way. Nothing is added to what it reads (training never showed such a note)."""
+    offered = [n for n in (offered or CORE_TOOLS) if n in CORE_TOOLS]
+    if len(steps) >= MAX_STEPS:
+        offered_now: list = []                        # out of moves: it must answer in words from what it has
+    else:
+        offered_now = offered
+    ids = prompt_ids(encode, user, steps, offered)
+    why = ""
+    for i in range(max(1, attempts)):
+        move = read_move(model_write(ids, 0.2 + 0.35 * i), offered_now)
+        if move["type"] == "final":
+            return move
+        if move["type"] == "call" and not _repeats_a_failure(move, steps):
+            return move
+        why = move.get("reason") or "it repeats a call that failed"
+    return {"type": "stuck", "text": why}
