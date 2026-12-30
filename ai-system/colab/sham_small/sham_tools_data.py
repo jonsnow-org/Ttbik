@@ -347,8 +347,8 @@ def synthetic_examples(text_ids_fn, rng: random.Random, n: int = 200, **kw) -> l
 def _with_offered(text_ids_fn, rng: random.Random, spec, max_len: int, **kw) -> tuple[list[int], list[int]]:
     """One case with the tool list the engine would show: the tools it uses plus a few others (the model must CHOOSE), as many as the window holds."""
     used = list(dict.fromkeys(st[0] for st in spec[1] if st[0] in TOOL_SPECS))
-    others = rng.sample([t for t in TOOL_SPECS if t not in used], 3)
-    for extra in (3, 1, 0):
+    others = rng.sample([t for t in TOOL_SPECS if t not in used], 8)      # the engine offers Sham 1 about ten tools (SHAM1_CORE_TOOLS)
+    for extra in (8, 3, 1, 0):
         names = list(dict.fromkeys(used + others[:extra]))
         rng.shuffle(names)
         ex = build_tool_example(text_ids_fn, *spec, offered=names or None, **kw)
