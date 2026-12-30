@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://scenarios-travelling-tooth-limiting.trycloudflare.com", "t": 1798616472, "started": 1798611387, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798616493, "started": 1798616487, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
