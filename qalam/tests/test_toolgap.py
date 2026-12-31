@@ -72,6 +72,6 @@ def test_nothing_nova_or_sham_pro_have_is_missing_here_except_the_media_alias():
             names |= set(re.findall(r'tool\("([a-z_0-9]+)"', p.read_text(encoding="utf-8")))
     if not names:                                                       # the sources are not in this checkout (a Qalam-only checkout): nothing to compare
         return
-    alias = {"make_media": "generate_image", "github_ci": "github_ci_status", "github_prs": "github_list_prs"}   # Qalam spells these differently (own names, more precise)
+    alias = {"make_media": "generate_image", "generate_media": "generate_image", "github_ci": "github_ci_status", "github_prs": "github_list_prs"}   # Qalam spells these differently (own names, more precise)
     missing = [n for n in sorted(names) if n not in tools.REGISTRY and alias.get(n) not in tools.REGISTRY]
     assert missing == [], missing
