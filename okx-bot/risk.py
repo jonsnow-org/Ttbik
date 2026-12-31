@@ -338,8 +338,8 @@ RESMOM_CAP = 0.012                   # stop risk of all its positions together
 RESMOM_MIN_CONTRACT_RISK = 0.005     # the smallest exchange order may risk up to this
 RESMOM_MAX_POSITIONS = 8
 RESMOM_MIN_ROOM = 0.01               # USDT
-# The other Auto perpetual methods run at 80% of their calibrated risk budget. Trade learning can still reduce
-# an individual strategy after weak realized outcomes; the shared portfolio caps remain authoritative.
+# The dedicated resmom sleeve is filled first; other Auto perps run at 80% of their calibrated risk budget.
+# Account-specific trade learning can still reduce individual methods; shared portfolio caps remain authoritative.
 EXISTING_AUTO_RISK_SCALE = 0.8
 
 

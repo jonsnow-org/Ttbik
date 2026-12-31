@@ -184,6 +184,30 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
                                        entry=100, stop=90 if side == "long" else 110, tp=None, reason="x",
                                        opened_ts_ms=opened or self.now - 30 * 3_600_000)
 
+    async def test_dedicated_resmom_sleeve_is_processed_before_other_auto_methods(self):
+        events = []
+        self.d.strategies, self.d.weights = ["trend"], {"trend": 0.5}
+        sig = Signal("trend", BTC, "long", 100.0, 90.0, None, "test", self.now)
+
+        async def reserve_resmom(*args, **kwargs):
+            events.append("resmom")
+
+        async def open_regular(*args, **kwargs):
+            events.append("trend")
+            return False
+
+        async def noop(*args, **kwargs):
+            return
+
+        with patch.object(engine, "_open_resmom", reserve_resmom):
+            with patch.object(engine, "_open", open_regular):
+                with patch.object(engine.patient, "buy_step", noop):
+                    with patch.object(engine.patient, "grid_step", noop):
+                        await engine.process_user(
+                            self.store, self.md, self.notes, self.store.user(1), {"trend": [sig]}, self.d, self.now,
+                        )
+        self.assertEqual(events, ["resmom", "trend"])
+
     async def test_auto_opens_the_whole_book_at_tested_risk(self):
         pos = await self.run_user()
         self.assertEqual(len(pos), 8)

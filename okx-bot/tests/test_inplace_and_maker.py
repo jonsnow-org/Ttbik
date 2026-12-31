@@ -63,6 +63,22 @@ class InPlaceStrategyFixTests(unittest.TestCase):
         )
         self.assertEqual(ordered, ["deepdip", "copy", "momentum4h", "trend"])
 
+    def test_consumed_signal_bars_do_not_count_as_available_opportunities(self):
+        class SeenStore:
+            def seen(self, uid, strategy, inst, bar_ts):
+                return inst.endswith("-SEEN")
+
+        def signal(strategy, inst, ts):
+            return engine.Signal(strategy, inst, "long", 100.0, 95.0, None, "test", ts)
+
+        ordered = engine._auto_signal_order(
+            ["trend", "deepdip"],
+            {"trend": [signal("trend", "TREND-FRESH", 1)],
+             "deepdip": [signal("deepdip", "DEEPDIP-SEEN", 1)]},
+            SeenStore(), 7,
+        )
+        self.assertEqual(ordered, ["trend", "deepdip"])
+
 
     def test_inplace_parameters_match_validated_research(self):
         b4h = REGISTRY["breakout4h"]
