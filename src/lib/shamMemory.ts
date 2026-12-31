@@ -277,11 +277,23 @@ export async function shamFacts(chatId: number | string, db: Db = prismaDb, vari
 }
 
 /** «انسَ معلوماتي»: delete this chat's turns, facts and summary. */
+/** «انسَ معلوماتي» reaches the models' hosts too: each forgets the conversation ids it was given. Best effort, never longer than a few seconds per id. */
+export async function forgetOnHosts(ids: string[]): Promise<void> {
+  const S = await import("@/lib/shamStudio");
+  const unique = [...new Set(ids.filter(Boolean))].slice(0, 12);
+  for (const variant of ["v1", "v2"] as const) {
+    await Promise.all(unique.filter((id) => !id.includes("|") || id.includes(`|${variant}`)).map((id) => S.shamVariant.run(variant, () => S.shamMemoryForget(id, 8000)).catch(() => false)));
+  }
+}
+
 export async function forgetMemory(chatId: number | string, db: Db = prismaDb): Promise<boolean> {
   const key = chatKey(chatId);
   try {
     await ensureTables(db);
+    // the model keeps its own copy of each conversation under the key it was given (chat, or chat|model|thread): read those keys BEFORE the rows go, then ask the model to forget them
+    const held = await db.query<{ chat_key: string }>(`SELECT DISTINCT chat_key FROM sham_chat_memory WHERE chat_key=$1 OR chat_key LIKE $2`, key, key + "|%").catch(() => []);
     await db.exec(`DELETE FROM sham_chat_memory WHERE chat_key=$1 OR chat_key LIKE $2`, key, key + "|%");
+    if (process.env.NODE_ENV !== "test") await forgetOnHosts([key, ...held.map((r) => r.chat_key)]).catch(() => undefined);
     await (await import("@/lib/taskLessons")).forgetTasks(chatId, db);
     if (process.env.NODE_ENV !== "test") await (await import("@/lib/qalamHost")).qalamForget(String(chatId)).catch(() => false);   // what Qalam keeps itself
     await db.exec(`DELETE FROM sham_user_facts WHERE chat_key=$1 OR chat_key=$2 OR chat_key=$3`, key, modelMemoryKey(chatId, "v1"), modelMemoryKey(chatId, "v2"));
