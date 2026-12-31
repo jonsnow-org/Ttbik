@@ -22,6 +22,7 @@ export async function qalamActiveThread(chatId: number, db?: Db): Promise<string
 
 /** What the person sees when Qalam cannot answer: the truth, and nothing written by another model. */
 export function qalamFailureText(r: Extract<QalamAnswer, { ok: false }>, ar = true): string {
+  if (r.error.includes("does not see pictures")) return ar ? "قلم لا يرى الصور بعد: تدريب رؤيته لم يكتمل." : "Qalam does not see pictures yet: its sight is still in training.";
   if (r.status === 429) return ar ? "⏳ قلم مشغول برسالة أخرى الآن. أعد الإرسال بعد قليل." : "⏳ Qalam is busy with another message. Send again shortly.";
   if (r.status === 401) return ar ? "⚠️ قلم: مفتاح الخادم غير متطابق." : "⚠️ Qalam: the host key does not match.";
   return ar ? `⚠️ تعذّر الوصول إلى خادم قلم الآن (${r.error}). لم يُرسل طلبك إلى أي نموذج آخر.` : `⚠️ Qalam's host cannot be reached right now (${r.error}). Your message was not sent to any other model.`;
@@ -32,7 +33,7 @@ export const QALAM_LOADING_NOTICE = "⏳ قلم يحمّل آخر نقطة تد�
 export type QalamTurnResult = { text: string; ok: boolean; step: number | null; totalMs: number };
 
 /** Runs Qalam's own server on `text` and records the answer in the run's task rows and in the chat. Never throws. */
-export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: string; threadId: string | null; db?: Db }): Promise<QalamTurnResult> {
+export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: string; threadId: string | null; db?: Db; image?: string }): Promise<QalamTurnResult> {
   const { taskEvent, taskStatus } = await import("@/lib/coderTasks");
   const db = a.db;
   const t0 = Date.now();
@@ -43,7 +44,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     // Qalam's own open chat so far: its server puts these turns in front of the message, the way its training shows a conversation
     const open = a.threadId || (await qalamActiveThread(a.chatId, db));
     const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
-    r = qalamToolsOn()
+    r = qalamToolsOn() && !a.image                                                 // a picture question is answered from the picture, not with tools
       ? await qalamWithHands((await import("@/lib/taskLessons").then((L) => L.withMemory(a.chatId, "qalam", a.text))).slice(0, 4000), { history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
           exec: async (name, args) => {
             used.push(name);
@@ -55,7 +56,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
           },
           onTool: (name) => { void taskEvent(a.runId, "tool", name, tdb(db)).catch(() => null); },
         })
-      : await qalamChat(a.text.slice(0, 4000), { history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
+      : await qalamChat(a.text.slice(0, 4000), { image: a.image, history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
   } catch (e) {
     r = { ok: false, status: 503, error: String((e as Error)?.message || e).slice(0, 160) };
   }

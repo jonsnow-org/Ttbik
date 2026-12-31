@@ -63,6 +63,9 @@ class _Handed(Exception):
         self.name, self.arguments = name, args          # not `.args`: an exception turns that into a tuple of keys
 
 
+NO_SIGHT = "Qalam does not see pictures yet (its sight is still in training)"
+
+
 class Engine:
     def __init__(self) -> None:
         self.lock = threading.Lock()          # guards loading / refreshing / unloading the weights only, held for a moment, never during an answer
@@ -162,6 +165,31 @@ class Engine:
             finally:
                 self.lock.release()
 
+    def see(self, cfg, image_b64: str) -> list[int]:
+        """A user's picture as Qalam's own picture codes, laid out as its vision training shows them (short side 176, centre 128x128, the pinned codec).
+        Off until QALAM_VISION=1: an untrained eye would only invent what it sees."""
+        if os.environ.get("QALAM_VISION") != "1":
+            raise ValueError(NO_SIGHT)
+        import base64, io  # noqa: PLC0415, E401
+        import torch  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+        from qalam.image_codec import ImageCodec  # noqa: PLC0415
+        from qalam.media import image_layout  # noqa: PLC0415
+        pin = STATE / "image_codec_pinned.pt"                          # the SAME codec the training rows were written with; never replaced
+        if not pin.exists():
+            self._download("image_codec_pinned.pt", pin)
+        blob = torch.load(pin, map_location="cpu", weights_only=True)
+        codec = ImageCodec(**blob["args"])
+        codec.load_state_dict(blob["model"])
+        codec.eval()
+        im = Image.open(io.BytesIO(base64.b64decode(image_b64.split(",")[-1]))).convert("RGB")
+        k = 176 / min(im.size)
+        im = im.resize((max(176, round(im.width * k)), max(176, round(im.height * k))), Image.BICUBIC)
+        x, y = (im.width - 128) // 2, (im.height - 128) // 2
+        t = torch.frombuffer(bytearray(im.crop((x, y, x + 128, y + 128)).tobytes()), dtype=torch.uint8).view(128, 128, 3).permute(2, 0, 1)
+        codes = codec.encode(t.float().unsqueeze(0) / 127.5 - 1.0)[0]
+        return image_layout(cfg, codes).ids.tolist()
+
     def _batcher(self, model):
         """One scheduler per loaded model: the answers being written at the same moment are decoded in ONE forward pass per token (qalam/batching.py)."""
         from qalam.batching import QalamBatcher  # noqa: PLC0415
@@ -225,7 +253,7 @@ class Engine:
         return reply, written[0], used, None
 
     # ---- one answer
-    def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None, history: list | None = None, offered: list | None = None, resume: dict | None = None) -> dict:
+    def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None, history: list | None = None, offered: list | None = None, resume: dict | None = None, image: str | None = None) -> dict:
         if not self.slots.acquire(timeout=1):
             return {"ok": False, "status": 429, "error": f"busy: Qalam is answering {SLOTS} others"}
         with self.lock:
@@ -238,6 +266,8 @@ class Engine:
             import torch  # noqa: PLC0415
             ids = tok.encode(dated(text))
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
+            if image and not resume:
+                ids = self.see(model.cfg, image) + ids                                  # USER <picture> question ASSISTANT
             ids = with_history(model.cfg, tok.encode, history or [], ids, min(2048, model.cfg.max_seq - max_new - 3))
             t1 = time.time()
             names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS
@@ -327,7 +357,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(401, {"ok": False, "error": "unauthorized"})
         try:
             n = int(self.headers.get("content-length", "0"))
-            body = json.loads(self.rfile.read(min(n, 65536)).decode("utf-8") or "{}")
+            body = json.loads(self.rfile.read(min(n, 4_000_000 if n > 65536 else 65536)).decode("utf-8") or "{}")
         except Exception:  # noqa: BLE001
             return self._send(400, {"ok": False, "error": "bad json"})
         text = str(body.get("text", ""))[:4000]
@@ -338,7 +368,8 @@ class H(BaseHTTPRequestHandler):
         top_p = max(0.05, min(float(body.get("top_p", 0.9)), 1.0))
         seed = int(body["seed"]) if isinstance(body.get("seed"), int) else None
         r = ENGINE.chat(text, max_new, temperature, top_p, seed, body.get("history") if isinstance(body.get("history"), list) else None,
-                        body.get("tools") if isinstance(body.get("tools"), list) else None, body.get("resume") if isinstance(body.get("resume"), dict) else None)
+                        body.get("tools") if isinstance(body.get("tools"), list) else None, body.get("resume") if isinstance(body.get("resume"), dict) else None,
+                        body.get("image") if isinstance(body.get("image"), str) else None)
         self._send(200 if r.get("ok") else int(r.get("status", 500)), r)
 
 
