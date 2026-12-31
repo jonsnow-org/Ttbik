@@ -52,7 +52,7 @@ class MathTests(unittest.TestCase):
         self.assertEqual((resmom.BETA_N, resmom.MOM_N, resmom.IVOL_N, resmom.PER_SIDE, resmom.KEEP_WITHIN, resmom.EVERY_DAYS),
                          (60, 28, 30, 4, 8, 7))
         self.assertEqual((risk.RESMOM_RISK, risk.RESMOM_CAP, risk.RESMOM_MIN_CONTRACT_RISK, risk.EXISTING_AUTO_RISK_SCALE),
-                         (0.0015, 0.012, 0.005, 0.6))
+                         (0.0015, 0.012, 0.005, 0.8))
         self.assertEqual(resmom.STRATEGY.risk_per_trade, risk.RESMOM_RISK)
         self.assertEqual((resmom.stop_distance(0.001), resmom.stop_distance(0.05), resmom.stop_distance(0.5)), (0.03, 3 * 0.05, 0.3))
 
@@ -262,7 +262,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen, [(3.0, "min_contract"), (0.0, "min_contract_too_risky")])
         self.assertEqual(self.notes.msgs, [])
 
-    async def test_existing_auto_methods_run_at_sixty_percent(self):
+    async def test_existing_auto_methods_run_at_eighty_percent(self):
         self.md.px[BTC] = 100.0
         strat = engine.REGISTRY["trend"]
 
@@ -275,7 +275,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
             return p["notional"]
 
         full = await used(1.0, 1)
-        self.assertAlmostEqual(await used(0.6, 2), 0.6 * full, places=6)
+        self.assertAlmostEqual(await used(0.8, 2), 0.8 * full, places=6)
         self.assertEqual(risk.existing_auto_scale("trend", False), 1.0)
         self.assertEqual(risk.existing_auto_scale("manual", True), 1.0)
 

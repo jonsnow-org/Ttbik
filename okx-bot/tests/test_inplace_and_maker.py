@@ -37,7 +37,6 @@ class ThreeAutoSubModesCoverageTests(unittest.IsolatedAsyncioTestCase):
             for btc in (btc_up, btc_down):
                 d = regime.choose(
                     btc, 1, 1, 1, 1, 1,
-                    pro_probation=True,
                     indicator_signals=1, breakout_signals=1, volume_signals=1,
                     momentum_x_signals=1, trend_x_signals=1, breakout_alt_signals=1,
                     deepdip_signals=1, wgrid_signals=1,
@@ -57,6 +56,14 @@ class ThreeAutoSubModesCoverageTests(unittest.IsolatedAsyncioTestCase):
 
 
 class InPlaceStrategyFixTests(unittest.TestCase):
+    def test_scarce_signal_methods_get_first_access_to_auto_capacity(self):
+        ordered = engine._auto_signal_order(
+            ["trend", "copy", "deepdip", "momentum4h"],
+            {"trend": [1, 2, 3, 4], "copy": [1, 2], "deepdip": [1], "momentum4h": [1, 2, 3]},
+        )
+        self.assertEqual(ordered, ["deepdip", "copy", "momentum4h", "trend"])
+
+
     def test_inplace_parameters_match_validated_research(self):
         b4h = REGISTRY["breakout4h"]
         balt = REGISTRY["breakout_alt"]

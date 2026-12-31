@@ -17,7 +17,7 @@ AUTO_MAX_OPEN_POSITIONS = 16
 # Fixed stop risk per Auto trade as a share of the whole account, instead of sleeve share x method risk.
 # Performance-weighted fixed stop risk per Auto trade (RESEARCH.md 2026-12-31):
 # shifts budget toward proven multi-window winners while throttling high-frequency breakout1h;
-# shared portfolio risk (3%), daily loss (5%), kill switch (15%), leverage (3x) and EXISTING_AUTO_RISK_SCALE (0.6) are unchanged.
+# shared portfolio risk (3%), daily loss (5%), kill switch (15%), leverage (3x) and EXISTING_AUTO_RISK_SCALE (0.8) is the updated Auto deployment factor.
 AUTO_FIXED_RISK = {
     "trend": 0.007,
     "lottery": 0.0015,
@@ -338,9 +338,9 @@ RESMOM_CAP = 0.012                   # stop risk of all its positions together
 RESMOM_MIN_CONTRACT_RISK = 0.005     # the smallest exchange order may risk up to this
 RESMOM_MAX_POSITIONS = 8
 RESMOM_MIN_ROOM = 0.01               # USDT
-# The other Auto methods run at 60% of their risk to make room for the sleeve. A multiplier, so it composes with
-# whatever base risk those methods have.
-EXISTING_AUTO_RISK_SCALE = 0.6
+# The other Auto perpetual methods run at 80% of their calibrated risk budget. Trade learning can still reduce
+# an individual strategy after weak realized outcomes; the shared portfolio caps remain authoritative.
+EXISTING_AUTO_RISK_SCALE = 0.8
 
 
 def existing_auto_scale(strategy_id: str, auto: bool) -> float:

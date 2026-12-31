@@ -1656,6 +1656,23 @@ def _log_once_per_bar(store, uid: int, kind: str, inst: str, bar_ts: int, event:
     store.log(uid, event, detail)
 
 
+def _auto_signal_order(strategy_ids: list[str], sigs: dict) -> list[str]:
+    """Give scarce signal methods first access to shared Auto slots and stop-risk budget.
+
+    Frequent methods previously consumed capacity in fixed decision order before rarer methods
+    such as DeepDip and the expanded sleeves were visited. Stable tie-breaking preserves the
+    existing decision order when two methods have the same number of opportunities.
+    """
+    order = {sid: index for index, sid in enumerate(strategy_ids)}
+    return sorted(
+        strategy_ids,
+        key=lambda sid: (
+            len(sigs.get(sid, []) or []) if sid in REGISTRY else math.inf,
+            order[sid],
+        ),
+    )
+
+
 def _grid_floor_fits(amount: float, need: float, lev: int, dist: float, portfolio_budget: float) -> bool:
     """A small account may run the exchange-minimum short grid when its stop costs no more than FLOOR_RISK of the amount."""
     return need * lev * (dist + max(0.0032, gridbot.FEE * 4)) <= min(amount * gridbot.FLOOR_RISK, portfolio_budget)
@@ -2446,6 +2463,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         decision = await auto_decision_for_account(store, md, decision, sigs, u, open_pos, live, now_ms)
     strat_ids = decision.strategies if is_auto(u) else [u["strategy"]]
     if is_auto(u):
+        strat_ids = _auto_signal_order(strat_ids, sigs)
         if smart:
             lev_on = u["strategy"] == "auto"
             decision.why_ar += " اختار البوت الآن: " + ("برافعة (اتجاه واضح)." if lev_on else "بلا رافعة (الاتجاه غير واضح).")
