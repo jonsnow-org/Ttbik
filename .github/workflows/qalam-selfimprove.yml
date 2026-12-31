@@ -83,8 +83,10 @@ jobs:
         working-directory: qalam
         env:
           QALAM_STATE: /tmp/qalam_state
+          # owner 2026-12-31: the full size (142M). The saved 38M model is widened once, answering the same (grow.py); a copy of it stays in the release (ckpt_small.pt).
+          QALAM_SIZE: base
           QALAM_CODEC_DIR: /tmp/qalam_codec
-          QALAM_BUDGET_MIN: ${{ inputs.budget_min || '200' }}
+          QALAM_BUDGET_MIN: ${{ inputs.budget_min || '150' }}        # the full size spends about 50 minutes measuring before and again after
           QALAM_ARTICLES: ${{ inputs.articles || '3000' }}
           QALAM_PER_TOOL: ${{ inputs.per_tool || '24' }}
           # Ledger of 75 rounds (read 2026-12-27): copies of 1000-1500 steps merged 19 of 23 times, copies of 2000+ steps 3 of 31 (a longer copy
@@ -104,7 +106,7 @@ jobs:
           [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
           gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of Qalam (weights, tokenizer, progress, ledger). Written by .github/workflows/qalam-selfimprove.yml; never edit by hand."
           cd /tmp/qalam_state
-          for f in frozen_held.json image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
+          for f in ckpt_small.pt frozen_held.json image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
 
       - name: Backup the state as a run artifact
