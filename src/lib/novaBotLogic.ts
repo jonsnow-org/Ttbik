@@ -27,7 +27,6 @@ import { mediaRouteNeeded as shamMediaProbe } from "@/lib/coderMediaFast";
 setShamMediaProbe(shamMediaProbe);      // the control plane hands Sham the cheap "is this a media request?" pre-check (Sham modules never import Nova's)
 import { tierFor } from "@/lib/coderAuth";
 import { telegramPhoto } from "@/lib/coderSections";
-import { saveLesson, teachCommand } from "@/lib/modelLessons";
 import { isPlatformOwner } from "@/lib/platformOwner";
 
 // Recognized the same way as every other bot template on this platform
@@ -1019,29 +1018,15 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
       // Nova's backend stays off, but this bot now speaks with Sham (the owner's own model on ModelScope) when the Studio is configured
       const text = typeof update.message.text === "string" ? update.message.text.trim() : "";
       const chatId = update.message.chat.id;
-      const lesson = teachCommand(String(update.message.caption || ""));
-      const media = update.message.photo?.length ? { kind: "image" as const, id: update.message.photo[update.message.photo.length - 1].file_id }
-        : update.message.voice || update.message.audio ? { kind: "audio" as const, id: (update.message.voice || update.message.audio)!.file_id } : null;
-      if (lesson && media) {
-        if (!isPlatformOwner(String(update.message.from?.id || ""))) {
-          await bot.api.sendMessage(chatId, "تعليم النموذج من الصور والأصوات للمالك وحده.").catch(() => null);
-          return;
-        }
+      // A recording is carried to Sham 1 like a picture: the caption is its words, and only Sham's own code reads them (a lesson or a question)
+      const sound = update.message.voice || update.message.audio;
+      if (sound && !text && shamVariant.getStore() !== "v2") {
         if (!(await shamClaimUpdate(chatId, update.update_id))) return;
         later(async () => {
-          const say = (t: string) => bot.api.sendMessage(chatId, t).catch(() => null);
-          try {
-            const b64 = await downloadTelegramFileAsBase64(bot, media.id);
-            if (!b64) return void (await say("تعذّر تحميل الملف من تيليغرام."));
-            if (lesson.model === "qalam") {
-              const kept = await saveLesson("qalam", { kind: media.kind, b64, caption: lesson.caption });
-              return void (await say(kept ? "حُفظ الدرس لقلم، ويدخل جولته التالية حين يصير مرمّزه جاهزًا. تنبيه: أوزان قلم منشورة للعموم." : "لم يُحفظ: الملف أكبر من الحد."));
-            }
-            const answer = await shamVariant.run("v1", () => shamUnderstandMedia(media.kind, b64, "", 90000, 1, lesson.caption));
-            await say(answer.startsWith("error:") ? `لم يُحفظ الدرس لشام 1: ${answer.slice(6).trim().slice(0, 200)}` : "وصل الدرس إلى شام 1.");
-          } catch (error) {
-            await say(`لم يُحفظ الدرس: ${String((error as Error)?.message || error).slice(0, 200)}`);
-          }
+          const b64 = await downloadTelegramFileAsBase64(bot, sound.file_id).catch(() => null);
+          const owner = isPlatformOwner(String(update.message.from?.id || ""));
+          const answer = b64 ? await shamVariant.run("v1", () => shamUnderstandMedia("audio", b64, String(update.message.caption || ""), 90000, 1, owner ? "@owner" : "")) : "error: تعذّر تحميل الملف";
+          await bot.api.sendMessage(chatId, answer.replace(/^error:\s*/, "تعذّر: ").slice(0, 3800) || "لم يُجب شام.").catch(() => null);
         });
         return;
       }
@@ -1070,7 +1055,9 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
               await bot.api.sendMessage(chatId, "تعذّر تجهيز الصورة بصيغة مفهومة للنموذج.").catch(() => null);
               return;
             }
-            const answer = await shamUnderstandImage(image.slice(comma + 1), question);
+            const owner = variant !== "v2" && isPlatformOwner(String(update.message.from?.id || ""));   // who may teach: authentication is the transport's job
+            const bytes = image.slice(comma + 1);
+            const answer = owner ? await shamUnderstandImage(bytes, question, 90000, "@owner") : await shamUnderstandImage(bytes, question);
             if (answer.startsWith("error:")) {
               await bot.api.sendMessage(chatId, `تعذّر على ${variant === "v2" ? "شام v2" : "شام"} فهم الصورة عبر استوديوه المختار: ${answer.slice(6).trim().slice(0, 300)}`).catch(() => null);
               return;

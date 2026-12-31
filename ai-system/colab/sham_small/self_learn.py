@@ -210,6 +210,25 @@ def record_experience(question: str, hits: list[SearchHit], sources: str) -> dic
 
 
 MEDIA_KINDS = ("image", "audio", "video")
+_TEACH = re.compile(r"^/(?:علّم|علم|teach)(?:@\w+)?\s+([\s\S]+)$")
+PUBLIC_TOOLS = ("web_search", "fetch_page", "deep_research")     # what it reads of these is public: never chats, files or repositories
+
+
+def lesson_of(text: str) -> str | None:
+    """«/علّم وصف» sent with a picture or a recording -> the owner's words for it. The model reads this itself, whatever carried the message."""
+    m = _TEACH.match(str(text or "").strip())
+    cap = " ".join(m.group(1).split())[:300] if m else ""
+    return cap if len(cap) >= 4 else None
+
+
+def record_reading(task: str, steps: list[dict]) -> int:
+    """The public pages Sham's own agent read for this task go into its learning queue (same guards, daily cap and never-twice rule as its web questions)."""
+    kept = 0
+    for s in steps:
+        out = str(s.get("result") or "")
+        if str(s.get("name")) in PUBLIC_TOOLS and len(out) >= 200 and not out.lstrip().lower().startswith("error"):
+            kept += bool(record_experience(task[:300], [SearchHit(title=str(s["name"]), body=out[:900])], out[:900]).get("queued"))
+    return kept
 
 
 def record_media_experience(kind: str, description: str, media_ids: list[int] | None = None, *,

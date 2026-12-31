@@ -1065,6 +1065,12 @@ def sham1_agent(body_json: str) -> str:
             if model is None:
                 return _busy()
             move = sham_one_agent.step(writer(model), tok.encode, user, steps, body.get("offered"))
+        if steps:                              # what it just read on the public web becomes part of what it learns from
+            try:
+                import self_learn
+                self_learn.record_reading(user, steps[-1:])
+            except Exception as exc:  # noqa: BLE001 - learning never stops an answer
+                print(f"reading not kept: {type(exc).__name__}", flush=True)
         if move.get("type") == "call" and str(move.get("name")) in ("computer_run", "computer_read", "computer_write", "computer_edit", "browser", "image_edit", "av_edit"):
             # its computer and browser are inside this host (sham_embedded_tools.py): the call runs here, in this user's own workspace, and the site is told what happened
             import sham_embedded_tools
@@ -1437,6 +1443,10 @@ def understand_media(kind: str, b64: str, question: str = "", teach: str = "", n
         return _json_notice("الملف غير صالح.")
     if not raw or len(raw) > max_upload_bytes():
         return _json_notice("الملف فارغ أو أكبر من الحد المسموح.")
+    if teach == "@owner":                       # an authenticated owner: whether this is a lesson is read here, in the model's own code
+        import self_learn
+        teach = self_learn.lesson_of(question) or ""
+        question = "" if teach else question
     if not _LOCK.acquire(timeout=_busy_wait()):
         return _busy()
     try:
