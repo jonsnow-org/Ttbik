@@ -9,6 +9,7 @@ ledger.jsonl: held-out SI-SDR (dB) and how many codes of each book the held-out 
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import random
@@ -59,7 +60,8 @@ def read_tar(url: str, folder: Path, limit: int, log=print, skip: int = 0) -> li
             if skip > 0:
                 skip -= 1
                 continue
-            data, rate = sf.read(tar.extractfile(member), dtype="float32")
+            # the archive is read as a stream, which cannot seek; the decoder needs to (2026-12-31: every audio session died here), so the one file is held in memory
+            data, rate = sf.read(io.BytesIO(tar.extractfile(member).read()), dtype="float32")
             x = resample(torch.from_numpy(data), rate)
             if x.numel() >= CLIP:
                 out.append((x * 32767).clamp(-32768, 32767).to(torch.int16))
