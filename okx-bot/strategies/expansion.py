@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
-from .base import Signal, Strategy, ema, true_ranges
+from statistics import median
+
+from .base import Signal, Strategy, adx, ema, true_ranges
 from .extra import FilteredTrend4H
 from .momentum import UNIVERSE, TimeSeriesMomentum4H
 
@@ -32,6 +34,7 @@ class WideMomentum4H(_CachedScan, TimeSeriesMomentum4H):
     id = "momentum4h_wide"
     instruments = WIDE_UNIVERSE
     max_positions = 4
+    ADX_MIN, EMA_N, STOP_K, TRAIL_K = 25.0, 200, 4.0, 5.0
 
 
 def wilder_atr(cs, n: int = 14) -> list[float]:
@@ -52,7 +55,7 @@ class HourlyBreakout(_CachedScan, Strategy):
     max_positions = 5
     btc_filter = True
     exchange_trail = True        # the trailing level itself is the resting stop, as in the test
-    ENTRY_N, EMA_N, ATR_N, STOP_K, TRAIL_K = 120, 200, 14, 4.0, 4.0
+    ENTRY_N, EMA_N, ATR_N, STOP_K, TRAIL_K, ADX_MIN, VOL_X = 120, 200, 14, 4.0, 6.0, 22.0, 1.3
 
     def signal_from(self, inst, cs):
         if len(cs) < self.EMA_N + 20:
@@ -65,6 +68,10 @@ class HourlyBreakout(_CachedScan, Strategy):
         else:
             return None
         if (last.c - ema([c.c for c in cs], self.EMA_N)) * sign <= 0:
+            return None
+        strength = adx(cs, self.ATR_N)
+        usual = median(c.vq for c in cs[-21:-1]) if len(cs) >= 21 else 0.0
+        if strength is None or strength < self.ADX_MIN or usual <= 0 or last.vq < self.VOL_X * usual:
             return None
         a = wilder_atr(cs, self.ATR_N)[-1]
         stop = last.c - sign * self.STOP_K * a

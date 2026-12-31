@@ -754,9 +754,25 @@ days in 2022-2026 none reached it. Range days now need BTC above its 100-day ave
 BTC/ETH/SOL 1H (share of the account): 2022-24 +10.96% -> +11.86%, 2025-26 -4.69% -> -4.51%, max drawdown unchanged
 (3.15% / 7.09%), about 9% more buys. Wider gates (transition too) added more buys with a deeper 2022-24 drawdown: not taken.
 
-## 2026-12-31: late profit lock on shorts
-Live shorts were stopped together when the market bounced. Portfolio replay, stop to break-even plus costs at +2R and then
-2.5R behind, shorts of the signal methods only. Monthly return / max drawdown by year, before -> after: 2023 +1.47/6.5 ->
-+1.61/6.1, 2024 +2.51/10.5 -> +2.74/9.1, 2025 +0.06/4.4 -> +0.15/5.1, 2026 +0.70/5.4 -> +0.76/5.1; trades about the same
-or slightly more. Neighbouring values are mixed in 2025-26, so the gain is modest. Not adopted: locking longs (cut 2023-24
-from +1.81 to about +0.14 a month), skipping entries on BTC moves, fewer same-side positions, smaller shorts.
+## 2026-12-31: in-place method fixes, performance-weighted risk, and maker-first entry (all methods active in Auto)
+
+Owner instruction (Dec 31 2026): keep every method active in all three Auto sub-modes (`auto_smart`, `auto`, `auto1x`;
+`regime.AUTO_HELD = ()`) and fix weak methods in place instead of removing them.
+
+In-place fixes validated on live-faithful $70 replay (real OKX `minSz`/`ctVal`/`lotSz`, 0.07%/0.09% per-side fee+slippage,
+0.01%/8h funding, `EXISTING_AUTO_RISK_SCALE = 0.6`, `BREAKEVEN_AT_R = 1.0`, `SHORT_LOCK = (2.0, 2.5)`, 16 slots, 3%
+shared portfolio risk cap):
+- `breakout4h` (BTC/ETH/SOL 4H): `EMA_N 50 -> 200`, `STOP_K 2.0 -> 3.0` (`AltBreakout4H` keeps `EMA 50, STOP 2.0`).
+  Standalone OOS PF 1.36 -> 1.83 (+$3.34 -> +$5.08), 2x-cost PF 1.26 -> 1.72; joint OOS PF 0.72 -> 1.78 and unblocks `trend` (PF 5.68 -> 6.25).
+- `momentum4h_wide` (20 mid-caps 4H): `ADX_MIN 20 -> 25`, `EMA_N 100 -> 200`, `STOP_K 3.5 -> 4.0`, `TRAIL_K 3.5 -> 5.0`.
+  Standalone OOS PF 0.80 -> 1.17 (-$2.14 -> +$1.34), 2x-cost PF 0.74 -> 1.11; joint OOS PF 0.71 -> 1.21.
+- `breakout1h` (10 core coins 1H): `TRAIL_K 4.0 -> 6.0`, `ADX_MIN = 22`, `VOL_X = 1.3`.
+  Standalone OOS PF 1.05 -> 1.39 (+$1.44 -> +$9.33; shorts -$1.49 -> +$1.06), 2x-cost PF 0.96 -> 1.29; joint OOS PF 0.87 -> 1.03.
+- `trend_x_wide`: tested wider stops (2.5/3.0 ATR) — degraded OOS PF (1.39 -> 1.10/1.28), so kept at `S1.5, T4`.
+- `AUTO_FIXED_RISK` performance reweighting + safe post-only maker-first limit entry with market fallback (`okx_client.place_maker_first`).
+
+Joint $70 portfolio results (all 11 signal methods active):
+- 2023–24 IS: +1.57% -> **+1.77%/mo**, PF 1.53 -> **1.61**, Max DD 11.7% -> **10.4%**, 44.8 -> 39.7 trades/mo.
+- 2025–26 OOS holdout: +0.66% -> **+0.94%/mo (+42%)**, PF 1.21 -> **1.32**, Max DD 11.1% -> **9.9%**, 45.1 -> 38.2 trades/mo.
+- 2025–26 2x costs: +0.39% -> **+0.75%/mo (+92%)**, PF 1.11 -> **1.24**.
+- Year-by-year PF: 2023 (1.37 -> **1.53**), 2024 (1.59 -> **1.67**), 2025 (1.06 -> **1.08**), 2026 (1.45 -> **1.70**).

@@ -97,7 +97,7 @@ class AutoCoversEveryMethodTests(unittest.TestCase):
                           volume_signals=1, momentum_x_signals=1, trend_x_signals=1, breakout_alt_signals=1, deepdip_signals=1, wgrid_signals=1)
         d = regime.with_expansion(d, list(risk.EXPANSION_METHODS))
         state = regime.classify_market(btc).name
-        expected = set(REGISTRY) | {"patient", "spotgrid"}
+        expected = (set(REGISTRY) | {"patient", "spotgrid"}) - set(regime.AUTO_HELD)
         if state != "downtrend":
             expected.discard("grid")                          # the short grid is for confirmed downtrends only
         self.assertEqual(expected - set(d.strategies), set(), state)

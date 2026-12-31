@@ -2019,8 +2019,21 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         )
         order_snapshot: dict | None = None
         try:
-            result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
-                                            info["tickSz"], mode, cl_ord_id=client_order_id)
+            _use_maker = (hasattr(okx, "place_maker_first")
+                          and str(execution_reference_source or "").startswith("top_of_book")
+                          and execution_reference is not None and execution_reference > 0)
+            if _use_maker:
+                _snap = ws_feed.snapshot(sig.inst) or {}
+                _limit_px = float(_snap.get("bid") or 0.0) if sig.side == "long" else float(_snap.get("ask") or 0.0)
+                if _limit_px > 0:
+                    result = await okx.place_maker_first(uid, sig.inst, sig.side, contracts, _limit_px, sig.stop,
+                                                         sig.tp, info["tickSz"], mode, cl_ord_id=client_order_id)
+                else:
+                    result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
+                                                    info["tickSz"], mode, cl_ord_id=client_order_id)
+            else:
+                result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
+                                                info["tickSz"], mode, cl_ord_id=client_order_id)
         except Exception as exc:
             # The request may have reached OKX even when the client saw a timeout.
             # Read the deterministic client ID; never submit the order a second time.

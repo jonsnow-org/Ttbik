@@ -15,8 +15,23 @@ SIGNAL_METHODS = ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt"
 EXPANSION_METHODS = ("momentum4h_wide", "breakout1h", "trend_x_wide")   # Auto only, in this order, after the original methods
 AUTO_MAX_OPEN_POSITIONS = 16
 # Fixed stop risk per Auto trade as a share of the whole account, instead of sleeve share x method risk.
-AUTO_FIXED_RISK = {"trend": 0.005, **{s: 0.0015 for s in (*SIGNAL_METHODS[1:8], "indicators")},
-                   **{s: 0.001 for s in EXPANSION_METHODS}}
+# Performance-weighted fixed stop risk per Auto trade (RESEARCH.md 2026-12-31):
+# shifts budget toward proven multi-window winners while throttling high-frequency breakout1h;
+# shared portfolio risk (3%), daily loss (5%), kill switch (15%), leverage (3x) and EXISTING_AUTO_RISK_SCALE (0.6) are unchanged.
+AUTO_FIXED_RISK = {
+    "trend": 0.007,
+    "lottery": 0.0015,
+    "momentum4h": 0.0022,
+    "breakout4h": 0.002,
+    "breakout_alt": 0.0022,
+    "volume4h": 0.002,
+    "momentum_x": 0.0015,
+    "trend_x": 0.0015,
+    "indicators": 0.0015,
+    "trend_x_wide": 0.0015,
+    "momentum4h_wide": 0.0012,
+    "breakout1h": 0.0015,
+}
 AUTO_FIXED_MIN_CONTRACT_RISK = 0.0075   # the smallest exchange order may risk up to this share of the account
 MAX_SAME_SIDE_POSITIONS = 10  # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet
 BREAKEVEN_AT_R = 1.0          # after a finished bar reached entry + 1x the initial risk, the stop moves to entry plus costs

@@ -18,7 +18,7 @@ class ChannelBreakout4H(Strategy):
     max_leverage = 3.0
     max_positions = 3
     btc_filter = True
-    ENTRY_N, EMA_N, ATR_N, STOP_K, TRAIL_K = 55, 50, 14, 2.0, 6.0
+    ENTRY_N, EMA_N, ATR_N, STOP_K, TRAIL_K = 55, 200, 14, 3.0, 6.0
 
     def signal_from(self, inst, cs):
         if len(cs) < max(self.ENTRY_N, self.EMA_N) + 15:
@@ -58,3 +58,4 @@ class AltBreakout4H(ChannelBreakout4H):
     id = "breakout_alt"
     instruments = tuple(i for i in UNIVERSE if i not in ChannelBreakout4H.instruments)
     risk_per_trade = 0.005
+    EMA_N, STOP_K, TRAIL_K = 50, 2.0, 6.0

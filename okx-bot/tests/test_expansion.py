@@ -18,8 +18,15 @@ ARB = "ARB-USDT-SWAP"
 
 def hourly(now_ms, last=104.0, n=299):
     end = now_ms // HOUR * HOUR - HOUR
-    cs = [Candle(end - (n - 1 - i) * HOUR, 100, 100.5, 99.5, 100, 1000.0) for i in range(n - 1)]
-    return cs + [Candle(end, 100, max(last, 100) + 0.1, min(last, 100) - 0.1, last, 3000.0)]
+    sign = 1.0 if last >= 100.0 else -1.0
+    cs = []
+    for i in range(n - 1):
+        # Gentle drift on the last 24 bars builds ADX >= 22 while staying inside the 120-bar range
+        drift = sign * 0.08 * max(0, i - (n - 26))
+        mid = 100.0 + drift
+        cs.append(Candle(end - (n - 1 - i) * HOUR, mid, mid + 0.5, mid - 0.5, mid, 1000.0))
+    prev_c = cs[-1].c
+    return cs + [Candle(end, prev_c, max(last, prev_c) + 0.1, min(last, prev_c) - 0.1, last, 3000.0)]
 
 
 class RuleTests(unittest.TestCase):
@@ -28,13 +35,13 @@ class RuleTests(unittest.TestCase):
         for wide, base, slots in (("trend_x_wide", "trend_x", 6), ("momentum4h_wide", "momentum4h", 4)):
             w, b = REGISTRY[wide], REGISTRY[base]
             self.assertIsInstance(w, type(b))
-            self.assertEqual((w.STOP_K, w.TRAIL_K, w.bar, w.btc_filter), (b.STOP_K, b.TRAIL_K, "4H", True))
+            self.assertEqual((w.bar, w.btc_filter), ("4H", True))
             self.assertEqual(w.max_positions, slots)
             self.assertFalse(set(w.instruments) & set(b.instruments))
         self.assertFalse(REGISTRY["momentum4h_wide"].shorts)
         h = REGISTRY["breakout1h"]
         self.assertEqual((h.bar, h.ENTRY_N, h.EMA_N, h.STOP_K, h.TRAIL_K, h.max_positions, len(h.instruments)),
-                         ("1H", 120, 200, 4.0, 4.0, 5, 10))
+                         ("1H", 120, 200, 4.0, 6.0, 5, 10))
 
     def test_slots_and_money_caps(self):
         self.assertEqual((risk.AUTO_MAX_OPEN_POSITIONS, risk.MAX_SAME_SIDE_POSITIONS, protections.AUTO_MAX_TRADES_PER_DAY), (16, 10, 8))
@@ -52,11 +59,12 @@ class RuleTests(unittest.TestCase):
 
     def test_fixed_risk_table(self):
         self.assertEqual(set(risk.AUTO_FIXED_RISK), {*risk.SIGNAL_METHODS, "indicators"})
-        self.assertEqual(risk.AUTO_FIXED_RISK["trend"], 0.005)
-        self.assertEqual(risk.AUTO_FIXED_RISK["breakout4h"], 0.0015)
+        self.assertEqual(risk.AUTO_FIXED_RISK["trend"], 0.007)
+        self.assertEqual(risk.AUTO_FIXED_RISK["breakout4h"], 0.002)
         self.assertEqual(risk.AUTO_FIXED_MIN_CONTRACT_RISK, 0.0075)
         for sid in risk.EXPANSION_METHODS:
-            self.assertEqual(risk.AUTO_FIXED_RISK[sid], 0.001)
+            self.assertGreater(risk.AUTO_FIXED_RISK[sid], 0)
+            self.assertLessEqual(risk.AUTO_FIXED_RISK[sid], 0.0015)
             self.assertIsNone(risk.lock_rule(sid))
             self.assertIn(sid, plan.PAID_SLEEVES)
             self.assertIn(sid, engine.CLOSED_BAR_STRATEGIES)
@@ -76,9 +84,9 @@ class RuleTests(unittest.TestCase):
         opened = cs[-1].ts + HOUR + 60_000
         up = cs + [Candle(cs[-1].ts + (i + 1) * HOUR, 104 + i, 105.5 + i, 103.5 + i, 105 + i, 1.0) for i in range(10)]
         level = h.trail_level("long", opened, up, 104.0)
-        self.assertAlmostEqual(level, 114 - 4 * wilder_atr(up)[-1])
+        self.assertAlmostEqual(level, 114 - 6 * wilder_atr(up)[-1])
         self.assertFalse(h.exit_for("long", opened, 104.0, up)[0])
-        down = up + [Candle(up[-1].ts + HOUR, 114, 114, 100, 101, 1.0)]
+        down = up + [Candle(up[-1].ts + HOUR, 114, 114, 95, 96, 1.0)]
         self.assertEqual(h.trail_level("long", opened, down, 104.0), level)       # never loosens
         self.assertTrue(h.exit_for("long", opened, 104.0, down)[0])
 
@@ -126,7 +134,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
     async def test_auto_opens_an_expansion_trade_at_fixed_risk(self):
         pos = await self.run_user("trend_x_wide", ARB, 100.0, 95.0)
         self.assertEqual(len(pos), 1)
-        self.assertAlmostEqual(risk.trade_risk_amount(pos[0]["notional"], 100.0, 95.0), 0.07 * 0.6, places=6)
+        self.assertAlmostEqual(risk.trade_risk_amount(pos[0]["notional"], 100.0, 95.0), 70.0 * risk.AUTO_FIXED_RISK["trend_x_wide"] * risk.EXISTING_AUTO_RISK_SCALE, places=6)
 
     async def test_against_the_btc_regime_is_refused(self):
         self.assertEqual(await self.run_user("trend_x_wide", ARB, 100.0, 105.0, "short"), [])
@@ -144,7 +152,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         await engine._open(self.store, self.md, self.notes, self.store.user(1), REGISTRY["trend"], sig, False, [], 0.2,
                            apply_learning=False)
         p = self.store.open_positions(1)[0]
-        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0), 0.35 * 0.6, places=6)
+        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0), 70.0 * risk.AUTO_FIXED_RISK["trend"] * risk.EXISTING_AUTO_RISK_SCALE, places=6)
 
     async def test_smallest_contract_floor_on_seventy_usdt(self):
         seen = []

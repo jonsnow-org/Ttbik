@@ -191,7 +191,7 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
 
     # Patient is a spot-only, unleveraged sleeve. Auto enables it only in a sufficiently
     # confident uptrend/range; its own dip, lot-count, capital and loss brakes still apply.
-    auto_picks = list(picks)
+    auto_picks = [p for p in picks if p not in AUTO_HELD]
     # The score measures trend strength, so a range never reaches it: a range is gated by the BTC 100-day average instead.
     patient_eligible = ((state.name == "uptrend" and state.confidence_pct >= 35.0)
                         or (state.name == "sideways" and state.btc_bias == 1))
@@ -356,8 +356,7 @@ EXPANSION_NAMES = {"trend_x_wide": ("الاتجاه المفلتر الموسّ�
                    "breakout1h": ("اختراق الساعة", "Hourly breakout")}
 
 
-# Methods kept out of Auto. momentum4h_wide was held here for failing the acceptance test on its own coins; it is back
-# because the whole book draws down less with it (RESEARCH.md 2026-12-30).
+# All methods are kept active in Auto (owner decision Dec 31 2026: fix weak methods in place instead of excluding them).
 AUTO_HELD: tuple[str, ...] = ()
 
 EXPANSION_NOTE = (" طرق إضافية بمخاطرة 0.1% للصفقة: ", " Extra methods at 0.1% risk per trade: ")
