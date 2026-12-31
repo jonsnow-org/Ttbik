@@ -33,7 +33,7 @@ export const QALAM_LOADING_NOTICE = "⏳ قلم يحمّل آخر نقطة تد�
 export type QalamTurnResult = { text: string; ok: boolean; step: number | null; totalMs: number };
 
 /** Runs Qalam's own server on `text` and records the answer in the run's task rows and in the chat. Never throws. */
-export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: string; threadId: string | null; db?: Db; image?: string }): Promise<QalamTurnResult> {
+export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: string; threadId: string | null; db?: Db; image?: string; audio?: string; owner?: boolean }): Promise<QalamTurnResult> {
   const { taskEvent, taskStatus } = await import("@/lib/coderTasks");
   const db = a.db;
   const t0 = Date.now();
@@ -44,8 +44,8 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     // Qalam's own open chat so far: its server puts these turns in front of the message, the way its training shows a conversation
     const open = a.threadId || (await qalamActiveThread(a.chatId, db));
     const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
-    r = qalamToolsOn() && !a.image                                                 // a picture question is answered from the picture, not with tools
-      ? await qalamWithHands((await import("@/lib/taskLessons").then((L) => L.withMemory(a.chatId, "qalam", a.text))).slice(0, 4000), { history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
+    r = qalamToolsOn() && !a.image && !a.audio                                                 // a picture question is answered from the picture, not with tools
+      ? await qalamWithHands((await import("@/lib/taskLessons").then((L) => L.withMemory(a.chatId, "qalam", a.text))).slice(0, 4000), { user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
           exec: async (name, args) => {
             used.push(name);
             const { qalamToolContext, shamRunTool } = await import("@/lib/shamExec");
@@ -56,7 +56,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
           },
           onTool: (name) => { void taskEvent(a.runId, "tool", name, tdb(db)).catch(() => null); },
         })
-      : await qalamChat(a.text.slice(0, 4000), { image: a.image, history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
+      : await qalamChat(a.text.slice(0, 4000), { image: a.image, audio: a.audio, owner: a.owner, user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
   } catch (e) {
     r = { ok: false, status: 503, error: String((e as Error)?.message || e).slice(0, 160) };
   }

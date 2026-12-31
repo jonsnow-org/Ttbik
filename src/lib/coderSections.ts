@@ -415,7 +415,7 @@ async function canRouteSelectedSham(chatId: number, db: Db, owner: boolean, onSe
 
 /** Qalam (owner-picked, owner-only): its own server answers; the turn is kept in Qalam's own chat list and its run row lets the Mini App chat stream it.
  *  Qalam does not run on Nova's engine, so it answers whether or not Nova is paused (owner 2026-12-18: Qalam must reply in the bot). */
-async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number, text: string, db: Db, image?: string): Promise<true> {
+async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number, text: string, db: Db, media: { image?: string; audio?: string; owner?: boolean } = {}): Promise<true> {
   const { listModels, modelUsableBy } = await import("@/lib/coderModels");
   const qm = (await listModels(db)).find((x) => x.id === "qalam");
   if (!qm || !modelUsableBy(qm, tierFor(chatId) === "owner")) { await send(bot, chatId, "🔒 قلم غير متاح لهذا الحساب."); return true; }
@@ -423,7 +423,7 @@ async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number,
   const { later } = await import("@/lib/coderRuntime");
   const { runId, threadId } = await Q.qalamBeginRun(chatId, text, botRow.id, db);
   later(async () => {
-    const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db, image });
+    const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db, ...media });
     await send(bot, chatId, r.text);
   });
   return true;
@@ -734,6 +734,15 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
     await send(bot, chatId, "📱 الإعدادات والذاكرة والجدولة والمهارات والصلاحيات والربط وسجل المهام كلها في تطبيق Nova AI.", { reply_markup: appButton(ROUTED[cmd]) });
     return true;
   }
+  // A picture or a recording is carried to Qalam as it is, with its caption: what it means (a question, a lesson) is read by Qalam's own server
+  const sound = msg.voice || msg.audio;
+  if (st.model === "qalam" && (msg.photo?.length || sound)) {
+    const image = msg.photo?.length ? await telegramPhoto(bot, botRow, msg.photo) : null;
+    const audio = sound ? await telegramFile(bot, botRow, sound.file_id) : null;
+    if (!image && !audio) { await send(bot, chatId, "تعذّر تحميل الملف. جرّب مرة أخرى."); return true; }
+    const words = String(msg.caption || "").trim() || (image ? "ماذا في هذه الصورة؟" : "ماذا تسمع؟");
+    return answerQalamTurn(bot, botRow, chatId, words, db, { image: image || undefined, audio: audio || undefined, owner: tierFor(chatId) === "owner" });
+  }
   if (st.model === "qalam" && text && !cmd.startsWith("/")) return answerQalamTurn(bot, botRow, chatId, text, db);   // Qalam (owner-picked, owner-only): its own server answers
   if (st.mode === "sham") {
     const selected = st.model === "sham_v2" ? "sham_v2" : "sham";
@@ -768,10 +777,6 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
   // a photo goes to the model as a picture (a vision Studio reads it); the caption is the question
   let images: string[] = [];
   if (Array.isArray(msg.photo) && msg.photo.length) {
-    if (st.model === "qalam") {                                   // Qalam looks with its own eye, on its own server
-      const own = await telegramPhoto(bot, botRow, msg.photo);
-      if (own) return answerQalamTurn(bot, botRow, chatId, String(msg.caption || "").trim() || "ماذا في هذه الصورة؟", db, own);
-    }
     const { anyVisionStudio } = await import("@/lib/openCoderStudio");
     if (!(await anyVisionStudio())) {
       await send(bot, chatId, "📷 قراءة الصور غير مفعّلة بعد على الاستوديوهات. أرسل طلبك نصاً.");
@@ -1279,6 +1284,16 @@ export async function telegramPhoto(bot: TelegramBot, botRow: BotRow, sizes: { f
     const f = await bot.api.getFile(big.file_id);
     const r = await fetch(`https://api.telegram.org/file/bot${botRow.token}/${f.file_path}`, { signal: AbortSignal.timeout(20000) });
     return await toModelImage(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    return null;
+  }
+}
+
+async function telegramFile(bot: TelegramBot, botRow: BotRow, fileId: string): Promise<string | null> {
+  try {
+    const f = await bot.api.getFile(fileId);
+    const r = await fetch(`https://api.telegram.org/file/bot${botRow.token}/${f.file_path}`, { signal: AbortSignal.timeout(20000) });
+    return r.ok ? Buffer.from(await r.arrayBuffer()).toString("base64") : null;
   } catch {
     return null;
   }

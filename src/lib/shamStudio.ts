@@ -492,7 +492,7 @@ async function shamCall(
 
 /** Read a picture or a video through the selected Sham Studio's own vision stack (no other model is ever asked). */
 export async function shamUnderstandMedia(kind: "image" | "video" | "audio", b64: string, question: string, timeoutMs = 90000, numFrames = 1, teach = ""): Promise<string> {
-  // `teach` = the owner's own description of what was sent: the pair is kept by the model's host as a lesson (self_learn.record_media_experience)
+  // `teach` = "@owner" marks an authenticated owner: the model's own code then reads a lesson out of the words sent with the file (self_learn.lesson_of)
   const body = await shamCall("understand_media", { kind, b64, question, teach, num_frames: numFrames }, timeoutMs);
   const reply = body ? await vetShamReply(parseShamReply(body)) : null;
   if (!reply) return `error: selected Sham Studio could not understand the ${kind}. No other model was used.`;
@@ -502,8 +502,8 @@ export async function shamUnderstandMedia(kind: "image" | "video" | "audio", b64
 }
 
 /** Read a screenshot (or another image) through the selected Sham Studio's own vision stack. */
-export async function shamUnderstandImage(b64: string, question = "صف ما يظهر على سطح المكتب، وحدد النافذة النشطة وما يمكن فعله تالياً.", timeoutMs = 90000): Promise<string> {
-  return shamUnderstandMedia("image", b64, question, timeoutMs, 1);
+export async function shamUnderstandImage(b64: string, question = "صف ما يظهر على سطح المكتب، وحدد النافذة النشطة وما يمكن فعله تالياً.", timeoutMs = 90000, teach = ""): Promise<string> {
+  return shamUnderstandMedia("image", b64, question, timeoutMs, 1, teach);
 }
 
 export async function shamGenerateAny(prompt: string, maxNewTokens = 80, timeoutMs = 50000, opts: { bypassContentHeuristics?: boolean } = {}): Promise<ShamReply | null> {

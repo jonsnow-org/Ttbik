@@ -12,12 +12,12 @@ export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_
 
 export async function qalamWithHands(
   text: string,
-  o: { history?: { q: string; a: string }[] },
+  o: { history?: { q: string; a: string }[]; user?: string },
   deps: { chat?: typeof qalamChat; exec: (name: string, args: Record<string, unknown>) => Promise<string>; onTool?: (name: string) => void },
 ): Promise<QalamAnswer & { handoff?: Handoff }> {
   const chat = deps.chat || qalamChat;
   const tools = [...QALAM_EXTERNAL_TOOLS];
-  let r = await chat(text, { history: o.history, tools }, globalThis.fetch);
+  let r = await chat(text, { history: o.history, tools, user: o.user }, globalThis.fetch);
   const failed = new Set<string>(); // a call that failed is not run again
   for (let i = 0; i < 8 && r.ok && r.call && r.stream; i++) {
     const { name, args } = r.call;
@@ -25,7 +25,7 @@ export async function qalamWithHands(
     if (name === "ask_user") return { ...r, call: undefined, reply: String(args.question || "") };
     const same = `${name} ${JSON.stringify(args)}`;
     if (failed.has(same)) {
-      r = await chat(text, { tools, resume: { stream: r.stream, result: "error: this exact call already failed; take another way", ok: false } }, globalThis.fetch);
+      r = await chat(text, { tools, user: o.user, resume: { stream: r.stream, result: "error: this exact call already failed; take another way", ok: false } }, globalThis.fetch);
       continue;
     }
     deps.onTool?.(name);
@@ -43,7 +43,7 @@ export async function qalamWithHands(
       (e) => { ok = false; return `error: ${String((e as Error)?.message || e).slice(0, 200)}`; },
     );
     if (!ok) failed.add(same);
-    r = await chat(text, { tools, resume: { stream: r.stream, result: result.slice(0, 4000), ok } }, globalThis.fetch);
+    r = await chat(text, { tools, user: o.user, resume: { stream: r.stream, result: result.slice(0, 4000), ok } }, globalThis.fetch);
   }
   return r.ok && r.call ? { ...r, call: undefined, reply: r.reply || "(لم يكمل قلم المهمة ضمن حد الخطوات)" } : r;
 }

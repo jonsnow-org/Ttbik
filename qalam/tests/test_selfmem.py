@@ -1,0 +1,33 @@
+import base64
+import importlib.util
+from pathlib import Path
+
+from qalam import selfmem
+
+spec = importlib.util.spec_from_file_location("qalam_server_mem", Path(__file__).parents[1] / "serve" / "server.py")
+server = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(server)
+PHOTO = base64.b64encode(b"a picture").decode()
+
+
+def test_the_model_reads_the_lesson_command_itself(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "STATE", tmp_path)
+    engine = server.Engine()
+    stranger = engine.chat("/علّم قطة بيضاء", 8, 0.0, 1.0, None, image=PHOTO)
+    assert "للمالك" in stranger["reply"] and engine.memory.export()["lessons"] == []
+    mine = engine.chat("/علّم قلم قطة بيضاء", 8, 0.0, 1.0, None, image=PHOTO, owner=True)
+    assert "حفظت" in mine["reply"]
+    assert engine.memory.export()["lessons"] == [{"kind": "image", "b64": PHOTO, "caption": "قطة بيضاء"}]
+    assert selfmem.lesson_of("ما هذا؟") is None and engine.model is None      # nothing was loaded to take a lesson
+
+
+def test_what_it_reads_on_the_public_web_and_how_its_tasks_went_stay_with_it(tmp_path):
+    mem = selfmem.SelfMemory(tmp_path)
+    page = "دمشق مدينة قديمة " * 30 + " owner@example.com https://x.example/secret"
+    assert mem.keep_reading("fetch_page", page)
+    assert not mem.keep_reading("fetch_page", page) and not mem.keep_reading("github_read_file", page)
+    assert "example" not in mem.export()["texts"][0]
+    mem.keep_task("7", "اقرأ ملف الإعدادات وأصلحه", ["computer_read", "computer_run"], ["computer_run"], True)
+    line = mem.lesson_line("7", "اقرأ ملف الإعدادات")
+    assert line.startswith(selfmem.LESSON_PREFIX) and "computer_read" in line and "وفشلت computer_run" in line
+    assert mem.lesson_line("8", "اقرأ ملف الإعدادات") == "" == mem.lesson_line("7", "ما عاصمة اليابان")

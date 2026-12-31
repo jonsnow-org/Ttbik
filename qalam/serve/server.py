@@ -73,11 +73,14 @@ class Engine:
         self.active = 0
         self.model = None
         self.batcher = None            # the shared decode step of the answers being written now
+        self.tasks: dict[str, dict] = {}                 # user -> the task a paused answer belongs to
         self.tok = None
         self.side: dict = {}
         self.loaded_at = 0.0
         self.last_used = 0.0
         self.last_check = 0.0
+        from qalam.selfmem import SelfMemory  # noqa: PLC0415
+        self.memory = SelfMemory(STATE / "learned")    # its own: lessons, public reading, how its tasks went (qalam/selfmem.py)
         self.phase = "idle"                   # idle | loading | ready | error
         self.error = ""
         self.load_ms = 0
@@ -200,7 +203,7 @@ class Engine:
 
     # ---- the agent: the model's own loop (agent.run_agent), its parent / child delegation (team.make_delegate), on the batched decoder of this one server
     def _agent(self, model, tok, ids: list[int], max_new: int, temperature: float, top_p: float, seed: int | None, offered: frozenset = frozenset(),
-               resume: dict | None = None) -> tuple[str, int, list[str], dict | None]:
+               resume: dict | None = None, failed: list | None = None) -> tuple[str, int, list[str], dict | None]:
         """The question goes in the layout the model was trained on (USER text ASSISTANT). When it writes a tool call, the call runs here and the model goes on; `delegate`
         starts a child agent with a narrower tool set. This is a public host: only tools that read or think are offered, and nothing that runs a command on the machine."""
         import tempfile  # noqa: PLC0415
@@ -235,7 +238,12 @@ class Engine:
                     raise _Handed(parsed[0], parsed[1])
                 if parsed is None or parsed[0] not in SAFE_TOOLS:
                     return False, "this tool is not offered here"
-                return executors.run_tool(rt, parsed[0], parsed[1], groups | {tools.REGISTRY[parsed[0]].group})
+                ok, out = executors.run_tool(rt, parsed[0], parsed[1], groups | {tools.REGISTRY[parsed[0]].group})
+                if ok:
+                    self.memory.keep_reading(parsed[0], out)
+                elif failed is not None:
+                    failed.append(parsed[0])
+                return ok, out
 
             if resume is None:
                 prompt = [sp("USER")] + ids + [sp("ASSISTANT")]
@@ -252,8 +260,37 @@ class Engine:
         reply = answers[-1] if answers else (steps[-2].result if len(steps) > 1 else "")
         return reply, written[0], used, None
 
+    def _open_task(self, user: str, text: str, back: dict | None, resume: dict | None) -> dict:
+        """The task this user's paused answer belongs to (its tools and failures so far); what an outside tool read from the public web is kept too."""
+        task = self.tasks.get(user) if back else None
+        if task is None:
+            task = {"request": text, "used": [], "failed": []}
+        if back and task["used"]:
+            name = task["used"][-1]
+            if back["ok"]:
+                self.memory.keep_reading(name, str((resume or {}).get("result", "")))
+            else:
+                task["failed"].append(name)
+        if user:
+            self.tasks[user] = task
+            while len(self.tasks) > 500:
+                self.tasks.pop(next(iter(self.tasks)))
+        return task
+
     # ---- one answer
-    def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None, history: list | None = None, offered: list | None = None, resume: dict | None = None, image: str | None = None) -> dict:
+    def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None, history: list | None = None, offered: list | None = None, resume: dict | None = None, image: str | None = None,
+             audio: str | None = None, user: str = "", owner: bool = False) -> dict:
+        # a lesson from a picture or a sound: the model itself reads the command, whatever carried the message (bot, app, anything)
+        from qalam import selfmem  # noqa: PLC0415
+        caption = selfmem.lesson_of(text) if (image or audio) else None
+        if caption:
+            if not owner:
+                return {"ok": True, "reply": "تعليمي من الصور والأصوات للمالك وحده.", "tools": [], "total_ms": 0}
+            kept = self.memory.keep_lesson("image" if image else "audio", image or audio, caption)
+            return {"ok": True, "reply": "حفظتُ الدرس، ويدخل تدريبي حين يجهز مرمّزه. تنبيه: أوزاني منشورة للعموم." if kept else "لم أحفظه: الملف غير صالح أو كبير.",
+                    "tools": [], "total_ms": 0}
+        if audio and not image:
+            return {"ok": True, "reply": "لا أسمع التسجيلات بعد: تدريب سمعي لم يكتمل.", "tools": [], "total_ms": 0}
         if not self.slots.acquire(timeout=1):
             return {"ok": False, "status": 429, "error": f"busy: Qalam is answering {SLOTS} others"}
         with self.lock:
@@ -264,14 +301,21 @@ class Engine:
                 self.ensure()
                 model, tok, side = self.model, self.tok, self.side
             import torch  # noqa: PLC0415
-            ids = tok.encode(dated(text))
+            line = self.memory.lesson_line(user, text) if not resume and selfmem.LESSON_PREFIX not in text else ""
+            ids = tok.encode(dated(f"{line}\n{text}" if line else text))
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
             if image and not resume:
                 ids = self.see(model.cfg, image) + ids                                  # USER <picture> question ASSISTANT
             ids = with_history(model.cfg, tok.encode, history or [], ids, min(2048, model.cfg.max_seq - max_new - 3))
             t1 = time.time()
             names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS
-            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, checked_resume(model.cfg, resume))
+            back = checked_resume(model.cfg, resume)
+            open_task = self._open_task(user, text, back, resume)
+            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"])
+            open_task["used"] += used
+            if not paused:
+                self.memory.keep_task(user, open_task["request"], open_task["used"], open_task["failed"], bool(reply.strip()))
+                self.tasks.pop(user, None)
             self.last_used = time.time()
             return {"ok": True, **(paused or {}), "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
                     "why": (side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
@@ -346,6 +390,10 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.path.split("?")[0] in ("/health", "/"):
             return self._send(200, ENGINE.health())
+        if self.path.split("?")[0] == "/learned":        # its own lessons and reading, for its training round (the bearer key only)
+            if not self._authed():
+                return self._send(401, {"ok": False, "error": "unauthorized"})
+            return self._send(200, {"ok": True, **ENGINE.memory.export()})
         self._send(404, {"ok": False, "error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -369,7 +417,8 @@ class H(BaseHTTPRequestHandler):
         seed = int(body["seed"]) if isinstance(body.get("seed"), int) else None
         r = ENGINE.chat(text, max_new, temperature, top_p, seed, body.get("history") if isinstance(body.get("history"), list) else None,
                         body.get("tools") if isinstance(body.get("tools"), list) else None, body.get("resume") if isinstance(body.get("resume"), dict) else None,
-                        body.get("image") if isinstance(body.get("image"), str) else None)
+                        body.get("image") if isinstance(body.get("image"), str) else None,
+                        body.get("audio") if isinstance(body.get("audio"), str) else None, str(body.get("user", ""))[:80], body.get("owner") is True)
         self._send(200 if r.get("ok") else int(r.get("status", 500)), r)
 
 
