@@ -3,6 +3,7 @@
 // Two addresses are tried in order: the box's internal one (the site container sits on the same Docker network: http://qalam:8800) and the box's public HTTPS address (/qalam-srv/ in Caddy).
 // The bearer key is derived from CRON_SECRET (HMAC, the same derivation the server does), never stored or sent anywhere else.
 import { createHmac } from "crypto";
+import { liveEndpoint } from "@/lib/modelEndpoints";
 import { isRetiredUrl } from "@/lib/retiredHosts";
 
 export type QalamHealth = { reachable: boolean; phase: "idle" | "loading" | "ready" | "busy" | "error" | "down"; loaded: boolean; step: number | null; sha: string | null; error: string | null; via: string };
@@ -27,11 +28,18 @@ export function qalamBases(env: Record<string, string | undefined> = process.env
   return [...(host && live(host) ? [host] : []), "http://qalam:8800", ...(pub && live(pub) ? [pub] : [])];
 }
 
+/** The addresses with the host's LIVE registered one first. A fresh server instance has not run the minute sync yet, so it asks the registry itself
+ *  (live 2026-12-31: Qalam's screen said "unreachable" while its host answered, because QALAM_HOST_URL was still empty). */
+async function basesNow(env: Record<string, string | undefined>): Promise<string[]> {
+  const live = env === process.env ? await liveEndpoint("qalam").catch(() => null) : null;
+  return qalamBases(live ? { ...env, QALAM_HOST_URL: live.url } : env);
+}
+
 const j = async (res: Response) => res.json().catch(() => null) as Promise<Record<string, any> | null>;
 
 export async function qalamHealth(f: typeof fetch = fetch, env: Record<string, string | undefined> = process.env): Promise<QalamHealth> {
   // every address is asked at once (one slow address no longer delays the next); the first good answer in list order wins
-  const answers = await Promise.all(qalamBases(env).map(async (base) => {
+  const answers = await Promise.all((await basesNow(env)).map(async (base) => {
     try {
       const r = await f(`${base}/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
       const d = await j(r);
@@ -49,7 +57,7 @@ export async function qalamChat(text: string, o: { image?: string; audio?: strin
   const key = qalamKey(env);
   if (!key) return { ok: false, status: 503, error: "no key configured on this server (CRON_SECRET)" };
   let last: QalamAnswer = { ok: false, status: 503, error: "Qalam's host is not reachable from this server" };
-  for (const base of qalamBases(env)) {
+  for (const base of await basesNow(env)) {
     try {
       const r = await f(`${base}/chat`, { method: "POST", cache: "no-store", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ text, max_new: o.maxNew ?? 80, temperature: o.temperature ?? 0.7, top_p: o.topP ?? 0.9, ...(o.history?.length ? { history: o.history.slice(-6) } : {}), ...(o.tools?.length ? { tools: o.tools } : {}), ...(o.resume ? { resume: o.resume } : {}), ...(o.image ? { image: o.image } : {}), ...(o.audio ? { audio: o.audio } : {}), ...(o.user ? { user: o.user } : {}), ...(o.owner ? { owner: true } : {}) }), signal: AbortSignal.timeout(timeoutMs) });
       const d = await j(r);

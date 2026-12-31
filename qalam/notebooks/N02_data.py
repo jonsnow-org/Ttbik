@@ -7,13 +7,14 @@
 import hashlib
 import torch
 from _common import ART, ROOT, SMOKE, code_records, fetch_wikipedia
-from qalam.config import small_config
+from qalam.config import base_config, small_config
 from qalam.data import admit, dedup, leak_report, pack
 from qalam.tokenizer import QalamTokenizer
 
 ARTICLES = 60 if SMOKE else 20000
 SEQ = 256 if SMOKE else 2048
-cfg = small_config()
+import os  # noqa: E402
+cfg = small_config() if os.environ.get("QALAM_SIZE") == "small" else base_config()   # the full design; QALAM_SIZE=small = Qalam mini
 tok = QalamTokenizer.load(ART / "tokenizer.json")
 tok.check_contract(cfg)
 

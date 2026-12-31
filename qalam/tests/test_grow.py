@@ -101,3 +101,10 @@ def test_its_own_web_reading_reaches_the_round(tmp_path, monkeypatch):
     assert fetch_model_reading.fetch("qalam", tmp_path, get=lambda url: {"texts": [ar, en, "tiny"]}) == 3
     out = reading_records(str(tmp_path))
     assert len(out["ar"]) == 1 and len(out["en"]) == 1 and reading_records("") == {"ar": [], "en": []}
+
+
+def test_both_sizes_speak_the_same_codes_so_one_codec_serves_both():
+    from qalam.config import ModelConfig, small_config
+    a, b = small_config(), ModelConfig()
+    for name in ("text_vocab", "image_codes", "audio_codes", "motion_codes", "tool_codes", "image_patch", "audio_sample_rate", "audio_books", "vocab_size"):
+        assert getattr(a, name) == getattr(b, name), name

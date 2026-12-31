@@ -9,11 +9,12 @@ import torch
 from _common import ART, SMOKE
 from qalam import Qalam
 from qalam.checkpoint import save_checkpoint
-from qalam.config import FROZEN_HASH, config_hash, small_config
+from qalam.config import FROZEN_HASH, base_config, config_hash, small_config
 from qalam.training import joint_loss
 
-cfg = small_config()
-assert config_hash(cfg) == FROZEN_HASH["small"]
+import os  # noqa: E402
+cfg = small_config() if os.environ.get("QALAM_SIZE") == "small" else base_config()   # the full design; QALAM_SIZE=small = Qalam mini
+assert config_hash(cfg) == FROZEN_HASH["small" if os.environ.get("QALAM_SIZE") == "small" else "base"]
 STEPS = 25 if SMOKE else 20000
 BATCH = 6 if SMOKE else 16
 torch.manual_seed(0); random.seed(0)
