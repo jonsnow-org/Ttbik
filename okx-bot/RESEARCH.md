@@ -760,3 +760,18 @@ Live shorts were stopped together when the market bounced. Portfolio replay, sto
 +1.61/6.1, 2024 +2.51/10.5 -> +2.74/9.1, 2025 +0.06/4.4 -> +0.15/5.1, 2026 +0.70/5.4 -> +0.76/5.1; trades about the same
 or slightly more. Neighbouring values are mixed in 2025-26, so the gain is modest. Not adopted: locking longs (cut 2023-24
 from +1.81 to about +0.14 a month), skipping entries on BTC moves, fewer same-side positions, smaller shorts.
+
+## 2026-12-31: hold `breakout4h` out of Auto and performance-weight `AUTO_FIXED_RISK`
+
+Live-faithful $70 Auto replay (real OKX `minSz`/`ctVal`/`lotSz` contract minimums, 0.07%/0.09% per-side fee+slippage,
+0.01%/8h funding, `EXISTING_AUTO_RISK_SCALE = 0.6`, `BREAKEVEN_AT_R = 1.0`, `SHORT_LOCK = (2.0, 2.5)`, 16 slots, 3%
+portfolio risk cap) showed `breakout4h` lost in both 2023–24 IS (PF 0.48) and 2025–26 OOS (PF 0.72) while sharing
+BTC/ETH/SOL with `trend` (PF 5.68 OOS) and blocking `trend` entries under the one-position-per-coin rule.
+
+Holding `breakout4h` out of Auto (`regime.AUTO_HELD = ("breakout4h",)`; manual mode unchanged) and rebalancing
+`risk.AUTO_FIXED_RISK` toward multi-window winners (`trend` 0.70%, `momentum4h` 0.22%, `breakout_alt` 0.22%,
+`volume4h` 0.20%, `trend_x_wide` 0.15%) while throttling `breakout1h` (0.07%) improved both windows and 2x-cost stress:
+- 2023–24 IS: +1.57% -> +1.65%/mo, PF 1.53 -> 1.54, Max DD 11.7% -> 11.5%, 44.8 -> 44.8 trades/mo.
+- 2025–26 OOS holdout: +0.66% -> +0.79%/mo (+20%), PF 1.21 -> 1.24, Max DD 11.1% -> 10.3%, 45.1 -> 45.3 trades/mo.
+- 2025–26 2x costs: +0.39% -> +0.51%/mo (+31%), PF 1.11 -> 1.15.
+- Year-by-year PF: 2023 (1.37 -> 1.42), 2024 (1.59 -> 1.58), 2025 (1.06 -> 1.08), 2026 (1.45 -> 1.50).

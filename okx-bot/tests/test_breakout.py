@@ -42,7 +42,7 @@ class SignalTests(unittest.TestCase):
 
     def test_auto_picks_it_and_it_is_a_paid_method(self):
         md_btc = breakout_series(int(time.time() * 1000))
-        self.assertIn("breakout4h", regime.choose(md_btc, 0, 0, breakout_signals=1).strategies)
+        self.assertNotIn("breakout4h", regime.choose(md_btc, 0, 0, breakout_signals=1).strategies)  # held out of Auto in regime.AUTO_HELD
         self.assertNotIn("breakout4h", regime.choose(md_btc, 0, 0).strategies)
         self.assertIn("breakout4h", plan.PAID_METHODS)
 

@@ -52,11 +52,12 @@ class RuleTests(unittest.TestCase):
 
     def test_fixed_risk_table(self):
         self.assertEqual(set(risk.AUTO_FIXED_RISK), {*risk.SIGNAL_METHODS, "indicators"})
-        self.assertEqual(risk.AUTO_FIXED_RISK["trend"], 0.005)
+        self.assertEqual(risk.AUTO_FIXED_RISK["trend"], 0.007)
         self.assertEqual(risk.AUTO_FIXED_RISK["breakout4h"], 0.0015)
         self.assertEqual(risk.AUTO_FIXED_MIN_CONTRACT_RISK, 0.0075)
         for sid in risk.EXPANSION_METHODS:
-            self.assertEqual(risk.AUTO_FIXED_RISK[sid], 0.001)
+            self.assertGreater(risk.AUTO_FIXED_RISK[sid], 0)
+            self.assertLessEqual(risk.AUTO_FIXED_RISK[sid], 0.0015)
             self.assertIsNone(risk.lock_rule(sid))
             self.assertIn(sid, plan.PAID_SLEEVES)
             self.assertIn(sid, engine.CLOSED_BAR_STRATEGIES)
@@ -126,7 +127,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
     async def test_auto_opens_an_expansion_trade_at_fixed_risk(self):
         pos = await self.run_user("trend_x_wide", ARB, 100.0, 95.0)
         self.assertEqual(len(pos), 1)
-        self.assertAlmostEqual(risk.trade_risk_amount(pos[0]["notional"], 100.0, 95.0), 0.07 * 0.6, places=6)
+        self.assertAlmostEqual(risk.trade_risk_amount(pos[0]["notional"], 100.0, 95.0), 70.0 * risk.AUTO_FIXED_RISK["trend_x_wide"] * risk.EXISTING_AUTO_RISK_SCALE, places=6)
 
     async def test_against_the_btc_regime_is_refused(self):
         self.assertEqual(await self.run_user("trend_x_wide", ARB, 100.0, 105.0, "short"), [])
@@ -144,7 +145,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         await engine._open(self.store, self.md, self.notes, self.store.user(1), REGISTRY["trend"], sig, False, [], 0.2,
                            apply_learning=False)
         p = self.store.open_positions(1)[0]
-        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0), 0.35 * 0.6, places=6)
+        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0), 70.0 * risk.AUTO_FIXED_RISK["trend"] * risk.EXISTING_AUTO_RISK_SCALE, places=6)
 
     async def test_smallest_contract_floor_on_seventy_usdt(self):
         seen = []
@@ -264,7 +265,9 @@ class HeldAndManualTests(unittest.TestCase):
         import regime
         for sid in ("trend_x_wide", "momentum4h_wide", "breakout1h"):
             self.assertIn(sid, manual.SIGNAL_STRATEGIES)
-        self.assertEqual(regime.AUTO_HELD, ())
+        self.assertEqual(regime.AUTO_HELD, ("breakout4h",))
+        d_b4h = regime.choose(breakout_series(int(time.time() * 1000)), 0, 0, 0, breakout_signals=1)
+        self.assertNotIn("breakout4h", d_b4h.strategies)
 
 
 class ShortLockTests(unittest.TestCase):
