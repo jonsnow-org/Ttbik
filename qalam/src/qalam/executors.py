@@ -242,7 +242,32 @@ def _http(rt: Runtime, method: str, url: str, body: bytes | None = None, headers
     return rt.transport(url, method, body, headers)
 
 
+def _search(rt: Runtime, query: str, limit: int) -> tuple[bool, str]:
+    """Qalam's own web search, no key and no account: DuckDuckGo's plain page, then Wikipedia (Arabic or English by the question) when it gives nothing."""
+    import html
+    q = urllib.parse.quote(query[:300])
+    rows: list[str] = []
+    try:
+        st, _, data, _ = _http(rt, "GET", f"https://html.duckduckgo.com/html/?q={q}")
+        page = data.decode("utf-8", "replace")
+        if st == 200:
+            for m in re.finditer(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</a>', page, re.S):
+                url = urllib.parse.parse_qs(urllib.parse.urlsplit(m[1]).query).get("uddg", [m[1]])[0]
+                title, snip = (html.unescape(re.sub(r"<[^>]+>", "", x)).strip() for x in (m[2], m[3]))
+                rows.append(f"{title}\n{url}\n{snip}")
+    except Exception:  # noqa: BLE001 - the second source answers
+        pass
+    if not rows:
+        lang = "ar" if any("\u0600" <= c <= "\u06ff" for c in query) else "en"
+        st, _, data, _ = _http(rt, "GET", f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&format=json&srsearch={q}")
+        for h in json.loads(data.decode("utf-8")).get("query", {}).get("search", []):
+            rows.append(f"{h['title']}\nhttps://{lang}.wikipedia.org/wiki/{urllib.parse.quote(h['title'].replace(' ', '_'))}\n{html.unescape(re.sub(r'<[^>]+>', '', h['snippet']))}")
+    return bool(rows), "\n\n".join(rows[: max(1, min(limit, 10))]) or "no results"
+
+
 def _web(rt: Runtime, name: str, a: dict) -> tuple[bool, str]:
+    if name == "web_search":
+        return _search(rt, str(a["query"]), int(a.get("limit", 8)))
     if name in ("fetch_page", "web_fetch"):
         st, hd, data, final = _http(rt, "GET", a["url"])
         text = data.decode("utf-8", "replace")
@@ -394,11 +419,11 @@ def _schedule(rt: Runtime, name: str, a: dict) -> tuple[bool, str]:
 # ------------------------------------------------------------------ dispatch and coverage
 _COMPUTER = set("computer_run computer_read computer_search computer_write computer_edit computer_patch computer_test computer_job computer_tools computer_apps computer_batch "
                 "sandbox_exec sandbox_read_file sandbox_search sandbox_write_file sandbox_edit_file build lint format run_tests install_packages project_scaffold package_release serve_preview".split())
-_WEB = set("fetch_page web_fetch rss_read http_request download_file upload_file form_submit send_email".split())
+_WEB = set("web_search fetch_page web_fetch rss_read http_request download_file upload_file form_submit send_email".split())
 _MEM = set("memory_note memory_save memory_forget recall memory_search knowledge_search".split())
 _SCHED = {"schedule_list", "schedule_create", "schedule_delete"}
 _AGENT = set("load_tools plan ask_user think skill request_secret delegate".split())
-_RUNTIME = set("browser desktop screenshot_url computer_bank computer_repo computer_publish sandbox_clone sandbox_wait sandbox_push deploy web_search deep_research".split())
+_RUNTIME = set("browser desktop screenshot_url computer_bank computer_repo computer_publish sandbox_clone sandbox_wait sandbox_push deploy deep_research".split())
 _MODEL = set("view_image view_video listen_audio generate_image generate_video generate_audio edit_image".split())
 _CONNECTOR = {"mcp_list_tools", "mcp_call", "connector_api", "trade_live_positions", "trade_live_balance", "trade_live_cancel", "market_data"}
 _SELFDEV = {"current_time", "skill_list", "self_review", "skill_save", "skill_delete", "skill_history", "skill_restore"}

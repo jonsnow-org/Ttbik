@@ -1088,6 +1088,12 @@ def sham1_agent(body_json: str) -> str:
             except (ValueError, KeyError, TypeError) as exc:
                 result = f"error: {str(exc)[:200]}"
             move = {"type": "did", "name": name, "arguments": args, "result": result}
+        if move.get("type") == "call" and move.get("name") == "web_search":        # it searches the public web itself; the site is asked only if that gives nothing
+            import self_learn
+            query = str((move.get("arguments") or {}).get("query") or "")[:300]
+            hits = self_learn.search_hits(query) if query else []
+            if hits:
+                move = {"type": "did", "name": "web_search", "arguments": move["arguments"], "result": self_learn.format_sources_context(hits, 1800)}
         if move.get("type") == "call" and move.get("name") == "computer_handoff":      # its own screen is inside this host: the page is opened here
             import sham_embedded_tools
             session = str(body.get("session") or "default")[:80]
