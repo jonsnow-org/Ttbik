@@ -88,6 +88,69 @@ def vision_example(cfg, encode, codes: torch.Tensor, question: str, answer: str)
     return head + tail, [0] * len(head) + [1] * len(tail)
 
 
+AUDIO_PINNED = "audio_codec_pinned.pt"
+MIN_SISDR = float(os.environ.get("QALAM_HEARING_MIN_SISDR", "3"))
+
+
+def pinned_audio(state: Path, source: Path | None):
+    """(codec, why): the audio codec's pinned copy, on the same terms as the picture one (good enough first, then never replaced)."""
+    from qalam.audio_codec import AudioCodec  # noqa: PLC0415
+    pin = state / AUDIO_PINNED
+    if not pin.exists():
+        if not source or not (source / "codec.pt").exists() or not (source / "ledger.jsonl").exists():
+            return None, "no trained audio codec yet"
+        lines = (source / "ledger.jsonl").read_text(encoding="utf-8").strip().splitlines()
+        last = json.loads(lines[-1]) if lines else {}
+        last = last.get("after", last)
+        if float(last.get("si_sdr_db", -99)) < MIN_SISDR:
+            return None, f"audio codec not good enough yet (SI-SDR {last.get('si_sdr_db')} dB)"
+        state.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / "codec.pt", pin)
+    blob = torch.load(pin, map_location="cpu", weights_only=True)
+    codec = AudioCodec(**blob["args"])
+    codec.load_state_dict(blob["model"])
+    codec.eval()
+    return codec, "pinned codec"
+
+
+def _sound(data: bytes) -> torch.Tensor | None:
+    """Any recording -> mono float at the codec's rate, at most 4 seconds (ffmpeg)."""
+    import subprocess  # noqa: PLC0415
+    from qalam.audio_codec import HOP, RATE  # noqa: PLC0415
+    done = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-t", "4", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"], input=data, capture_output=True)
+    n = len(done.stdout) // 2 // HOP * HOP
+    if done.returncode or n < HOP:
+        return None
+    return torch.frombuffer(bytearray(done.stdout[: n * 2]), dtype=torch.int16).float() / 32768.0
+
+
+def taught_rows(cfg, encode, lessons: list, image_codec=None, audio_codec=None, repeat: int = 8) -> list:
+    """Examples from the owner's own lessons: the codes, a question, and the owner's words as the answer. A kind whose codec is not ready is left for later."""
+    import base64  # noqa: PLC0415
+    from image_codec import to_tensor  # noqa: PLC0415
+    from qalam.media import audio_layout  # noqa: PLC0415
+    out = []
+    for item in lessons:
+        try:
+            raw = base64.b64decode(item["b64"])
+            if item["kind"] == "image" and image_codec is not None:
+                t = to_tensor(raw)
+                y, x = (t.shape[1] - SIDE) // 2, (t.shape[2] - SIDE) // 2
+                codes = image_codec.encode(t[:, y:y + SIDE, x:x + SIDE].float().unsqueeze(0) / 127.5 - 1.0)[0]
+                out += [vision_example(cfg, encode, codes, ASK[i % len(ASK)], item["caption"]) for i in range(repeat)]
+            elif item["kind"] == "audio" and audio_codec is not None:
+                wave = _sound(raw)
+                if wave is None:
+                    continue
+                codes = audio_codec.encode(wave.unsqueeze(0))[0]
+                head = [cfg.special_id("USER")] + audio_layout(cfg, codes).ids.tolist() + encode("ماذا تسمع؟") + [cfg.special_id("ASSISTANT")]
+                tail = encode(item["caption"]) + [cfg.special_id("EOS")]
+                out += [(head + tail, [0] * len(head) + [1] * len(tail))] * repeat
+        except Exception:  # noqa: BLE001 - one broken lesson is skipped
+            continue
+    return out
+
+
 def vision_rows(cfg, encode, codec: ImageCodec, n: int = 1500, seed: int = 0, captions: dict | None = None, images=None) -> tuple[list, list]:
     """(training examples, held-out examples). Which pictures are held out is decided by their id, the same every round."""
     rng = random.Random(seed)
