@@ -31,3 +31,11 @@ def test_what_it_reads_on_the_public_web_and_how_its_tasks_went_stay_with_it(tmp
     line = mem.lesson_line("7", "اقرأ ملف الإعدادات")
     assert line.startswith(selfmem.LESSON_PREFIX) and "computer_read" in line and "وفشلت computer_run" in line
     assert mem.lesson_line("8", "اقرأ ملف الإعدادات") == "" == mem.lesson_line("7", "ما عاصمة اليابان")
+
+
+def test_a_recording_is_heard_only_when_hearing_is_on(monkeypatch):
+    import pytest
+    from qalam.config import small_config
+    monkeypatch.delenv("QALAM_HEARING", raising=False)
+    with pytest.raises(ValueError, match="does not hear"):
+        server.Engine().hear(small_config(), PHOTO)

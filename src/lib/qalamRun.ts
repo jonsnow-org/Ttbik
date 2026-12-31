@@ -22,6 +22,7 @@ export async function qalamActiveThread(chatId: number, db?: Db): Promise<string
 
 /** What the person sees when Qalam cannot answer: the truth, and nothing written by another model. */
 export function qalamFailureText(r: Extract<QalamAnswer, { ok: false }>, ar = true): string {
+  if (r.error.includes("does not hear recordings")) return ar ? "قلم لا يسمع التسجيلات بعد: تدريب سمعه لم يكتمل." : "Qalam does not hear recordings yet: its hearing is still in training.";
   if (r.error.includes("does not see pictures")) return ar ? "قلم لا يرى الصور بعد: تدريب رؤيته لم يكتمل." : "Qalam does not see pictures yet: its sight is still in training.";
   if (r.status === 429) return ar ? "⏳ قلم مشغول برسالة أخرى الآن. أعد الإرسال بعد قليل." : "⏳ Qalam is busy with another message. Send again shortly.";
   if (r.status === 401) return ar ? "⚠️ قلم: مفتاح الخادم غير متطابق." : "⚠️ Qalam: the host key does not match.";
