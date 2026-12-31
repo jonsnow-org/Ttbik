@@ -36,6 +36,9 @@ SLOTS = max(1, int(os.environ.get("QALAM_SLOTS", "3")))        # answers written
 CHECK_S = int(os.environ.get("QALAM_CHECK_S", "600"))
 MAX_NEW_CAP = int(os.environ.get("QALAM_MAX_NEW", "160"))
 THREADS = int(os.environ.get("QALAM_THREADS", "1"))
+# owner 2026-12-31: the small (38M) model is kept as Qalam mini. It is the file the training kept aside when it grew the model (ckpt_small.pt); it never changes.
+MINI = os.environ.get("QALAM_MINI", "").strip() == "1"
+CKPT = "ckpt_small.pt" if MINI else "ckpt.pt"
 SEED = os.environ.get("QALAM_SEED", "").strip()          # the site's CRON_SECRET; the key is derived from it, never stored
 KEY = os.environ.get("QALAM_KEY", "").strip()            # or the derived key itself (a model host: Lightning/GitHub runner hold only their own derived token)
 
@@ -97,6 +100,11 @@ class Engine:
     def _fetch_latest(self) -> None:
         """Make STATE hold the newest published checkpoint (weights, sidecar, tokenizer). A failed download leaves the previous files untouched."""
         STATE.mkdir(parents=True, exist_ok=True)
+        if MINI:                                                        # frozen: fetched once, no sidecar to watch
+            for name in ("tokenizer.json", CKPT):
+                if not (STATE / name).exists():
+                    self._download(name, STATE / name)
+            return
         side_path = STATE / "ckpt.pt.json"
         remote = json.loads(self._get("ckpt.pt.json").decode("utf-8"))
         have = json.loads(side_path.read_text("utf-8")) if side_path.exists() and (STATE / "ckpt.pt").exists() else {}
@@ -115,9 +123,9 @@ class Engine:
         try:
             self._fetch_latest()
         except Exception as exc:  # noqa: BLE001 - no network: serve the copy we already have, if any
-            if not (STATE / "ckpt.pt").exists():
+            if not (STATE / CKPT).exists():
                 raise RuntimeError(f"no checkpoint yet and the release is unreachable ({type(exc).__name__})") from exc
-        model, side = load_checkpoint(STATE / "ckpt.pt")
+        model, side = load_checkpoint(STATE / CKPT)
         model.eval()
         self.model, self.tok, self.side = model, QalamTokenizer.load(STATE / "tokenizer.json"), side
         self.loaded_at = self.last_check = time.time()
@@ -126,7 +134,7 @@ class Engine:
     def ensure(self) -> None:
         """Loaded and not older than CHECK_S, else (re)load. Called under the lock."""
         now = time.time()
-        if self.model is not None and now - self.last_check < CHECK_S:
+        if self.model is not None and (MINI or now - self.last_check < CHECK_S):
             return
         self.phase = "loading"
         try:

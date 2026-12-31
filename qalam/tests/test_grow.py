@@ -48,3 +48,23 @@ def test_the_grown_model_answers_as_before_and_its_new_parts_learn():
         loss.backward()
         opt.step()
     assert grown.embed.weight[:, small.width:].abs().max() > 0 and grown.blocks[0].attn.o.weight[small.width:].abs().max() > 0
+
+
+def test_mini_serves_the_kept_small_model_and_never_looks_for_a_newer_one(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "serve"))
+    import server
+
+    monkeypatch.setattr(server, "MINI", True)
+    monkeypatch.setattr(server, "CKPT", "ckpt_small.pt")
+    monkeypatch.setattr(server, "STATE", tmp_path)
+    engine = server.Engine()
+    got = []
+    monkeypatch.setattr(engine, "_download", lambda name, dest: got.append(name) or dest.write_bytes(b"x"))
+    monkeypatch.setattr(engine, "_get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("mini asked for a sidecar")))
+    engine._fetch_latest()
+    engine._fetch_latest()
+    assert got == ["tokenizer.json", "ckpt_small.pt"]
+    engine.model, engine.last_check = object(), 0.0
+    engine.ensure()
