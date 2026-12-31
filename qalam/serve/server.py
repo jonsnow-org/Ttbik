@@ -236,7 +236,7 @@ class Engine:
                 self.ensure()
                 model, tok, side = self.model, self.tok, self.side
             import torch  # noqa: PLC0415
-            ids = tok.encode(text)
+            ids = tok.encode(dated(text))
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
             ids = with_history(model.cfg, tok.encode, history or [], ids, min(2048, model.cfg.max_seq - max_new - 3))
             t1 = time.time()
@@ -260,6 +260,12 @@ class Engine:
 
 
 ENGINE = Engine()
+
+
+def dated(text: str, day=None) -> str:
+    """Today above the message, in the words training shows (train/think_data.date_line): what it knows as "now" does not stop at its last round."""
+    import datetime  # noqa: PLC0415
+    return f"التاريخ اليوم: {(day or datetime.date.today()).isoformat()}\n{text}"
 
 
 def with_history(cfg, encode, history: list, ids: list[int], room: int) -> list[int]:

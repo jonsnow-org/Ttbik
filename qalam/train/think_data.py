@@ -53,6 +53,25 @@ def reasoning_pair(rng: random.Random, ar: bool) -> tuple[str, str]:
     return tr.to_pair()
 
 
+DATE_ASK = ("ما تاريخ اليوم؟", "في أي سنة نحن؟", "What is today's date?")
+
+
+def date_line(day) -> str:
+    """The line the server puts above a message (serve/server.py): training shows the same words."""
+    return f"التاريخ اليوم: {day.isoformat()}"
+
+
+def dated_pairs(pairs: list, rng: random.Random) -> list:
+    """Half the conversations carry the date line, and some ask it: the model reads today from what is above the message, not from when it was trained."""
+    import datetime
+    day = lambda: datetime.date(2025, 1, 1) + datetime.timedelta(days=rng.randrange(365 * 12))  # noqa: E731
+    out = [(f"{date_line(day())}\n{u}", a) if rng.random() < 0.5 else (u, a) for u, a in pairs]
+    for _ in range(max(1, len(pairs) // 50)):
+        d = day()
+        out.append((f"{date_line(d)}\n{rng.choice(DATE_ASK)}", d.isoformat()))
+    return out
+
+
 def agent_episode(cfg, encode, rng: random.Random):
     """(ids, loss_mask) of a task that takes three really executed tool calls, or None when a step fails."""
     ar = rng.random() < 0.5

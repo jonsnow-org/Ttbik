@@ -16,7 +16,7 @@ from sham_tools_data import build_tool_example
 
 # the tools Sham 1 is shown at run time; the training distractors are drawn over every tool, so any subset in this layout is familiar
 CORE_TOOLS = ("web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file",
-              "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate", "computer_handoff", "view_image", "browser", "image_edit", "av_edit")
+              "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate", "computer_handoff", "view_image", "browser", "image_edit", "av_edit", "generate_media")
 MAX_STEPS = 8
 MAX_STEPS_HARD = 12        # effort follows difficulty: a task where something failed gets more moves
 GIVE_UP_AFTER = 3          # failures in a row: answer in words from what it has instead of circling

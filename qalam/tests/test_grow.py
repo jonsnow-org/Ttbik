@@ -68,3 +68,19 @@ def test_mini_serves_the_kept_small_model_and_never_looks_for_a_newer_one(tmp_pa
     assert got == ["tokenizer.json", "ckpt_small.pt"]
     engine.model, engine.last_check = object(), 0.0
     engine.ensure()
+
+
+def test_the_date_the_server_writes_is_the_date_training_shows():
+    import datetime
+    import random
+    import sys
+    from pathlib import Path
+    for d in ("serve", "train"):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / d))
+    import server
+    import think_data
+
+    day = datetime.date(2031, 3, 4)
+    assert server.dated("مرحبا", day) == think_data.date_line(day) + "\nمرحبا"
+    out = think_data.dated_pairs([("س", "ج")] * 200, random.Random(1))
+    assert 60 < sum(u.startswith("التاريخ اليوم:") for u, _ in out) < 140 and any(a.startswith("20") for _, a in out)

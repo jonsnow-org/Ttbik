@@ -82,6 +82,7 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("memory_save", "Remember a lasting fact, preference or decision about this user for later conversations. Never secrets.", obj({ text: s("one sentence"), kind: { type: "string", enum: ["preference", "fact", "decision"] }, repo: s("owner/name if it is about one repo") }, ["text"])),
   tool("memory_search", "Search what is remembered about this user.", obj({ query: s("what to look for"), repo: s("owner/name (optional)") }, ["query"])),
   tool("conversation_search", "Search what was said in this user's EARLIER conversations with you (other chats, previous days). Use it when they refer to something from before that is not in this chat.", obj({ query: s("what to look for"), count: { type: "number", description: "how many passages, default 4" } }, ["query"])),
+  tool("generate_media", "Make a picture, a sound or a short video with your own generator and send it to the user.", obj({ kind: { type: "string", enum: ["image", "audio", "video"] }, prompt: s("what to make") }, ["kind", "prompt"])),
   tool("image_edit", "Edit a picture on your computer: ops = resize{width,height?}, crop{box}, rotate{degrees}, flip{axis}, filter{name}, text{text,xy}.", obj({ path: s("picture file"), ops: { type: "array", items: { type: "object" } }, out: s("new file; empty = over the same one") }, ["path", "ops"])),
   tool("av_edit", "Edit sound or video on your computer: ops = trim{start,seconds}, scale{width}, extract_audio, mute, speed{factor}, volume{factor}.", obj({ path: s("sound or video file"), ops: { type: "array", items: { type: "object" } }, out: s("new file") }, ["path", "ops", "out"])),
   tool("view_image", "LOOK at a picture (a public URL, or a file in the VM) with your own vision and get what it shows, or an answer to your question about it.", obj({ url: s("public picture URL"), path: s("a picture file in the VM"), question: s("what to look for (optional)"), cwd: s("working directory for path") })),
@@ -627,6 +628,18 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
     if (name === "image_edit" || name === "av_edit") {                    // one command on this model's computer (Sham 1's own host runs its own before it gets here)
       const { mediaEditCommand } = await import("@/lib/mediaEdit");
       return await shamRunTool({ ...call, function: { name: "computer_run", arguments: JSON.stringify({ command: mediaEditCommand(name, a) }) } }, ctx, approved);
+    }
+    if (name === "generate_media") {
+      const kind = String(a.kind || "") as "image" | "audio" | "video";
+      const prompt = String(a.prompt || "").trim();
+      if (!["image", "audio", "video"].includes(kind) || !prompt) return "error: give kind (image, audio or video) and a prompt";
+      if (!ctx.sendFile) return "error: sending a file is not available here";
+      const { shamGenerateMedia } = await import("@/lib/shamStudio");
+      const made = await shamGenerateMedia(kind, prompt.slice(0, 500), 180000);
+      if (!made?.b64 || made.type !== kind) return `error: ${String(made?.text || made?.reason || "nothing was made").slice(0, 200)}`;
+      const ext = { image: "png", audio: "wav", video: "mp4" }[kind];
+      await ctx.sendFile(`sham-${kind}.${ext}`, Buffer.from(made.b64, "base64"), prompt.slice(0, 200));
+      return `sent the ${kind} to the user`;
     }
     if (name === "view_image") {
       const q = String(a.question || "") || "صف ما تراه في هذه الصورة بدقة، وانقل أي نص ظاهر فيها.";
