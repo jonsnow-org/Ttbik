@@ -72,3 +72,14 @@ def test_it_searches_the_web_itself(tmp_path):
     rt = executors.Runtime(root=tmp_path, transport=lambda url, *a, **k: (200, {}, page.encode(), url))
     ok, text = executors.run_tool(rt, "web_search", {"query": "دمشق"}, {"web"})
     assert ok and "https://example.org/a" in text and "مقتطف مفيد" in text
+
+
+def test_a_user_can_see_what_is_kept_about_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "STATE", tmp_path)
+    engine = server.Engine()
+    engine.memory.keep_turn("7", "اسمي سامر", "أهلا")
+    notes = engine._user_dir("users", "7") / ".qalam"
+    notes.mkdir(parents=True)
+    (notes / "notes.jsonl").write_text('{"id": "n1", "text": "يحب الشاي", "tags": []}\n', encoding="utf-8")
+    assert engine.remembers("7") == {"ok": True, "turns": 1, "tasks": 0, "notes": ["يحب الشاي"]}
+    assert engine.remembers("8")["turns"] == 0
