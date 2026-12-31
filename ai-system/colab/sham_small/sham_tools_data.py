@@ -657,6 +657,32 @@ def memory_layer_spec(rng: random.Random) -> tuple[str, list, str]:
     return (f"{pending_line('شغّل الاختبارات في المشروع')}\nأكمل.", [("computer_run", {"command": "python3 -m pytest -q"}, "exit code 0\n5 passed")], "أكملت المهمة: الاختبارات الخمسة نجحت.")
 
 
+def build_tool_spec(rng: random.Random) -> tuple[str, list, str]:
+    """It builds a tool it will need again: write it with its test, run the test for real, and only then save it as a skill."""
+    name, body, test = rng.choice((
+        ("word_count", "def word_count(t):\n    return len(t.split())\n", "assert word_count('a b') == 2"),
+        ("total_of", "def total_of(xs):\n    return sum(xs)\n", "assert total_of([1, 2]) == 3"),
+        ("slug_of", "def slug_of(t):\n    return '-'.join(t.lower().split())\n", "assert slug_of('A B') == 'a-b'"),
+    ))
+    path = f"skills/{name}.py"
+    steps = [
+        ("computer_write", {"path": path, "content": body + test + "\n"}, f"wrote {path}"),
+        ("computer_run", {"command": f"python3 {path}"}, "exit code 0"),
+        ("skill_save", {"name": name.replace("_", "-"), "title": f"أداة {name}", "when": "عند الحاجة إليها مرة أخرى", "steps": [f"computer_run: python3 {path}"]}, "saved"),
+    ]
+    return f"ابنِ لنفسك أداة {name} واختبرها واحفظها.", steps, f"بنيت {name} واختبرتها فنجحت، وحفظتها مهارة."
+
+
+def media_make_spec(rng: random.Random) -> tuple[str, list, str]:
+    """A picture, a sound or a clip made as one step of its task; the site sends the file to the user."""
+    kind, req, prompt, ans = rng.choice((
+        ("image", "ارسم صورة قطة على نافذة وأرسلها.", "a cat sitting on a window", "صنعت الصورة وأرسلتها."),
+        ("audio", "اصنع مقطعًا صوتيًا يقول أهلا وسهلا.", "أهلا وسهلا", "صنعت المقطع الصوتي وأرسلته."),
+        ("video", "اصنع مقطعًا قصيرًا لأمواج البحر.", "sea waves", "صنعت المقطع وأرسلته."),
+    ))
+    return req, [("generate_media", {"kind": kind, "prompt": prompt}, f"sent the {kind} to the user")], ans
+
+
 def any_spec(rng: random.Random) -> tuple[str, list, str]:
     """One teaching case: the fix flow, code written-run-fixed, a missing detail asked once, or a single catalog call (same shares as synthetic_examples)."""
     r = rng.random()
@@ -674,6 +700,10 @@ def any_spec(rng: random.Random) -> tuple[str, list, str]:
         return media_edit_spec(rng)
     if r < 0.19:
         return memory_layer_spec(rng)
+    if r < 0.205:
+        return build_tool_spec(rng)
+    if r < 0.22:
+        return media_make_spec(rng)
     r = rng.random()
     if r < 0.04:
         return ability_spec(rng)
@@ -780,6 +810,7 @@ TOOL_SPECS: dict[str, tuple[str, str]] = {
     "plan": ("items", "Write or update the task's TODO list (step + status)"),
     "memory_forget": ("id?, query?", "Forget a memory that is wrong or that the user asked to forget"),
     "skill": ("name", "Load a short how-to: pdf, word, spreadsheet, presentation, chart, scrape, git, debug, research, plan, data"),
+    "generate_media": ("kind, prompt", "Make a picture, a sound or a short video and send it to the user"),
     "image_edit": ("path, ops, out?", "Edit a picture on your computer: resize, crop, rotate, flip, filter, text"),
     "av_edit": ("path, ops, out", "Edit sound or video on your computer: trim, scale, extract_audio, mute, speed, volume"),
     "browser": ("action, url?, id?, x?, y?, text?, enter?, key?, dy?, seconds?", "Drive this model's own headless browser: open, look, click, type, press, scroll, back, wait, aria"),

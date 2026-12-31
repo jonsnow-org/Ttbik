@@ -284,8 +284,8 @@ def chat_domain(tok, cfg) -> dict:
         ex = [chat_example(cfg, tok.encode, "", [("user", u), ("assistant", a)]) for u, a in ps]
         return pack(cfg, [x[0] for x in ex], SEQ, loss_masks=[x[1] for x in ex])
     say(f"chat: {len(train)} train / {len(held)} frozen held-out conversations")
-    train_rows = rows(train)
     import think_data  # noqa: PLC0415
+    train_rows = rows(think_data.dated_pairs(train, random.Random(len(train))))
     r = random.Random(len(train))
     recall = [chat_example(cfg, tok.encode, "", think_data.memory_dialogue(r)) for _ in range(12 if SIZE == "tiny" else max(100, len(train) // 8))]
     extra = pack(cfg, [x[0] for x in recall], SEQ, loss_masks=[x[1] for x in recall])      # answers that are only in an earlier turn
