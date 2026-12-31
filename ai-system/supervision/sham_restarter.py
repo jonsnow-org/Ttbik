@@ -51,7 +51,7 @@ def _http_why(exc: Exception) -> str:
 def _key(slug: str) -> str:
     return hashlib.sha1(slug.encode()).hexdigest()[:10]
 
-FIX_EPOCH = "disk-guard-arabic-sft-repair-remerge-fix-2026-11-29"   # 2026-11-08: repair round (Nova 1 stopped so the whole account goes back to Sham; the notebooks are checked statically, inspect shows the HTTP status) — one-time reset of every circuit breaker; a notebook that fails fast again trips it again
+FIX_EPOCH = "2026-12-31-qalam-codec-503"      # the audio codec session now waits out its data source's 503 (qalam/train/audio_codec.py _open)
 
 
 class HashedState(dict):
