@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://tahoe-penn-require-toner.trycloudflare.com", "t": 1798686112, "started": 1798682776, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798686132, "started": 1798686131, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
