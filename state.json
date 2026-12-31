@@ -5,47 +5,8 @@
    "kind": "line"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-chat-checkpoint",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12310320-sham-chat-checkpoint-compose",
-  "retried": false,
-  "scanned": 69,
-  "selected": [
-   {
-    "layer": 1,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00019,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 2,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00015,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "1",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "1:attn:0.1"
-  },
-  "spec": "1:attn:0.1"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "Qwen/Qwen3-0.6B",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1797516705,
-   "stage": "compose"
-  },
   {
    "donor": "sham-cpu-track-checkpoint-v2",
    "note": "APPLIED to the Kaggle live line: 11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,20:mlp:0.1,16:mlp:0.1,17:mlp:0.1,14:mlp:0.1,15:mlp:0.1,18:mlp:0.1,19:mlp:0.1,12:mlp:0.1,13:mlp:0.1 (diff -0.00424); ModelScope Studio sync deferred because provider accounts are blocked",
@@ -398,6 +359,12 @@
    "donor": "sham-checkpoint",
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1798687218,
+   "stage": "compose"
+  },
+  {
+   "donor": "sham-chat-checkpoint",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1798701555,
    "stage": "compose"
   }
  ],
