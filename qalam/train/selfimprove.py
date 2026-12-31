@@ -254,17 +254,18 @@ def path_domains(tok, cfg, recs: dict) -> dict:
 
     filler = [r.text for d in ("ar", "en") for r in recs[d]]
 
-    def long(n: int, seed: str, answer_only: bool) -> dict:
+    def long(n: int, seed: str, answer_only: bool, text: list | None = None) -> dict:
         r = random.Random(seed)
         length = min(LONG_SEQ, cfg.max_seq) - 2
         rows = []
         for _ in range(n):
-            ids, mask = think_data.long_document(cfg, tok.encode, filler, r, length, answer_only)
+            ids, mask = think_data.long_document(cfg, tok.encode, text or filler, r, length, answer_only)
             rows.append(pack(cfg, [ids], length + 1, loss_masks=[mask]))
         return {k: torch.cat([x[k] for x in rows]) for k in rows[0]}
     out = {"think": {"train": think(40 if tiny else 1200, f"think-{rnd}"), "held": think(16 if tiny else 120, "think-held")},
            "agent": {"train": agent(8 if tiny else 200, f"agent-{rnd}"), "held": agent(4 if tiny else 30, "agent-held")},
-           "long": {"train": long(4 if tiny else 200, f"long-{rnd}", False), "held": long(2 if tiny else 8, "long-held", True)}}
+           "long": {"train": long(4 if tiny else 200, f"long-{rnd}", False), "held": long(2 if tiny else 8, "long-held", True,
+                                                                                [r.text for d in ("ar", "en") for r in FROZEN.get(d, [])])}}      # the same documents every round, so rounds compare
     say("reasoning, agent and long-context rows ready: " + " ".join(f"{d}={v['train']['ids'].shape[0]}" for d, v in out.items()))
     return out
 
