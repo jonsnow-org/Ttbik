@@ -51,7 +51,7 @@ def _http_why(exc: Exception) -> str:
 def _key(slug: str) -> str:
     return hashlib.sha1(slug.encode()).hexdigest()[:10]
 
-FIX_EPOCH = "2026-12-31-qalam-audio-stream"      # the audio codec session no longer seeks inside a streamed archive (qalam/train/audio_codec.py read_tar)
+FIX_EPOCH = "2026-12-31-tool-case"      # the 4B tools session no longer reads a first step from a case answered in words (sham_v2_train.tool_case)
 
 
 class HashedState(dict):
