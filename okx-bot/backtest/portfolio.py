@@ -376,7 +376,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                                                       quant.trail_buffer(overlay.policy, strat.id))
                     if level is not None:
                         pos.trail = level
-            rule = profit_lock.get(tr.strategy) if isinstance(profit_lock, dict) else profit_lock
+            rule = risk.side_rule(profit_lock.get(tr.strategy) if isinstance(profit_lock, dict) else profit_lock, tr.side)
             if rule:
                 current = tr.stop if pos.trail is None else pos.trail
                 mark = (candle.h if tr.side == "long" else candle.l) if lock_intrabar else candle.c

@@ -142,6 +142,12 @@ LOCK_RULES = {"deepdip": None, "trend": None, "lottery": None, "momentum4h": Non
               "trend_x_wide": None, "momentum4h_wide": None, "breakout1h": None,
               "resmom": None}   # resmom: fixed stop until the weekly rebalance, as tested
 DEFAULT_LOCK = (1.0, 1.0)
+# Shorts of the tested signal methods lock profit late: break-even plus costs at +2R, then 2.5R behind (RESEARCH.md
+# 2026-12-31). Longs keep running to their own exit: locking them cut 2023-24 badly.
+SHORT_LOCK = (2.0, 2.5)
+for _sid in ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x",
+             "indicators", "trend_x_wide", "momentum4h_wide", "breakout1h"):
+    LOCK_RULES[_sid] = {"short": SHORT_LOCK}
 
 
 # Risk level = multiplier on a strategy's risk per trade. The portfolio stop-risk, exposure, daily-loss and kill-switch
@@ -177,8 +183,13 @@ def drawdown_from_pnls(allocation: float, pnls: list[float]) -> float:
     return max(0.0, (peak - balance) / peak) if peak > 0 else 1.0
 
 
-def lock_rule(strategy_id: str) -> tuple | None:
-    return LOCK_RULES.get(strategy_id, DEFAULT_LOCK)
+def side_rule(rule, side: str) -> tuple | None:
+    """A rule is one (start, gap) pair for both sides, a per-side dict, or None."""
+    return rule.get(side) if isinstance(rule, dict) else rule
+
+
+def lock_rule(strategy_id: str, side: str = "long") -> tuple | None:
+    return side_rule(LOCK_RULES.get(strategy_id, DEFAULT_LOCK), side)
 
 
 def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: float,

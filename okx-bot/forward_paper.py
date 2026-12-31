@@ -243,7 +243,7 @@ def _stop_exit(pos: dict, candles: list[Candle]) -> tuple[float | None, str, int
     first_full_hour = ((int(pos["opened_ts"]) + HOUR_MS - 1) // HOUR_MS) * HOUR_MS
     start = max(first_full_hour, int(pos.get("last_check_ts") or first_full_hour))
     last_processed = int(pos.get("last_check_ts") or first_full_hour)
-    rule = risk.lock_rule("momentum4h") if pos.get("strategy") == "momentum4h" else None
+    rule = risk.lock_rule("momentum4h", pos["side"]) if pos.get("strategy") == "momentum4h" else None
     for candle in candles:
         if candle.ts < start:
             continue
