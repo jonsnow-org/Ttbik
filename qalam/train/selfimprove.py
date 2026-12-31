@@ -101,7 +101,11 @@ def _domain_records(tok, cfg) -> dict[str, list[Record]]:
     off = data_offset()
     say(f"Wikipedia articles #{off:,} onward ({ARTICLES} per language)")
     for lang in ("ar", "en"):
-        recs = fetch_wikipedia(lang, ARTICLES, offset=off, cache=STATE / "raw")
+        try:
+            recs = fetch_wikipedia(lang, ARTICLES, offset=off, cache=STATE / "raw")
+        except Exception as exc:  # noqa: BLE001 - the datasets server throttles (429): the mix below still feeds the round
+            say(f"Wikipedia {lang} not read ({type(exc).__name__}); the mix supplies this language")
+            recs = []
         out[lang] = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in recs]
     out["code"] = code_records([ROOT.parent / "src", ROOT / "src"])
     if os.environ.get("QALAM_MIX", "1") != "0":

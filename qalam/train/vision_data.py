@@ -37,6 +37,7 @@ def pinned_codec(state: Path, source: Path | None) -> tuple[ImageCodec | None, s
             return None, "no trained image codec yet"
         lines = (source / "ledger.jsonl").read_text(encoding="utf-8").strip().splitlines()
         last = json.loads(lines[-1]) if lines else {}
+        last = last.get("after", last)                    # a session's line keeps its measurements under "after" (train/image_codec.py)
         if float(last.get("psnr_db", 0)) < MIN_PSNR or int(last.get("codes_used", 0)) < MIN_CODES:
             return None, f"codec not good enough yet (psnr {last.get('psnr_db')} dB, {last.get('codes_used')} codes)"
         state.mkdir(parents=True, exist_ok=True)

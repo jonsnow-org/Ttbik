@@ -4,7 +4,7 @@
   "datasets": {
     "qalam-motion-codec": {"role": "مرمّز حركة قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل فيلم", "writer": "qalam_image_codec"},
     "qalam-audio-codec": {"role": "مرمّز صوت قلم الخاص به: الأوزان وسجل الجلسات", "writer": "qalam_image_codec"},
-    "qalam-image-codec": {"role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة", "writer": "qalam_image_codec"},
+    "qalam-image-codec-weights": {"role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة", "writer": "qalam_image_codec"},
     "qalam-tpu-copy": {"role": "نسخة قلم المدرّبة على TPU كاكل من أوزان qalam-state الحية (ckpt.pt وملفه المرافق وtpu_report.json)؛ لا تكتب qalam-state أبدًا، وتبنّيها لجولة GitHub", "writer": "qalam_tpu"},
     "sham-checkpoint": {
       "role": "نقطة حفظ النص الأساسي (المرحلة الأولى) + مُرمِّز النص العام",
@@ -330,12 +330,12 @@
       "kind": "notebook",
       "accelerator": "CPU",
       "reads": [
-        "qalam-image-codec",
+        "qalam-image-codec-weights",
         "qalam-audio-codec",
         "qalam-motion-codec"
       ],
       "writes": [
-        "qalam-image-codec",
+        "qalam-image-codec-weights",
         "qalam-audio-codec",
         "qalam-motion-codec"
       ]

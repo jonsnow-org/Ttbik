@@ -20,7 +20,7 @@ def test_the_codec_is_pinned_only_when_good_and_then_never_replaced(tmp_path):
     torch.save({"model": codec.state_dict(), "args": codec.args}, src / "codec.pt")
     (src / "ledger.jsonl").write_text(json.dumps({"psnr_db": 9.0, "codes_used": 2000}) + "\n")
     assert pinned_codec(state, src)[0] is None and not (state / PINNED).exists()
-    (src / "ledger.jsonl").write_text(json.dumps({"psnr_db": 22.0, "codes_used": 2000}) + "\n")
+    (src / "ledger.jsonl").write_text(json.dumps({"step": 1, "before": {"psnr_db": 9.5}, "after": {"psnr_db": 22.0, "codes_used": 2000}}) + "\n")
     assert pinned_codec(state, src)[0] is not None
     first = (state / PINNED).read_bytes()
     torch.save({"model": ImageCodec(width=8, dim=4, codes=16).state_dict(), "args": codec.args}, src / "codec.pt")
