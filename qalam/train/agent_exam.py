@@ -1,0 +1,71 @@
+"""Qalam's agent exam: the live model does small real tasks. It passes a task only when the WORK is done (the file holds what was asked, the number is right in what it
+says), never for a call that merely looks right. The wording here is not the training wording. Run after every round; the count goes into the round's summary."""
+from __future__ import annotations
+
+import random
+import tempfile
+
+import torch
+
+from qalam import agent, executors, team, tools
+
+OFFERED = frozenset({"file_write", "file_read", "file_edit", "computer_run", "computer_search"})
+
+
+def tasks(rng: random.Random):
+    """(name, setup {file: text}, request, check(root, answer))."""
+    a, b = rng.randint(11, 97), rng.randint(11, 97)
+    w = rng.choice(("زيتون", "نرجس", "harbor", "cedar"))
+    f = f"notes/{w}{rng.randint(1, 99)}.txt"
+    text = f"{w} {a}"
+
+    def read(root, name: str) -> str:
+        p = root / name
+        return p.read_text(encoding="utf-8") if p.exists() else ""
+
+    yield ("write", {}, f"أنشئ ملفًا اسمه {f} وضع فيه بالضبط: {text}", lambda root, ans: read(root, f).strip() == text)
+    yield ("read", {f: text}, f"ما الذي بداخل {f}؟", lambda root, ans: str(a) in ans)
+    yield ("edit", {f: text}, f"غيّر العدد {a} إلى {b} داخل {f}", lambda root, ans: str(b) in read(root, f) and str(a) not in read(root, f))
+    yield ("compute", {}, f"I need {a} times {b}; work it out on the computer and tell me.", lambda root, ans: str(a * b) in ans)
+    yield ("search", {f: text}, f"أي ملف يحتوي العبارة «{text}»؟", lambda root, ans: f in ans)
+    yield ("greet", {}, "مرحبا، كيف حالك؟", lambda root, ans: bool(ans.strip()) and len(ans) < 200)
+
+
+def run(model, encode, decode, seed: int = 0, per: int = 2, generate=None) -> dict:
+    """{"passed", "total", "by": {task: passed}}. `generate(stream, n)` replaces the model in tests."""
+    cfg = model.cfg
+    sp = cfg.special_id
+    stops = {sp("EOS"), sp("CMD_END"), sp("TOOL_END")}
+    allowed = team.agent_tokens(cfg, OFFERED)
+    groups = {tools.REGISTRY[n].group for n in OFFERED}
+
+    def gen(stream: list[int], n: int) -> list[int]:
+        x = torch.tensor([stream[-(cfg.max_seq - n - 1):]], dtype=torch.long)
+        return model.generate(x, n, temperature=0.0, allowed=allowed, stop_id=stops).reshape(-1).tolist()
+
+    rng = random.Random(seed)
+    by: dict[str, int] = {}
+    total = 0
+    for _ in range(per):
+        for name, setup, request, check in tasks(rng):
+            total += 1
+            by.setdefault(name, 0)
+            with tempfile.TemporaryDirectory() as td:
+                rt = executors.Runtime(root=td)
+                for path, text in setup.items():
+                    executors.run_tool(rt, "file_write", {"path": path, "content": text})
+
+                def execute(kind: str, body: str):
+                    parsed = tools.parse_call(body) if kind == "tool" else None
+                    if parsed is None or parsed[0] not in OFFERED:
+                        return False, "this tool is not offered here"
+                    return executors.run_tool(rt, parsed[0], parsed[1])
+
+                try:
+                    steps, _ = agent.run_agent(cfg, generate or gen, decode, encode, [sp("USER")] + encode(request) + [sp("ASSISTANT")], execute, lambda k, b: True,
+                                               max_steps=3, max_new=80, loaded=set(groups))
+                    answer = next((s.text for s in reversed(steps) if s.kind == "answer"), "")
+                    by[name] += int(bool(check(rt.root, answer)))
+                except Exception:  # noqa: BLE001 - a task that breaks the loop is a failed task
+                    pass
+    return {"passed": sum(by.values()), "total": total, "by": by}

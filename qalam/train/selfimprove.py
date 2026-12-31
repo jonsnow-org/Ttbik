@@ -422,6 +422,13 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     summary = {"path": "direct", "decision": decision, "reason": reason, "merged_components": [], "repaired": [], "end_step": step, "start_step": start, "total_steps": 0,
                "held_before": sum(before.values()) / len(before), "held_after": gen, "loss_before": before, "loss_after": shown, "tool_choice_before": tool_acc_before,
                "tool_choice_after": tool_acc_after, "tools": len(tools.ORDER), "seconds": round(time.time() - _T0), "t": int(time.time()), "data_mix": list(MIX_REPORT)}
+    if SIZE != "tiny":
+        try:
+            import agent_exam  # noqa: PLC0415
+            summary["agent_exam"] = agent_exam.run(model, tok.encode, tok.decode)
+            say(f"agent exam: {summary['agent_exam']['passed']}/{summary['agent_exam']['total']} {summary['agent_exam']['by']}")
+        except Exception as exc:  # noqa: BLE001 - the exam reports; it never costs the round
+            say(f"agent exam not run ({type(exc).__name__}: {str(exc)[:120]})")
     (STATE / "last_slice.json").write_text(json.dumps(summary), encoding="utf-8")
     print(json.dumps(summary), flush=True)
     return 0

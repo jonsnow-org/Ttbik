@@ -178,9 +178,12 @@ class Engine:
         written = [0]
         live: list = [None]                 # run_agent's own stream (one list it grows): what a paused answer goes on from
 
+        # 2026-12-31: decoding was held to text ids, so the served model could not write a single tool call however well it was trained. An agent's ids include its tools'.
+        allowed = team.agent_tokens(cfg, SAFE_TOOLS | offered)
+
         def gen(stream: list[int], n: int, *_allowed) -> list[int]:
             live[0] = stream
-            out = self._batcher(model).generate(torch.tensor([stream[-(cfg.max_seq - n - 1):]], dtype=torch.long), n, temperature=temperature, top_p=top_p, stop_id=stops, seed=seed)
+            out = self._batcher(model).generate(torch.tensor([stream[-(cfg.max_seq - n - 1):]], dtype=torch.long), n, temperature=temperature, top_p=top_p, stop_id=stops, seed=seed, allowed=allowed)
             new = [int(t) for t in out.reshape(-1).tolist()]
             written[0] += len(new)
             return new

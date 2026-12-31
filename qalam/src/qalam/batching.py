@@ -34,13 +34,14 @@ class QalamBatcher:
         self._thread: threading.Thread | None = None
 
     @torch.no_grad()
-    def generate(self, prefix: torch.Tensor, max_new: int, temperature: float = 0.0, top_p: float = 1.0, stop_id=None, seed: int | None = None) -> torch.Tensor:
+    def generate(self, prefix: torch.Tensor, max_new: int, temperature: float = 0.0, top_p: float = 1.0, stop_id=None, seed: int | None = None, allowed: list[int] | None = None) -> torch.Tensor:
         """Same arguments, same sampling and same result as model.generate for one prompt."""
         if prefix.shape[0] != 1 or max_new < 1 or temperature < 0 or not 0 < top_p <= 1:
             raise ValueError("batch 1, max_new >= 1, temperature >= 0, 0 < top_p <= 1")
         h, cache = self.model.prefill(prefix)
         stop = set() if stop_id is None else ({stop_id} if isinstance(stop_id, int) else set(stop_id))
         seq = _Seq(cache, h[:, -1], max_new, temperature, top_p, stop, seed)
+        seq.allowed = allowed                                                 # None = text only; an agent also writes its tool tokens
         with self._cv:
             self._new.append(seq)
             if self._thread is None or not self._thread.is_alive():
@@ -124,9 +125,9 @@ class QalamBatcher:
         if not self._active:
             return
         m = self.model
-        allowed = m.cfg.text_and_end_ids()
-        keep_logits = torch.full((m.cfg.vocab_size,), float("-inf"), dtype=m.embed.weight.dtype, device=m.embed.weight.device)
-        keep_logits[allowed] = 0.0
+        keep_logits = torch.full((len(self._active), m.cfg.vocab_size), float("-inf"), dtype=m.embed.weight.dtype, device=m.embed.weight.device)
+        for i, s in enumerate(self._active):
+            keep_logits[i, s.allowed or m.cfg.text_and_end_ids()] = 0.0
         logits = (m.lm_head(torch.cat([s.hidden for s in self._active])) + keep_logits).float()
         tokens, stay = [], []
         for i, s in enumerate(self._active):
