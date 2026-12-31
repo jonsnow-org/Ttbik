@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://contents-air-ton-ride.trycloudflare.com", "t": 1798728488, "started": 1798718751, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798728498, "started": 1798728497, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
