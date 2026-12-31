@@ -482,7 +482,8 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     box: dict = {}
     if opt_file.exists():
         blob = torch.load(opt_file, map_location="cpu", weights_only=True)
-        if blob.get("step") == step:                             # an optimizer state from another step is dropped, never mixed in
+        # an optimizer state from another step OR another size is dropped, never mixed in (the small model's file stayed in the release after it was grown)
+        if blob.get("step") == step and blob.get("config", FROZEN_HASH["small"]) == config_hash(cfg):
             box["state"] = blob["opt"]
     trained, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps, opt_box=box)
     before = {**before, "long": mean_loss(live, domains["long"]["held"])}       # recall of the fact hidden in a long document
@@ -496,7 +497,7 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
         step += n_steps
         save_checkpoint(STATE / "ckpt.pt", trained, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "selfimprove", "stage": "direct", "tokenizer_sha256": tok_sha})
         tmp = STATE / "opt.pt.tmp"
-        torch.save({"step": step, "opt": box["opt"].state_dict()}, tmp)
+        torch.save({"step": step, "config": config_hash(cfg), "opt": box["opt"].state_dict()}, tmp)
         os.replace(tmp, opt_file)
     model, shown = (trained, after) if kept else (live, before)
     decision = "trained" if kept else ("rolled-back" if worse else "no-change")
