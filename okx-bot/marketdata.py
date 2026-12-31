@@ -36,6 +36,44 @@ def _gate() -> asyncio.Semaphore:
     return _gates[loop]
 
 
+_clients: dict = {}
+_CANDLE_TTL = {"1D": 300.0, "1Dutc": 300.0, "4H": 120.0, "1H": 45.0}
+
+
+def _http_client() -> httpx.AsyncClient:
+    """One pooled keep-alive client per event loop (avoids fresh TLS handshakes on every public request)."""
+    loop = asyncio.get_running_loop()
+    client = _clients.get(loop)
+    if client is None or getattr(client, "is_closed", False):
+        _clients.clear()
+        client = _clients[loop] = httpx.AsyncClient(
+            timeout=20.0,
+            limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+        )
+    return client
+
+
+async def _request_json(path: str, params: dict) -> dict:
+    """GET a public OKX JSON endpoint via the shared client, retrying transient transport errors and HTTP 429."""
+    client = _http_client()
+    last_exc: Exception | None = None
+    for attempt in range(4):
+        try:
+            r = await client.get(BASE + path, params=params)
+            if getattr(r, "status_code", 200) == 429 and attempt < 3:
+                await asyncio.sleep(0.5 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            return r.json()
+        except httpx.TransportError as exc:
+            last_exc = exc
+            if attempt >= 2:
+                raise
+            await asyncio.sleep(0.3 * (attempt + 1))
+    assert last_exc is not None
+    raise last_exc
+
+
 async def _get(path: str, params: dict, ttl: float = 30.0) -> list:
     key = (path, tuple(sorted(params.items())))
     now = time.time()
@@ -46,15 +84,8 @@ async def _get(path: str, params: dict, ttl: float = 30.0) -> list:
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < ttl:
             return hit[1]
-        async with httpx.AsyncClient(timeout=15) as client:
-            for attempt in range(4):
-                r = await client.get(BASE + path, params=params)
-                if getattr(r, "status_code", 200) != 429:
-                    break
-                await asyncio.sleep(0.5 * (attempt + 1))
-            r.raise_for_status()
-            data = r.json().get("data", [])
-    _cache[key] = (now, data)
+        data = (await _request_json(path, params)).get("data", [])
+    _cache[key] = (time.time(), data)
     return data
 
 
@@ -65,19 +96,22 @@ async def get_ok(path: str, params: dict, ttl: float = 30.0) -> list:
     hit = _cache.get(key)
     if hit and now - hit[0] < ttl:
         return hit[1]
-    async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.get(BASE + path, params=params)
-        r.raise_for_status()
-        body = r.json()
+    async with _gate():
+        hit = _cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        body = await _request_json(path, params)
     if body.get("code") != "0":
         raise RuntimeError(f"okx {body.get('code')}: {body.get('msg')}")
-    _cache[key] = (now, body.get("data", []))
-    return body.get("data", [])
+    data = body.get("data", [])
+    _cache[key] = (time.time(), data)
+    return data
 
 
 async def candles(inst: str, bar: str = "1D", limit: int = 120) -> list[Candle]:
     """Confirmed candles only, oldest first."""
-    rows = await _get("/api/v5/market/candles", {"instId": inst, "bar": bar, "limit": str(limit)})
+    ttl = _CANDLE_TTL.get(bar, 30.0)
+    rows = await _get("/api/v5/market/candles", {"instId": inst, "bar": bar, "limit": str(limit)}, ttl=ttl)
     out = [Candle(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[7] or 0)) for r in rows if len(r) > 8 and r[8] == "1"]
     out.sort(key=lambda x: x.ts)
     return out

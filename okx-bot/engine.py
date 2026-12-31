@@ -53,6 +53,11 @@ _RESEARCH_SNAPSHOT_TASK = None
 _RESEARCH_SNAPSHOT_INTERVAL_MS = 5 * 60_000
 
 log = logging.getLogger("engine")
+
+def _fmt_err(exc: BaseException) -> str:
+    msg = str(exc).strip()
+    return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
+
 okx = exchanges.router
 Notify = Callable[[int, str], Awaitable[None]]
 _oi_history_seeded_store_id: int | None = None
@@ -267,7 +272,7 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                 snapshot.update({
                     "allowed": False, "risk_scale": 0.0,
                     "gate_reason": "market_context_unavailable",
-                    "error": str(e)[:240],
+                    "error": _fmt_err(e)[:240],
                 })
                 try:
                     snapshot_store.record_research_snapshot(
@@ -276,7 +281,7 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                     )
                 except Exception:
                     log.warning("failed to persist blocked signal for %s", inst)
-            log.warning("signal scan %s failed: %s", inst, e)
+            log.warning("signal scan %s failed: %s", inst, _fmt_err(e))
             return sid, None
 
     prices: dict[str, float] = {}
@@ -1415,8 +1420,9 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                 if not str(pos.get("reason_open") or "").startswith("card:"):     # strategy cards: the user picks the exit
                     await _ratchet_stop(store, md, notify, u, pos, None, [], pos_live, price)
         except Exception as e:
-            log.warning("manage %s failed: %s", pos["inst"], e)
-            store.log(uid, "manage_error", f"{pos['inst']}: {e}")
+            err = _fmt_err(e)
+            log.warning("manage %s failed: %s", pos["inst"], err)
+            store.log(uid, "manage_error", f"{pos['inst']}: {err}")
             if _is_auth_lost(e):
                 await _relink_notice(store, notify, u)
     if exchange_error is not None:
@@ -2541,8 +2547,9 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             except Exception as exc:                        # one instrument OKX refuses must not block the others
                 if _is_auth_lost(exc):
                     raise
-                log.warning("open %s %s failed for %s: %s", sid, sig.inst, uid, exc)
-                _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {exc}")
+                err = _fmt_err(exc)
+                log.warning("open %s %s failed for %s: %s", sid, sig.inst, uid, err)
+                _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {err}")
                 continue
             if opened:
                 open_pos = _ledger_positions(store, uid, live)
@@ -2583,9 +2590,10 @@ async def _open_resmom(store, md, notify: Notify, u: dict, live: bool, open_pos:
         except Exception as exc:
             if _is_auth_lost(exc):
                 raise
-            log.warning("open %s %s failed for %s: %s", resmom.ID, sig.inst, uid, exc)
+            err = _fmt_err(exc)
+            log.warning("open %s %s failed for %s: %s", resmom.ID, sig.inst, uid, err)
             store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
-            _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {exc}")
+            _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {err}")
             continue
         if opened:
             open_pos = _ledger_positions(store, uid, live)

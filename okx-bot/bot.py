@@ -2129,12 +2129,17 @@ def make_notifier(app: Application):
 # Keep below stop_grace_period in deploy/okx-bot/docker-compose.yml.
 ENGINE_DRAIN_S = 50
 _engine: tuple[asyncio.Task, asyncio.Event] | None = None
+_bg_tasks: list[asyncio.Task] = []
 
 
 async def _post_stop(app: Application):
     global _engine
     if ws_feed.ACTIVE:
         ws_feed.ACTIVE.stop()
+    while _bg_tasks:
+        t = _bg_tasks.pop()
+        if not t.done():
+            t.cancel()
     if not _engine:
         return
     (task, stop), _engine = _engine, None
@@ -2154,7 +2159,7 @@ async def _post_init(app: Application):
         if retired:
             log.info("demo mode removed: %s simulated positions closed", retired)
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
-        app.create_task(_health_server(config.HEALTH_PORT))
+        _bg_tasks.append(asyncio.create_task(_health_server(config.HEALTH_PORT)))
     try:   # keyboard-first bot; commands remain shortcuts for the most common actions
         commands = [
             ("start", "القائمة الرئيسية / Main menu"),
@@ -2174,7 +2179,7 @@ async def _post_init(app: Application):
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
         if os.getenv("WS_FEED", "true").strip().lower() == "true":
             ws_feed.ACTIVE = engine.build_feed()
-            app.create_task(ws_feed.ACTIVE.run())
+            _bg_tasks.append(asyncio.create_task(ws_feed.ACTIVE.run()))
         stop = asyncio.Event()
         _engine = (asyncio.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app), stop=stop,
                                           send_signal=make_signal_sender(app))), stop)
