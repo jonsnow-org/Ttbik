@@ -117,7 +117,7 @@ class NotIdleTests(unittest.TestCase):
     def test_the_explanation_names_what_the_market_switched_off(self):
         now = int(time.time() * 1000)
         down = regime.choose(MD(now, btc_up=False).btc, 0, 0)
-        self.assertIn("Off because of the market: spot grid", down.why_en)
+        self.assertIn("Spot grid is enabled and waits for BTC above its 100-day average", down.why_en)
         up = regime.choose(MD(now).btc, 0, 0)
         self.assertNotIn("holds cash", up.why_en)            # the spot grid works without a signal
         self.assertIn("spotgrid", up.weights)
