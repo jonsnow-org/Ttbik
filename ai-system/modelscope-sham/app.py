@@ -1064,7 +1064,12 @@ def sham1_agent(body_json: str) -> str:
         with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
             if model is None:
                 return _busy()
-            move = sham_one_agent.step(writer(model), tok.encode, user, steps, body.get("offered"))
+            import sham_experience                 # its own memory of similar tasks of this user, read before it decides
+            session_key = str(body.get("session") or "")[:80]
+            line = sham_experience.line(session_key, user)
+            move = sham_one_agent.step(writer(model), tok.encode, f"{line}\n{user}" if line else user, steps, body.get("offered"))
+            if move.get("type") in ("final", "stuck") and steps:
+                sham_experience.keep(session_key, user, steps)
         if steps:                              # what it just read on the public web becomes part of what it learns from
             try:
                 import self_learn

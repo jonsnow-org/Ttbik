@@ -63,6 +63,7 @@ class _Handed(Exception):
         self.name, self.arguments = name, args          # not `.args`: an exception turns that into a tuple of keys
 
 
+NO_HEARING = "Qalam does not hear recordings yet (its hearing is still in training)"
 NO_SIGHT = "Qalam does not see pictures yet (its sight is still in training)"
 
 
@@ -193,6 +194,29 @@ class Engine:
         codes = codec.encode(t.float().unsqueeze(0) / 127.5 - 1.0)[0]
         return image_layout(cfg, codes).ids.tolist()
 
+    def hear(self, cfg, audio_b64: str) -> list[int]:
+        """A user's recording as Qalam's own sound codes (at most 4 s, the pinned audio codec), laid out as its training shows them. Off until QALAM_HEARING=1."""
+        if os.environ.get("QALAM_HEARING") != "1":
+            raise ValueError(NO_HEARING)
+        import base64, subprocess  # noqa: PLC0415, E401
+        import torch  # noqa: PLC0415
+        from qalam.audio_codec import HOP, RATE, AudioCodec  # noqa: PLC0415
+        from qalam.media import audio_layout  # noqa: PLC0415
+        pin = STATE / "audio_codec_pinned.pt"
+        if not pin.exists():
+            self._download("audio_codec_pinned.pt", pin)
+        blob = torch.load(pin, map_location="cpu", weights_only=True)
+        codec = AudioCodec(**blob["args"])
+        codec.load_state_dict(blob["model"])
+        codec.eval()
+        done = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-t", "4", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"],
+                              input=base64.b64decode(audio_b64.split(",")[-1]), capture_output=True, timeout=60)
+        n = len(done.stdout) // 2 // HOP * HOP
+        if done.returncode or n < HOP:
+            raise ValueError("the recording could not be read")
+        wave = torch.frombuffer(bytearray(done.stdout[: n * 2]), dtype=torch.int16).float() / 32768.0
+        return audio_layout(cfg, codec.encode(wave.unsqueeze(0))[0]).ids.tolist()
+
     def _batcher(self, model):
         """One scheduler per loaded model: the answers being written at the same moment are decoded in ONE forward pass per token (qalam/batching.py)."""
         from qalam.batching import QalamBatcher  # noqa: PLC0415
@@ -289,8 +313,6 @@ class Engine:
             kept = self.memory.keep_lesson("image" if image else "audio", image or audio, caption)
             return {"ok": True, "reply": "حفظتُ الدرس، ويدخل تدريبي حين يجهز مرمّزه. تنبيه: أوزاني منشورة للعموم." if kept else "لم أحفظه: الملف غير صالح أو كبير.",
                     "tools": [], "total_ms": 0}
-        if audio and not image:
-            return {"ok": True, "reply": "لا أسمع التسجيلات بعد: تدريب سمعي لم يكتمل.", "tools": [], "total_ms": 0}
         if not self.slots.acquire(timeout=1):
             return {"ok": False, "status": 429, "error": f"busy: Qalam is answering {SLOTS} others"}
         with self.lock:
@@ -306,6 +328,8 @@ class Engine:
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
             if image and not resume:
                 ids = self.see(model.cfg, image) + ids                                  # USER <picture> question ASSISTANT
+            elif audio and not resume:
+                ids = self.hear(model.cfg, audio) + ids
             ids = with_history(model.cfg, tok.encode, history or [], ids, min(2048, model.cfg.max_seq - max_new - 3))
             t1 = time.time()
             names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS
