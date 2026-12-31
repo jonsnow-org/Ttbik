@@ -655,6 +655,10 @@ if __name__ == "__main__":
     model, tok = ShamSmall(cfg).train(False), Tok()
     with tempfile.TemporaryDirectory() as td:
         os.environ["SHAM_MEMORY_DIR"], os.environ["SHAM_MEMORY_KEY_LAYER"], os.environ["SHAM_MEMORY_WINDOW_TOKENS"] = td, "2", "120"
+        os.environ.pop("SHAM_MEMORY_HISTORY", None)
+        r0 = memory_answer(model, tok, "u0", "كيف الطقس؟", history=[{"q": "مرحبا", "a": "أهلاً"}])
+        assert r0["alone"] and r0["memory"]["kept_turns"] == 1, r0                 # as served: the message is answered on its own
+        os.environ["SHAM_MEMORY_HISTORY"] = "1"                                    # the rest checks the full history path
         r = memory_answer(model, tok, "u1", "اسمي سامر", 6, greedy=True)
         assert r["type"] == "text" and r["memory"]["facts"] == 1
         for i in range(8):
