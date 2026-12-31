@@ -254,37 +254,37 @@ def grow_state(ckpt: Path, cfg) -> bool:
 
 
 def adopt_tpu(live: Qalam, domains: dict, cfg, step: int, parent, tok_sha: str):
-    """The TPU session's copy (train/tpu_train.py, dataset qalam-tpu-copy) becomes the live model when the held-out rows say it is better: no path worse than the gate
-    allows and the mean lower. Each copy is measured once (its hash is remembered in the state). -> (live, step, parent)"""
-    folder = os.environ.get("QALAM_TPU_COPY_DIR", "").strip()
-    copy = Path(folder) / "ckpt.pt" if folder else None
-    if not copy or not copy.exists():
-        return live, step, parent
+    """A copy trained on Kaggle's TPU or GPU (train/tpu_train.py; datasets qalam-tpu-copy and qalam-gpu-copy) becomes the live model when the held-out rows say it is
+    better: no path worse than the gate allows and the mean lower. Each copy is measured once (its hash is remembered in the state). -> (live, step, parent)"""
     seen_file = STATE / "tpu_seen.json"
-    try:
-        other, side = load_checkpoint(copy, expect_hash=config_hash(cfg))
-        seen = json.loads(seen_file.read_text(encoding="utf-8")) if seen_file.exists() else []
-        if side["sha256"] in seen:
-            return live, step, parent
-        if (side.get("meta") or {}).get("tokenizer_sha256") != tok_sha:
-            say("TPU copy: refused (another tokenizer)")
-            return live, step, parent
-        paths = [d for d in domains if d != "vision"]
-        mine = {d: mean_loss(live, domains[d]["held"]) for d in paths}
-        theirs = {d: mean_loss(other, domains[d]["held"]) for d in paths}
-        worse = grown(mine, theirs)
-        better = not worse and sum(theirs.values()) < sum(mine.values())
-        say("TPU copy: " + ("adopted" if better else f"refused ({'worse on ' + ', '.join(worse) if worse else 'not better'})") + " | " + " ".join(f"{d} {mine[d]:.3f}->{theirs[d]:.3f}" for d in paths))
-        seen_file.write_text(json.dumps((seen + [side["sha256"]])[-50:]), encoding="utf-8")
-        if not better:
-            return live, step, parent
-        step = max(step + 1, int(side["step"]))
-        parent = save_checkpoint(STATE / "ckpt.pt", other, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "selfimprove", "stage": "tpu-adopted", "tokenizer_sha256": tok_sha})
-        (STATE / "opt.pt").unlink(missing_ok=True)
-        return other, step, parent
-    except Exception as exc:  # noqa: BLE001 - a broken or older-sized copy never stops the round
-        say(f"TPU copy: skipped ({type(exc).__name__}: {str(exc)[:160]})")
-        return live, step, parent
+    for folder in [x.strip() for x in os.environ.get("QALAM_TPU_COPY_DIR", "").split(",") if x.strip()]:
+        copy = Path(folder) / "ckpt.pt"
+        if not copy.exists():
+            continue
+        name = Path(folder).name
+        try:
+            other, side = load_checkpoint(copy, expect_hash=config_hash(cfg))
+            seen = json.loads(seen_file.read_text(encoding="utf-8")) if seen_file.exists() else []
+            if side["sha256"] in seen:
+                continue
+            if (side.get("meta") or {}).get("tokenizer_sha256") != tok_sha:
+                say(f"{name}: refused (another tokenizer)")
+                continue
+            paths = [d for d in domains if d != "vision"]
+            mine = {d: mean_loss(live, domains[d]["held"]) for d in paths}
+            theirs = {d: mean_loss(other, domains[d]["held"]) for d in paths}
+            worse = grown(mine, theirs)
+            better = not worse and sum(theirs.values()) < sum(mine.values())
+            say(f"{name}: " + ("adopted" if better else f"refused ({'worse on ' + ', '.join(worse) if worse else 'not better'})") + " | " + " ".join(f"{d} {mine[d]:.3f}->{theirs[d]:.3f}" for d in paths))
+            seen_file.write_text(json.dumps((seen + [side["sha256"]])[-50:]), encoding="utf-8")
+            if better:
+                step = max(step + 1, int(side["step"]))
+                parent = save_checkpoint(STATE / "ckpt.pt", other, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "selfimprove", "stage": "copy-adopted", "tokenizer_sha256": tok_sha})
+                (STATE / "opt.pt").unlink(missing_ok=True)
+                live = other
+        except Exception as exc:  # noqa: BLE001 - a broken or older-sized copy never stops the round
+            say(f"{name}: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+    return live, step, parent
 
 
 def add_lessons(tok, cfg, domains: dict) -> None:

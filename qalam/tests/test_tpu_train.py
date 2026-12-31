@@ -159,3 +159,21 @@ def test_the_round_adopts_a_tpu_copy_only_when_the_held_rows_say_it_is_better(tm
     got, step, _ = si.adopt_tpu(live, domains, cfg, 100, None, "t")
     assert got is not live and step == 500 and load_checkpoint(state / "ckpt.pt")[1]["step"] == 500
     assert si.adopt_tpu(live, domains, cfg, 100, None, "t")[0] is live          # measured once
+
+
+def test_the_gpu_loop_trains_and_writes_a_copy(tmp_path):
+    import time
+
+    from qalam.checkpoint import save_checkpoint
+    from qalam.config import config_hash
+    model = _model()
+    cfg = model.cfg
+    save_checkpoint(tmp_path / "ckpt.pt", model, 10, parent_sha=None, meta={"config_hash": config_hash(cfg)})
+    g = torch.Generator().manual_seed(1)
+    rows = {"ids": torch.randint(5, 200, (8, 65), generator=g), "segments": torch.zeros(8, 65, dtype=torch.long), "loss_mask": torch.ones(8, 65, dtype=torch.long)}
+    import selfimprove as si
+    torch.save({d: {"train": rows} for d in [*si.MIX, "long"]}, tmp_path / "domains.pt")
+    T.train_gpu({"device": "cpu", "domains": str(tmp_path / "domains.pt"), "ckpt": str(tmp_path / "ckpt.pt"), "out": str(tmp_path / "trained.pt"), "start_step": 10,
+                 "lr": 1e-4, "long_every": 0, "next_latent": True, "t_end": time.time() + 60, "max_steps": 2})
+    blob = torch.load(tmp_path / "trained.pt", weights_only=False)
+    assert blob["steps"] == 2 and any(not torch.equal(v, model.state_dict()[k]) for k, v in blob["state"].items())
