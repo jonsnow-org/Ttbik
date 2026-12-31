@@ -7,6 +7,9 @@ on:
       ops:
         description: "comma-separated ops (empty = all)"
         default: ""
+      model:
+        description: "which model's screens: sham, qalam or sham_v2 (empty = sham_v2)"
+        default: ""
       qalam_say:
         description: "send this ONE message to Qalam through the Mini App's own op (qalam_chat) and print its reply, checkpoint step and timing (empty = skip)"
         default: ""
@@ -29,9 +32,10 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           OPS: ${{ inputs.ops }}
           QSAY: ${{ inputs.qalam_say }}
+          MODEL: ${{ inputs.model }}
         run: |
           set -eu
-          code=$(curl -sS -m 900 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" -G --data-urlencode "ops=${OPS}" --data-urlencode "qalam_say=${QSAY}" "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/miniapp-probe" || echo 000)
+          code=$(curl -sS -m 900 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" -G --data-urlencode "ops=${OPS}" --data-urlencode "qalam_say=${QSAY}" --data-urlencode "model=${MODEL}" "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/miniapp-probe" || echo 000)
           echo "HTTP ${code}"
           [ "${code}" = "200" ] || { head -c 400 probe.json; exit 1; }
           python3 - <<'PY'
