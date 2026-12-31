@@ -6,7 +6,7 @@ loses work and the learning-rate curve follows the GLOBAL step. Nothing here rea
 architecture hash (config.FROZEN_HASH); a changed architecture refuses to resume.
 
   QALAM_STATE       directory that survives between runs (default qalam/artifacts/state)
-  QALAM_SIZE        small | tiny (tiny = plumbing test only)         default small
+  QALAM_SIZE        base | small (Qalam mini) | tiny (plumbing test)  default base
   QALAM_BUDGET_MIN  minutes this slice may train                     default 330
   QALAM_TOTAL_STEPS planned steps of the whole schedule              default 60000
   QALAM_ARTICLES    Wikipedia articles per language                  default 1500
@@ -31,14 +31,14 @@ sys.path.insert(0, str(ROOT / "notebooks"))
 
 from qalam import Qalam  # noqa: E402
 from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
-from qalam.config import FROZEN_HASH, config_hash, small_config, tiny_config  # noqa: E402
+from qalam.config import FROZEN_HASH, ModelConfig, config_hash, small_config, tiny_config  # noqa: E402
 from qalam.data import admit, dedup, leak_report, pack  # noqa: E402
 from qalam.dataquality import Governor, assess  # noqa: E402
 from qalam.tokenizer import QalamTokenizer  # noqa: E402
 from qalam.training import joint_loss  # noqa: E402
 
 STATE = Path(os.environ.get("QALAM_STATE", ROOT / "artifacts" / "state"))
-SIZE = os.environ.get("QALAM_SIZE", "small")
+SIZE = os.environ.get("QALAM_SIZE", "base")
 BUDGET_S = float(os.environ.get("QALAM_BUDGET_MIN", "330")) * 60
 TOTAL = int(os.environ.get("QALAM_TOTAL_STEPS", "60000"))
 ARTICLES = int(os.environ.get("QALAM_ARTICLES", "1500"))
@@ -59,7 +59,7 @@ def say(msg: str) -> None:
 
 
 def config():
-    return tiny_config() if SIZE == "tiny" else small_config()
+    return tiny_config() if SIZE == "tiny" else small_config() if SIZE == "small" else ModelConfig()
 
 
 def tldm_weight(step: int) -> float:
@@ -166,7 +166,7 @@ def main() -> int:
     STATE.mkdir(parents=True, exist_ok=True)
     cfg = config()
     if SIZE != "tiny":
-        assert config_hash(cfg) == FROZEN_HASH["small"], "the frozen architecture changed: retraining from scratch is required"
+        assert config_hash(cfg) == FROZEN_HASH["small" if SIZE == "small" else "base"], "the frozen architecture changed: retraining from scratch is required"
     torch.set_num_threads(int(os.environ.get("QALAM_THREADS", "4")))
     torch.manual_seed(0); random.seed(0)
 

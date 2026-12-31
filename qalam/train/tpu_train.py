@@ -2,7 +2,7 @@
 
 What it does, in one session of the notebook qalam/notebooks/kaggle_tpu:
   1. downloads the LIVE weights from the public GitHub release `qalam-state` (ckpt.pt + its sidecar, tokenizer.json, the ledger) and checks them: the architecture hash must be the frozen
-     one (FROZEN_HASH["small"]), the tokenizer's SHA-256 must be the one the checkpoint was trained with, and the tokenizer must satisfy the model's contract;
+     one (FROZEN_HASH["base"]; a small state is widened first), the tokenizer's SHA-256 must be the one the checkpoint was trained with, and the tokenizer must satisfy the model's contract;
   2. builds the SAME training data as a GitHub round (selfimprove.build_domains: language, code, every tool, chat, reasoning, agents, long context), but from a window of the sources
      that the GitHub rounds will not reach for a long time, so the TPU copy and the rounds do not train on the same rows;
   3. trains a copy on every TPU core (data parallel, one process per core) with the direct round's recipe: AdamW at QALAM_DIRECT_LR (5e-5) with warm-up and cosine decay, betas 0.9/0.95,
@@ -51,7 +51,8 @@ os.environ.setdefault("QALAM_ARTICLES", "4000")             # eight cores take f
 
 from qalam import Qalam  # noqa: E402
 from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
-from qalam.config import FROZEN_HASH, config_hash, small_config  # noqa: E402
+from qalam.config import FROZEN_HASH, ModelConfig, config_hash  # noqa: E402
+from qalam.grow import grow  # noqa: E402
 from qalam.layers import MoE  # noqa: E402
 from qalam.predict import MIN_SPAN, NextLatent  # noqa: E402
 from qalam.tokenizer import QalamTokenizer  # noqa: E402
@@ -210,18 +211,26 @@ def fetch_state(dst: Path) -> None:
 
 
 def load_live(src: Path):
-    """-> (model, sidecar, tokenizer, tokenizer sha). Refuses a changed architecture, a tokenizer other than the checkpoint's, or a tokenizer that breaks the model's contract."""
-    cfg = small_config()
-    if config_hash(cfg) != FROZEN_HASH["small"]:
+    """-> (model, sidecar, tokenizer, tokenizer sha). The TPU trains the FULL size (owner 2026-12-31): a state that is still the small one is widened first, by the same
+    function the GitHub round uses (the answers do not change). Refuses a changed architecture, a tokenizer other than the checkpoint's, or one that breaks the contract."""
+    cfg = ModelConfig()
+    if config_hash(cfg) != FROZEN_HASH["base"]:
         raise SystemExit("the frozen architecture changed in the code: refusing to train")
     tok_path = src / "tokenizer.json"
     tok = QalamTokenizer.load(tok_path)
     tok.check_contract(cfg)
     tok_sha = hashlib.sha256(tok_path.read_bytes()).hexdigest()
-    live, side = load_checkpoint(src / "ckpt.pt", expect_hash=FROZEN_HASH["small"])
+    live, side = load_checkpoint(src / "ckpt.pt")
     want = (side.get("meta") or {}).get("tokenizer_sha256")
     if want and want != tok_sha:
         raise SystemExit("the tokenizer differs from the one the live checkpoint was trained with: refusing to train")
+    if side["config_hash"] == FROZEN_HASH["small"]:
+        live = grow(live, cfg)
+        say("the live state is still the small size: widened to the full size before training")
+        save_checkpoint(src / "ckpt.pt", live, int(side["step"]), parent_sha=side["sha256"], meta={**(side.get("meta") or {}), "config_hash": config_hash(cfg)})
+        live, side = load_checkpoint(src / "ckpt.pt")
+    if side["config_hash"] != FROZEN_HASH["base"]:
+        raise SystemExit("the live checkpoint is neither size of the frozen design: refusing to train")
     return live, side, tok, tok_sha
 
 
@@ -246,7 +255,7 @@ def _train_worker(index: int, plan: dict) -> None:
     dev = torch_xla.device() if hasattr(torch_xla, "device") else xm.xla_device()
     rank, world = xr.global_ordinal(), xr.world_size()
     domains = torch.load(plan["domains"], map_location="cpu", weights_only=False)
-    model, _side = load_checkpoint(plan["ckpt"], expect_hash=FROZEN_HASH["small"])
+    model, _side = load_checkpoint(plan["ckpt"], expect_hash=FROZEN_HASH["base"])
     patch_for_xla(model)
     model.to(dev).train()
     opt = torch.optim.AdamW(model.parameters(), lr=plan["lr"], betas=(0.9, 0.95), weight_decay=0.1, foreach=False)

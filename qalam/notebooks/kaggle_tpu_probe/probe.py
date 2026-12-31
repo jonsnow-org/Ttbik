@@ -19,11 +19,11 @@ subprocess.run(["git", "clone", "--depth", "1", "--branch", "claude/free-service
 sys.path.insert(0, "/tmp/repo/qalam/src")
 import torch
 
-from qalam.config import small_config
+from qalam.config import ModelConfig
 from qalam.model import Qalam
 from qalam.training import joint_loss
 
-cfg = small_config()
+cfg = ModelConfig()          # the full size: what the TPU session trains
 torch.manual_seed(0)
 model = Qalam(cfg).to(device)
 print("TPU_PROBE params", sum(p.numel() for p in model.parameters()))

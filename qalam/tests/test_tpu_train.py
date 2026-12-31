@@ -132,3 +132,30 @@ def test_the_private_round_counter_moves_the_window(tmp_path, monkeypatch):
     assert len((dst / "selfimprove_ledger.jsonl").read_text(encoding="utf-8").splitlines()) == 7
     import os
     assert os.environ["QALAM_OFFSET"] == str(100 * (1 + 7))
+
+
+def test_the_round_adopts_a_tpu_copy_only_when_the_held_rows_say_it_is_better(tmp_path, monkeypatch):
+    import selfimprove as si
+
+    from qalam.checkpoint import load_checkpoint, save_checkpoint
+    from qalam.config import config_hash
+    live, other = _model(), _model()
+    with torch.no_grad():
+        next(other.parameters()).add_(0.01)
+    cfg = live.cfg
+    state, copy = tmp_path / "state", tmp_path / "copy"
+    state.mkdir(), copy.mkdir()
+    save_checkpoint(copy / "ckpt.pt", other, 500, parent_sha=None, meta={"config_hash": config_hash(cfg), "tokenizer_sha256": "t"})
+    monkeypatch.setattr(si, "STATE", state)
+    monkeypatch.setenv("QALAM_TPU_COPY_DIR", str(copy))
+    loss = {"live": 2.0, "other": 1.0}
+    monkeypatch.setattr(si, "mean_loss", lambda m, held: loss["live" if m is live else "other"])
+    domains = {"ar": {"held": None}, "en": {"held": None}}
+    loss["other"] = 3.0                                              # worse: refused
+    got, step, _ = si.adopt_tpu(live, domains, cfg, 100, None, "t")
+    assert got is live and step == 100
+    (state / "tpu_seen.json").unlink()
+    loss["other"] = 1.0
+    got, step, _ = si.adopt_tpu(live, domains, cfg, 100, None, "t")
+    assert got is not live and step == 500 and load_checkpoint(state / "ckpt.pt")[1]["step"] == 500
+    assert si.adopt_tpu(live, domains, cfg, 100, None, "t")[0] is live          # measured once

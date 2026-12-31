@@ -66,6 +66,7 @@ jobs:
         run: |
           kaggle datasets download jonsnowjonsnow/qalam-image-codec-weights --unzip -p /tmp/qalam_codec && ls -la /tmp/qalam_codec || echo "no image codec yet"
           kaggle datasets download jonsnowjonsnow/qalam-audio-codec --unzip -p /tmp/qalam_audio_codec && ls -la /tmp/qalam_audio_codec || echo "no audio codec yet"
+          kaggle datasets download jonsnowjonsnow/qalam-tpu-copy --unzip -p /tmp/qalam_tpu_copy && ls -la /tmp/qalam_tpu_copy || echo "no TPU copy yet"
 
       - name: Qalam unit tests first (a broken change never trains)
         working-directory: qalam
@@ -99,6 +100,7 @@ jobs:
           QALAM_SIZE: base
           QALAM_CODEC_DIR: /tmp/qalam_codec
           QALAM_AUDIO_CODEC_DIR: /tmp/qalam_audio_codec
+          QALAM_TPU_COPY_DIR: /tmp/qalam_tpu_copy
           QALAM_BUDGET_MIN: ${{ inputs.budget_min || '150' }}        # the full size spends about 50 minutes measuring before and again after
           QALAM_ARTICLES: ${{ inputs.articles || '3000' }}
           QALAM_PER_TOOL: ${{ inputs.per_tool || '24' }}
@@ -119,7 +121,7 @@ jobs:
           [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
           gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of Qalam (weights, tokenizer, progress, ledger). Written by .github/workflows/qalam-selfimprove.yml; never edit by hand."
           cd /tmp/qalam_state
-          for f in audio_codec_pinned.pt ckpt_small.pt frozen_held.json image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
+          for f in tpu_seen.json audio_codec_pinned.pt ckpt_small.pt frozen_held.json image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
 
       - name: Backup the state as a run artifact

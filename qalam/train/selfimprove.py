@@ -6,7 +6,7 @@ tool use), merge the rest into the live weights as the next version of the ONE l
 the status the owner's report reads. Nothing here reads a secret or a commercial model's output (qalam.data.admit refuses them) and no other model's weight is used: the candidate is Qalam's own copy.
 
   QALAM_STATE       directory that survives between runs                        (default qalam/artifacts/state)
-  QALAM_SIZE        small | tiny (tiny = plumbing test only: synthetic data, no network)
+  QALAM_SIZE        base (default, the full design) | small (Qalam mini) | tiny (plumbing test only)
   QALAM_BUDGET_MIN  minutes the copy may train                                  default 200
   QALAM_ARTICLES    Wikipedia articles per language                             default 1500
   QALAM_SEQ / QALAM_BATCH                                                        default 512 / 8
@@ -44,7 +44,7 @@ from qalam.predict import NextLatent  # noqa: E402
 from qalam.training import joint_loss  # noqa: E402
 
 STATE = Path(os.environ.get("QALAM_STATE", ROOT / "artifacts" / "state"))
-SIZE = os.environ.get("QALAM_SIZE", "small")
+SIZE = os.environ.get("QALAM_SIZE", "base")          # the full design; "small" is Qalam mini, on request
 BUDGET_S = float(os.environ.get("QALAM_BUDGET_MIN", "200")) * 60
 ARTICLES = int(os.environ.get("QALAM_ARTICLES", "1500"))
 MAX_CHARS = int(os.environ.get("QALAM_MAX_CHARS", "6000"))
@@ -253,8 +253,42 @@ def grow_state(ckpt: Path, cfg) -> bool:
     return True
 
 
+def adopt_tpu(live: Qalam, domains: dict, cfg, step: int, parent, tok_sha: str):
+    """The TPU session's copy (train/tpu_train.py, dataset qalam-tpu-copy) becomes the live model when the held-out rows say it is better: no path worse than the gate
+    allows and the mean lower. Each copy is measured once (its hash is remembered in the state). -> (live, step, parent)"""
+    folder = os.environ.get("QALAM_TPU_COPY_DIR", "").strip()
+    copy = Path(folder) / "ckpt.pt" if folder else None
+    if not copy or not copy.exists():
+        return live, step, parent
+    seen_file = STATE / "tpu_seen.json"
+    try:
+        other, side = load_checkpoint(copy, expect_hash=config_hash(cfg))
+        seen = json.loads(seen_file.read_text(encoding="utf-8")) if seen_file.exists() else []
+        if side["sha256"] in seen:
+            return live, step, parent
+        if (side.get("meta") or {}).get("tokenizer_sha256") != tok_sha:
+            say("TPU copy: refused (another tokenizer)")
+            return live, step, parent
+        paths = [d for d in domains if d != "vision"]
+        mine = {d: mean_loss(live, domains[d]["held"]) for d in paths}
+        theirs = {d: mean_loss(other, domains[d]["held"]) for d in paths}
+        worse = grown(mine, theirs)
+        better = not worse and sum(theirs.values()) < sum(mine.values())
+        say("TPU copy: " + ("adopted" if better else f"refused ({'worse on ' + ', '.join(worse) if worse else 'not better'})") + " | " + " ".join(f"{d} {mine[d]:.3f}->{theirs[d]:.3f}" for d in paths))
+        seen_file.write_text(json.dumps((seen + [side["sha256"]])[-50:]), encoding="utf-8")
+        if not better:
+            return live, step, parent
+        step = max(step + 1, int(side["step"]))
+        parent = save_checkpoint(STATE / "ckpt.pt", other, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "selfimprove", "stage": "tpu-adopted", "tokenizer_sha256": tok_sha})
+        (STATE / "opt.pt").unlink(missing_ok=True)
+        return other, step, parent
+    except Exception as exc:  # noqa: BLE001 - a broken or older-sized copy never stops the round
+        say(f"TPU copy: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+        return live, step, parent
+
+
 def add_lessons(tok, cfg, domains: dict) -> None:
-    """The owner's picture and sound lessons (modelLessons.ts) join the chat path once their codec is pinned."""
+    """The owner's picture and sound lessons (GET /learned on its server) join the chat path once their codec is pinned."""
     folder = os.environ.get("QALAM_READING_DIR", "").strip()
     path = Path(folder) / "lessons.json" if folder else None
     if SIZE == "tiny" or not path or not path.exists():
@@ -545,6 +579,7 @@ def main() -> int:
     slices, guards = make_slices(domains)
     add_vision(tok, cfg, domains, step)
     add_lessons(tok, cfg, domains)
+    live, step, parent = adopt_tpu(live, domains, cfg, step, parent, tok_sha)
     practise_round(live, cfg, tok, domains, step)
     before = {d: mean_loss(live, domains[d]["held"]) for d in DOMAINS}
     tool_acc_before = tool_id_accuracy(live, cfg, domains["tools"]["held_items"])
