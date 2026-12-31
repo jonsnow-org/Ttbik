@@ -35,4 +35,4 @@ def test_the_exam_counts_done_work_and_not_a_well_formed_call():
     said = lambda text: list(text.encode("utf-8"))  # noqa: E731
     idle = agent_exam.run(_Model(), lambda t: list(t.encode())[:60], lambda ids: bytes(i for i in ids if i < 256).decode("utf-8", "replace"),
                           per=1, generate=lambda s, n: [sp("TOOL_BEGIN"), tools.tool_id(cfg, "file_read")] + said('{"path": "nothing"}') + [sp("TOOL_END")])
-    assert idle["total"] == 6 and idle["passed"] == 0
+    assert idle["total"] == 10 and idle["passed"] == 0 and {"recover", "build", "recall", "delegate"} <= set(idle["by"])

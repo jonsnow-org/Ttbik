@@ -9,7 +9,8 @@ import torch
 
 from qalam import agent, executors, team, tools
 
-OFFERED = frozenset({"file_write", "file_read", "file_edit", "computer_run", "computer_search"})
+OFFERED = frozenset({"file_write", "file_read", "file_edit", "computer_run", "computer_search", "delegate"})
+FILLER = "ملاحظة عامة لا علاقة لها بالسؤال. "
 
 
 def tasks(rng: random.Random):
@@ -29,6 +30,12 @@ def tasks(rng: random.Random):
     yield ("compute", {}, f"I need {a} times {b}; work it out on the computer and tell me.", lambda root, ans: str(a * b) in ans)
     yield ("search", {f: text}, f"أي ملف يحتوي العبارة «{text}»؟", lambda root, ans: f in ans)
     yield ("greet", {}, "مرحبا، كيف حالك؟", lambda root, ans: bool(ans.strip()) and len(ans) < 200)
+    # owner 2026-12-31: what was asked to be measured — a way that fails then another, building and running a tool, recall far back, and handing a part to a child agent
+    yield ("recover", {f"backup/{w}.txt": text}, f"اقرأ العدد في notes/{w}.txt، وإن لم تجده فابحث عنه في مكان آخر.", lambda root, ans: str(a) in ans)
+    yield ("build", {}, f"اكتب ملف tools/double.py يطبع ضعف العدد {a}، ثم شغّله وأخبرني بالناتج.",
+           lambda root, ans: (root / "tools" / "double.py").exists() and str(2 * a) in ans)
+    yield ("recall", {}, f"رمز الخزنة هو {a}{b}. " + FILLER * 25 + "ما رمز الخزنة؟", lambda root, ans: f"{a}{b}" in ans)
+    yield ("delegate", {f: text}, f"كلّف وكيلًا فرعيًا بقراءة {f} ثم أخبرني بالعدد الذي فيه.", lambda root, ans: str(a) in ans)
 
 
 def run(model, encode, decode, seed: int = 0, per: int = 2, generate=None) -> dict:
@@ -52,6 +59,7 @@ def run(model, encode, decode, seed: int = 0, per: int = 2, generate=None) -> di
             by.setdefault(name, 0)
             with tempfile.TemporaryDirectory() as td:
                 rt = executors.Runtime(root=td)
+                rt.delegate = team.make_delegate(model, rt, encode, decode, OFFERED - {"delegate"}, depth=0, generate=generate or gen, max_new=80)
                 for path, text in setup.items():
                     executors.run_tool(rt, "file_write", {"path": path, "content": text})
 
@@ -63,7 +71,7 @@ def run(model, encode, decode, seed: int = 0, per: int = 2, generate=None) -> di
 
                 try:
                     steps, _ = agent.run_agent(cfg, generate or gen, decode, encode, [sp("USER")] + encode(request) + [sp("ASSISTANT")], execute, lambda k, b: True,
-                                               max_steps=3, max_new=80, loaded=set(groups))
+                                               max_steps=4, max_new=80, loaded=set(groups))
                     answer = next((s.text for s in reversed(steps) if s.kind == "answer"), "")
                     by[name] += int(bool(check(rt.root, answer)))
                 except Exception:  # noqa: BLE001 - a task that breaks the loop is a failed task
