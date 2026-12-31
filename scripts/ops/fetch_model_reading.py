@@ -13,7 +13,12 @@ def fetch(model: str, out: Path, get=None) -> int:
         with urllib.request.urlopen(req, timeout=120) as r:
             return json.load(r)
 
-    texts = [t.replace("\n\n", "\n").strip() for t in (get or real)(f"{os.environ['SITE_BASE'].rstrip('/')}/api/models/reading?model={model}").get("texts", [])]
+    try:
+        reply = (get or real)(f"{os.environ['SITE_BASE'].rstrip('/')}/api/models/reading?model={model}")
+    except (OSError, ValueError) as exc:          # the site is not there or does not have the path yet: a round without reading, said plainly
+        print(f"{model}: the site did not give its reading ({type(exc).__name__})")
+        return 0
+    texts = [t.replace("\n\n", "\n").strip() for t in reply.get("texts", [])]
     texts = [t for t in texts if t]
     if texts:
         out.mkdir(parents=True, exist_ok=True)
