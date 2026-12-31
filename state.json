@@ -1,11 +1,14 @@
 {
- "queue": [
-  {
+ "queue": [],
+ "current": {
+  "donor": {
    "id": "sham-multimodal-checkpoint",
    "kind": "line"
-  }
- ],
- "current": null,
+  },
+  "stage": "scan",
+  "tag": "auto-12310719-sham-multimodal-checkpoi-scan",
+  "retried": false
+ },
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
