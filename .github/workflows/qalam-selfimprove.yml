@@ -67,6 +67,7 @@ jobs:
           kaggle datasets download jonsnowjonsnow/qalam-image-codec-weights --unzip -p /tmp/qalam_codec && ls -la /tmp/qalam_codec || echo "no image codec yet"
           kaggle datasets download jonsnowjonsnow/qalam-audio-codec --unzip -p /tmp/qalam_audio_codec && ls -la /tmp/qalam_audio_codec || echo "no audio codec yet"
           kaggle datasets download jonsnowjonsnow/qalam-tpu-copy --unzip -p /tmp/qalam_tpu_copy && ls -la /tmp/qalam_tpu_copy || echo "no TPU copy yet"
+          kaggle datasets download jonsnowjonsnow/qalam-gpu-copy --unzip -p /tmp/qalam_gpu_copy && ls -la /tmp/qalam_gpu_copy || echo "no GPU copy yet"
 
       - name: Qalam unit tests first (a broken change never trains)
         working-directory: qalam
@@ -100,7 +101,7 @@ jobs:
           QALAM_SIZE: base
           QALAM_CODEC_DIR: /tmp/qalam_codec
           QALAM_AUDIO_CODEC_DIR: /tmp/qalam_audio_codec
-          QALAM_TPU_COPY_DIR: /tmp/qalam_tpu_copy
+          QALAM_TPU_COPY_DIR: /tmp/qalam_tpu_copy,/tmp/qalam_gpu_copy
           QALAM_BUDGET_MIN: ${{ inputs.budget_min || '150' }}        # the full size spends about 50 minutes measuring before and again after
           QALAM_ARTICLES: ${{ inputs.articles || '3000' }}
           QALAM_PER_TOOL: ${{ inputs.per_tool || '24' }}

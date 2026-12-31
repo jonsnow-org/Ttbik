@@ -269,7 +269,15 @@ EXTRA_KERNELS = {
     "jonsnowjonsnow/qalam-image-codec": Path(__file__).resolve().parents[2] / "qalam" / "notebooks" / "kaggle_image_codec",
     # 2026-12-30 (owner: use the 20 free weekly TPU hours for Qalam first): a TPU copy of Qalam's live weights, kept in its own dataset qalam-tpu-copy; it never writes qalam-state.
     "jonsnowjonsnow/qalam-tpu": Path(__file__).resolve().parents[2] / "qalam" / "notebooks" / "kaggle_tpu",
+    # 2026-12-31 (owner: 10 of the weekly GPU hours are Qalam's): the same copy trained on a GPU, kept in qalam-gpu-copy. Two sessions of about 5 h a week.
+    "jonsnowjonsnow/qalam-gpu": Path(__file__).resolve().parents[2] / "qalam" / "notebooks" / "kaggle_gpu",
 }
+QALAM_GPU = "jonsnowjonsnow/qalam-gpu"
+
+
+def is_weekly(slug: str) -> bool:
+    """Pushed as the repository says (its accelerator is never switched) and at most TPU_STARTS_PER_WEEK times per quota week: Qalam's TPU and GPU sessions."""
+    return slug == QALAM_GPU or is_tpu(slug)
 
 # A notebook whose repo metadata asks for the TPU (qalam-tpu) is pushed as it is (the GPU/CPU switch would strip the TPU), and at most TPU_STARTS_PER_WEEK times per quota week
 # (Kaggle resets the 20 free TPU hours on Saturday 00:00 UTC; a session is at most 9 hours, so two sessions stay under 20).
@@ -420,9 +428,9 @@ def main() -> int:
         if cpu_hold(slug, accel):
             return "held: waits for the GPU (measured 2026-12-22: on the CPU the 4B tools session trains 0 steps)"
         src = EXTRA_KERNELS.get(slug)
-        if src and is_tpu(slug):
+        if src and is_weekly(slug):
             if tpu_week_full(state, slug):
-                return f"held: {TPU_STARTS_PER_WEEK} TPU sessions already this quota week (20 free hours)"
+                return f"held: {TPU_STARTS_PER_WEEK} accelerator sessions already this quota week"
             out = resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug),
                                 api=_RepoMetaApi(api, src), sync_from_repo=True, auto_accelerator=False, state=accel, runtime_fixes=True)
             if out == "pushed":
@@ -477,10 +485,10 @@ def main() -> int:
         if not live:
             return "dry-run"
         src = EXTRA_KERNELS[slug]
-        if is_tpu(slug) and tpu_week_full(state, slug):
-            return f"held: {TPU_STARTS_PER_WEEK} TPU sessions already this quota week (20 free hours)"
+        if is_weekly(slug) and tpu_week_full(state, slug):
+            return f"held: {TPU_STARTS_PER_WEEK} accelerator sessions already this quota week"
         out = api.kernels_push(str(src))
-        if is_tpu(slug) and not (getattr(out, "error", None) or (out.get("error") if isinstance(out, dict) else None)):
+        if is_weekly(slug) and not (getattr(out, "error", None) or (out.get("error") if isinstance(out, dict) else None)):
             tpu_started(state, slug)
         err = getattr(out, "error", None) or (out.get("error") if isinstance(out, dict) else None)
         return f"failed: {str(err)[:160]}" if err else "pushed (new notebook)"

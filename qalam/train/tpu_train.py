@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[1]
 for p in (ROOT / "src", ROOT / "train", ROOT / "notebooks"):
     sys.path.insert(0, str(p))
 
+BACKEND = os.environ.get("QALAM_BACKEND", "tpu")      # "gpu": one CUDA device (the notebook qalam/notebooks/kaggle_gpu)
 WORK = Path(os.environ.get("QALAM_TPU_DIR", "/kaggle/working/qalam_tpu"))
 STATE = WORK / "state"
 os.environ.setdefault("QALAM_STATE", str(STATE))            # selfimprove reads its data cache and its round counter from here (never the real qalam-state)
@@ -60,7 +61,7 @@ from qalam.tokenizer import QalamTokenizer  # noqa: E402
 RELEASE = os.environ.get("QALAM_RELEASE_BASE", "https://github.com/jonsnow-org/Ttbik/releases/download/qalam-state").rstrip("/")
 HOURS = float(os.environ.get("QALAM_TPU_HOURS", "6.0"))
 AHEAD = int(os.environ.get("QALAM_TPU_AHEAD", "200"))
-DATASET = os.environ.get("QALAM_TPU_DATASET", "qalam-tpu-copy")
+DATASET = "qalam-gpu-copy" if BACKEND == "gpu" else "qalam-tpu-copy"
 SPLITS_SHORT = (64, 160, 288, 416)                          # fixed T-LDM split positions (prefix lengths) for the 512-token rows: four programs instead of ~500
 SPLITS_LONG = (256, 768, 1280, 1792)                        # and for the long-document rows
 _T0 = time.time()
@@ -319,7 +320,61 @@ def _train_worker(index: int, plan: dict) -> None:
     xm.rendezvous("saved")
 
 
+def train_gpu(plan: dict) -> None:
+    """The same recipe on one CUDA device (mixed precision), for the free Kaggle GPU; also runs on the CPU (tests). Same output file as the TPU cores write."""
+    dev = torch.device(plan.get("device") or "cuda")
+    amp = dev.type == "cuda"
+    import selfimprove as si
+    domains = torch.load(plan["domains"], map_location="cpu", weights_only=False)
+    model, _side = load_checkpoint(plan["ckpt"])
+    model.to(dev).train()
+    opt = torch.optim.AdamW(model.parameters(), lr=plan["lr"], betas=(0.9, 0.95), weight_decay=0.1)
+    ahead = NextLatent(model.cfg.width).to(dev) if plan["next_latent"] else None
+    ahead_opt = torch.optim.AdamW(ahead.parameters(), lr=plan["lr"]) if ahead is not None else None
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
+    rng, g = random.Random(plan["start_step"] * 31), torch.Generator().manual_seed(1000 + plan["start_step"])
+    tgen = torch.Generator().manual_seed(17)
+    params = [p for p in model.parameters() if p.requires_grad]
+    n, log, t0 = 0, [], time.time()
+    while n < plan["max_steps"] and time.time() < plan["t_end"]:
+        if plan["long_every"] and (n + 1) % plan["long_every"] == 0:
+            row = si._take(domains["long"]["train"], [rng.randrange(domains["long"]["train"]["ids"].shape[0])])
+            ids, seg, lm = row["ids"], row["segments"], row["loss_mask"]
+        else:
+            ids, seg, lm = si.sample_batch(domains, rng, g)
+        ids, seg, lm = ids.to(dev), seg.to(dev), lm.to(dev)
+        frac = min(1.0, (time.time() - t0) / max(1.0, plan["t_end"] - t0))
+        lr_now = plan["lr"] * min(1.0, (n + 1) / 50) * (0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * frac)))
+        for gp in opt.param_groups:
+            gp["lr"] = lr_now
+        tl = 3.0 + (0.15 - 3.0) * min(1.0, (plan["start_step"] + n) / 18000)
+        cyc = rng.randint(1, model.cfg.cycles)
+        opt.zero_grad(set_to_none=True)
+        if ahead_opt is not None:
+            ahead_opt.zero_grad(set_to_none=True)
+        with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
+            loss, terms = static_joint_loss(model, ids, cyc, pick_split(rng, ids.shape[1]), tgen, tldm_weight=tl, segments=seg, loss_mask=lm * (seg >= 0), next_latent=ahead)
+        if not torch.isfinite(loss):
+            say("non-finite loss: the copy stops here")
+            break
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
+        torch.nn.utils.clip_grad_norm_(params, 1.0)
+        scaler.step(opt)
+        if ahead_opt is not None:
+            scaler.step(ahead_opt)
+        scaler.update()
+        n += 1
+        if n % 50 == 0:
+            log.append({"step": n, "causal": round(float(terms["causal"]), 4), "tldm": round(float(terms["tldm"]), 4), "lr": lr_now, "t": round(time.time() - t0)})
+            say(f"gpu step {n} causal {log[-1]['causal']:.3f} tldm {log[-1]['tldm']:.3f} lr {lr_now:.2e} ({(time.time() - t0) / n:.2f} s/step)")
+    torch.save({"state": {k: v.detach().cpu() for k, v in model.state_dict().items()}, "steps": n, "log": log, "world": 1,
+                "device": torch.cuda.get_device_name(0) if amp else "cpu"}, plan["out"])
+
+
 def _launch(plan: dict) -> None:
+    if BACKEND == "gpu":
+        return train_gpu(plan)
     import torch_xla
     if hasattr(torch_xla, "launch"):
         torch_xla.launch(_train_worker, args=(plan,))
@@ -347,7 +402,7 @@ def publish(out_dir: Path) -> str:
     r = subprocess.run(["kaggle", "datasets", "version", "-p", str(out_dir), "-m", "Qalam TPU copy", "-r", "zip"], capture_output=True, text=True)
     text = r.stdout + r.stderr
     if r.returncode != 0 or "error" in text.lower():
-        if "404" in text or "not found" in text.lower() or "does not exist" in text.lower():          # the first copy: the dataset does not exist yet (created private)
+        if "403" in text or "404" in text or "not found" in text.lower() or "does not exist" in text.lower():          # the first copy: the dataset does not exist yet (created private)
             r = subprocess.run(["kaggle", "datasets", "create", "-p", str(out_dir), "-r", "zip"], capture_output=True, text=True)
             text = r.stdout + r.stderr
     ok = r.returncode == 0 and "error" not in text.lower()
@@ -390,7 +445,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     end_step = start_step + n
     sha = save_checkpoint(out / "ckpt.pt", trained, end_step, parent_sha=parent,
-                          meta={"config_hash": config_hash(live.cfg), "notebook": "kaggle_tpu", "stage": "tpu-copy", "tokenizer_sha256": tok_sha, "start_step": start_step})
+                          meta={"config_hash": config_hash(live.cfg), "notebook": f"kaggle_{BACKEND}", "stage": f"{BACKEND}-copy", "tokenizer_sha256": tok_sha, "start_step": start_step})
     try:
         commit = subprocess.run(["git", "-C", str(ROOT.parent), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     except Exception:  # noqa: BLE001
