@@ -1,0 +1,42 @@
+name: sham-site-reading
+
+# What Sham 1 read on the web through the site goes to its training text: dataset sham-crawl-site-reading-corpus, which the line picks up by its name (sham-crawl-*-corpus).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sham-site-reading
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            deploy/hosting/site.json
+            scripts/hosting/select-site-base.sh
+            scripts/ops/fetch_model_reading.py
+      - name: select public origin (Gate first, Oracle fallback)
+        run: bash scripts/hosting/select-site-base.sh deploy/hosting/site.json >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Fetch and publish
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python scripts/ops/fetch_model_reading.py sham /tmp/reading
+          [ -f /tmp/reading/reading.txt ] || { echo "nothing read yet"; exit 0; }
+          pip install -q kaggle
+          NAME=sham-crawl-site-reading-corpus
+          printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"unknown"}]}' "$NAME" "$KAGGLE_USERNAME" "$NAME" > /tmp/reading/dataset-metadata.json
+          if kaggle datasets files "$KAGGLE_USERNAME/$NAME" >/dev/null 2>&1; then kaggle datasets version -p /tmp/reading -m "public reading"; else kaggle datasets create -p /tmp/reading; fi

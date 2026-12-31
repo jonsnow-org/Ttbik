@@ -95,6 +95,19 @@ def config():
 
 
 # ------------------------------------------------------------------------------------------------ data: one pack per domain, train and held-out
+def reading_records(folder: str) -> dict:
+    """{"ar": [...], "en": [...]} from the model's own public web reading (scripts/ops/fetch_model_reading.py); the quality filters judge it like any other text."""
+    out: dict = {"ar": [], "en": []}
+    path = Path(folder) / "reading.txt" if folder else None
+    if not path or not path.exists():
+        return out
+    for i, doc in enumerate(d.strip() for d in path.read_text(encoding="utf-8").split("\n\n")):
+        if len(doc) >= 200:
+            lang = "ar" if sum("\u0600" <= c <= "\u06ff" for c in doc) > len(doc) / 4 else "en"
+            out[lang].append(Record(doc[:MAX_CHARS], f"reading/{i}", "external_reviewed", "public web page", lang))
+    return out
+
+
 def _domain_records(tok, cfg) -> dict[str, list[Record]]:
     out: dict[str, list[Record]] = {d: [] for d in ("ar", "en", "code")}
     if SIZE == "tiny":                                       # plumbing test: a fixed synthetic corpus, no files and no network
@@ -117,6 +130,7 @@ def _domain_records(tok, cfg) -> dict[str, list[Record]]:
             recs = []
         out[lang] = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in recs]
     out["code"] = code_records([ROOT.parent / "src", ROOT / "src"])
+    read = reading_records(os.environ.get("QALAM_READING_DIR", ""))
     if os.environ.get("QALAM_MIX", "1") != "0":
         # owner 2026-12-11: wider than Wikipedia -- a rotating mix (qalam/data/mix.json: Arabic web, Arabic books/news/dialogue, English web, code, math,
         # instructions/tool-use), each source at a new offset every round; the frozen held-out set is the first rows of each source, kept in the state.
@@ -133,6 +147,10 @@ def _domain_records(tok, cfg) -> dict[str, list[Record]]:
             FROZEN.update({d: [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in fro.get(d, [])] for d in ("ar", "en", "code")})
         except Exception as exc:  # noqa: BLE001
             say(f"mix not used ({type(exc).__name__}: {str(exc)[:120]}); Wikipedia only")
+    for lang, recs in read.items():
+        out[lang] = out[lang] + recs
+    if any(read.values()):
+        say(f"its own web reading: {len(read['ar'])} Arabic, {len(read['en'])} other documents")
     return out
 
 

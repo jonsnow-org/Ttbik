@@ -84,3 +84,20 @@ def test_the_date_the_server_writes_is_the_date_training_shows():
     assert server.dated("مرحبا", day) == think_data.date_line(day) + "\nمرحبا"
     out = think_data.dated_pairs([("س", "ج")] * 200, random.Random(1))
     assert 60 < sum(u.startswith("التاريخ اليوم:") for u, _ in out) < 140 and any(a.startswith("20") for _, a in out)
+
+
+def test_its_own_web_reading_reaches_the_round(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
+    sys.path.insert(0, str(root / "scripts" / "ops"))
+    monkeypatch.setenv("QALAM_STATE", str(tmp_path / "s"))
+    monkeypatch.setenv("SITE_BASE", "https://example.invalid")
+    import fetch_model_reading
+    from selfimprove import reading_records
+
+    ar, en = "مكتبة المدينة تفتح من التاسعة حتى الخامسة. " * 8, "The city library opens from nine to five every day. " * 8
+    assert fetch_model_reading.fetch("qalam", tmp_path, get=lambda url: {"texts": [ar, en, "tiny"]}) == 3
+    out = reading_records(str(tmp_path))
+    assert len(out["ar"]) == 1 and len(out["en"]) == 1 and reading_records("") == {"ar": [], "en": []}

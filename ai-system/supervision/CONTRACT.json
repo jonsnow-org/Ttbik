@@ -2,10 +2,22 @@
   "version": 1,
   "about": "خريطة المدخلات والمخارج لكل دفتر وسير عمل في مشروع شام. أي تعديل يخرج عنها يُرفض في فحص sham_contract.py. حدّثها حين يضاف دفتر أو مجموعة بيانات.",
   "datasets": {
-    "qalam-motion-codec": {"role": "مرمّز حركة قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل فيلم", "writer": "qalam_image_codec"},
-    "qalam-audio-codec": {"role": "مرمّز صوت قلم الخاص به: الأوزان وسجل الجلسات", "writer": "qalam_image_codec"},
-    "qalam-image-codec-weights": {"role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة", "writer": "qalam_image_codec"},
-    "qalam-tpu-copy": {"role": "نسخة قلم المدرّبة على TPU كاكل من أوزان qalam-state الحية (ckpt.pt وملفه المرافق وtpu_report.json)؛ لا تكتب qalam-state أبدًا، وتبنّيها لجولة GitHub", "writer": "qalam_tpu"},
+    "qalam-motion-codec": {
+      "role": "مرمّز حركة قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل فيلم",
+      "writer": "qalam_image_codec"
+    },
+    "qalam-audio-codec": {
+      "role": "مرمّز صوت قلم الخاص به: الأوزان وسجل الجلسات",
+      "writer": "qalam_image_codec"
+    },
+    "qalam-image-codec-weights": {
+      "role": "مرمّز صور قلم الخاص به: الأوزان وسجل الجلسات ومنشأ كل صورة",
+      "writer": "qalam_image_codec"
+    },
+    "qalam-tpu-copy": {
+      "role": "نسخة قلم المدرّبة على TPU كاكل من أوزان qalam-state الحية (ckpt.pt وملفه المرافق وtpu_report.json)؛ لا تكتب qalam-state أبدًا، وتبنّيها لجولة GitHub",
+      "writer": "qalam_tpu"
+    },
     "sham-checkpoint": {
       "role": "نقطة حفظ النص الأساسي (المرحلة الأولى) + مُرمِّز النص العام",
       "writer": "stage1_text"
@@ -226,6 +238,10 @@
     "sham-answer-writer-checkpoint": {
       "role": "كاتب الأجوبة السريع لشام 1 (لا يُخدَم)",
       "writer": "sham_answer_writer"
+    },
+    "sham-crawl-site-reading-corpus": {
+      "role": "نصوص الويب العامة التي قرأها شام 1 عبر الموقع (تدخل خطه تلقائيًا)",
+      "writer": "site_reading"
     }
   },
   "dynamic_dataset_patterns": [
@@ -1535,6 +1551,16 @@
       ],
       "writes": [
         "sham-answer-writer-checkpoint"
+      ]
+    },
+    "site_reading": {
+      "file": ".github/workflows/sham-site-reading.yml",
+      "title": "قراءة شام 1 من الموقع إلى تدريبه",
+      "kind": "workflow",
+      "accelerator": "CPU",
+      "reads": [],
+      "writes": [
+        "sham-crawl-site-reading-corpus"
       ]
     }
   },

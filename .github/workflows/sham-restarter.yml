@@ -95,7 +95,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QALAM_PAUSE: ${{ vars.QALAM_PAUSE }}
         run: |
-          for wf in qalam-selfimprove.yml evolve-push.yml; do
+          for wf in qalam-selfimprove.yml evolve-push.yml sham-site-reading.yml; do
             [ "$wf" = qalam-selfimprove.yml ] && [ "${QALAM_PAUSE:-}" = "1" ] && { echo "$wf: paused (QALAM_PAUSE=1)"; continue; }
             active=0
             for st in queued in_progress; do

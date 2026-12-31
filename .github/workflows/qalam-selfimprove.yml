@@ -79,10 +79,20 @@ jobs:
           fi
           ls -la /tmp/qalam_state
 
+      - name: What Qalam read on the web since (its own reading only; absent = a round without it)
+        continue-on-error: true
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          bash scripts/hosting/select-site-base.sh deploy/hosting/site.json > /tmp/site.env
+          set -a; . /tmp/site.env; set +a
+          python scripts/ops/fetch_model_reading.py qalam /tmp/qalam_reading
+
       - name: One round (copy, take apart, repair, merge)
         working-directory: qalam
         env:
           QALAM_STATE: /tmp/qalam_state
+          QALAM_READING_DIR: /tmp/qalam_reading
           # owner 2026-12-31: the full size (142M). The saved 38M model is widened once, answering the same (grow.py); a copy of it stays in the release (ckpt_small.pt).
           QALAM_SIZE: base
           QALAM_CODEC_DIR: /tmp/qalam_codec

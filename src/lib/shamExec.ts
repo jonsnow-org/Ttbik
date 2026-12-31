@@ -489,7 +489,12 @@ const BANKED = new Set(["web_search", "fetch_page", "deep_research", "http_reque
 export async function shamRunTool(call: CoderToolCall, ctx: ShamCtx, approved = false): Promise<string> {
   const key = ctx?.chatId === undefined || ctx?.chatId === null ? "" : String(ctx.chatId);
   const raw = call.function?.arguments;
-  if (!key || typeof raw !== "string" || !raw.includes("secret:")) return shamRunToolBanked(call, ctx, approved);
+  if (!key || typeof raw !== "string" || !raw.includes("secret:")) {
+    const out = await shamRunToolBanked(call, ctx, approved);
+    const { recordReading } = await import("@/lib/modelReading");      // public web text a model read goes to ITS training (modelReading.ts says what never does)
+    await recordReading(String(ctx?.modelId || ""), String(call.function?.name || ""), out).catch(() => null);
+    return out;
+  }
   const V = await import("@/lib/secretVault");
   let resolved: CoderToolCall;
   try {
