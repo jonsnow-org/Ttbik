@@ -8,8 +8,9 @@ class MixStageTests(unittest.TestCase):
         chat, pre = m.MIX_SHARES_CHAT, m.PRETRAIN_SHARES
         self.assertAlmostEqual(sum(chat.values()), 1.0, places=6)
         self.assertAlmostEqual(sum(pre.values()), 1.0, places=6)
-        self.assertGreater(chat["dialogue"], 2.5 * pre["dialogue"])
-        self.assertLess(chat["text"], pre["text"] / 3)
+        self.assertGreater(chat["dialogue"], 2 * pre["dialogue"])                          # the CPU mix still leads with dialogue
+        self.assertLess(chat["text"], pre["text"])
+        self.assertGreaterEqual(chat["text"] + chat["crawl"], 0.33)                        # measured 12-31: at 0.19 the copy forgot general text and the gate refused it
         for k in pre:
             if pre[k] > 0:
                 self.assertGreater(chat[k], 0, f"{k} must stay in the mixture")

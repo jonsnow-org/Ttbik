@@ -61,4 +61,8 @@ jobs:
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID || secrets.TELEGRAM_OWNER_CHAT_ID || secrets.SUPER_ADMIN_TELEGRAM_ID }}
           TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
           SUPER_ADMIN_TELEGRAM_ID: ${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}
-        run: python sham_ci_merge.py
+          MALLOC_CONF: background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0
+        # jemalloc: this job was shut down by the runner while its text stream peaked at 14 of 16 GB (12-30); the same allocator kept Qalam's round inside its memory
+        run: |
+          j=$(ls /usr/lib/x86_64-linux-gnu/libjemalloc.so.2 2>/dev/null || (sudo apt-get install -y -q libjemalloc2 >/dev/null 2>&1; ls /usr/lib/x86_64-linux-gnu/libjemalloc.so.2 2>/dev/null) || true)
+          LD_PRELOAD="$j" python sham_ci_merge.py
