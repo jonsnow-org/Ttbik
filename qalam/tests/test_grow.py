@@ -108,3 +108,27 @@ def test_both_sizes_speak_the_same_codes_so_one_codec_serves_both():
     a, b = small_config(), ModelConfig()
     for name in ("text_vocab", "image_codes", "audio_codes", "motion_codes", "tool_codes", "image_patch", "audio_sample_rate", "audio_books", "vocab_size"):
         assert getattr(a, name) == getattr(b, name), name
+
+
+def test_a_batch_computed_in_parts_gives_the_gradients_of_the_whole_batch():
+    import sys
+    from pathlib import Path
+
+    import torch
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
+    import selfimprove as si
+
+    from qalam.config import tiny_config
+    from qalam.model import Qalam
+    torch.manual_seed(0)
+    model = Qalam(tiny_config())
+    model.eval()                                                   # no cycle dropout noise in the comparison
+    ids = torch.randint(5, 200, (4, 33), generator=torch.Generator().manual_seed(1))
+    seg, lm = torch.zeros_like(ids), torch.ones_like(ids)
+    grads = {}
+    for part in (0, 2):
+        model.zero_grad(set_to_none=True)
+        torch.manual_seed(7)
+        assert si.backward_in_parts(model, ids, seg, lm, part, tldm_weight=0.0, cycle_dropout=False) is not None
+        grads[part] = model.lm_head.weight.grad.clone() if hasattr(model.lm_head, "weight") else next(model.parameters()).grad.clone()
+    assert torch.allclose(grads[0], grads[2], atol=1e-3)

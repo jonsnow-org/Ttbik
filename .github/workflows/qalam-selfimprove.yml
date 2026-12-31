@@ -99,6 +99,8 @@ jobs:
           QALAM_READING_DIR: /tmp/qalam_reading
           # owner 2026-12-31: the full size (142M). The saved 38M model is widened once, answering the same (grow.py); a copy of it stays in the release (ckpt_small.pt).
           QALAM_SIZE: base
+          QALAM_MICRO: "4"                          # the batch is computed 4 rows at a time: the full size fits the runner's memory (selfimprove.backward_in_parts)
+          MALLOC_CONF: background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0
           QALAM_CODEC_DIR: /tmp/qalam_codec
           QALAM_AUDIO_CODEC_DIR: /tmp/qalam_audio_codec
           QALAM_TPU_COPY_DIR: /tmp/qalam_tpu_copy,/tmp/qalam_gpu_copy
@@ -113,7 +115,9 @@ jobs:
           HUGGING_FACE_HUB_TOKEN: ""
         run: |
           set -o pipefail          # a round that crashed was shown as a success (2026-12-30, Wikipedia answered 429)
-          python -u train/selfimprove.py 2>&1 | tee /tmp/qalam_round.log
+          # jemalloc: with the default allocator the memory of a step piled up (measured 9 -> 14 GB in 25 steps); with it the memory between steps stays near 3 GB
+          j=$(ls /usr/lib/x86_64-linux-gnu/libjemalloc.so.2 2>/dev/null || (sudo apt-get install -y -q libjemalloc2 >/dev/null 2>&1; ls /usr/lib/x86_64-linux-gnu/libjemalloc.so.2 2>/dev/null) || true)
+          LD_PRELOAD="$j" python -u train/selfimprove.py 2>&1 | tee /tmp/qalam_round.log
           { echo "### Qalam round"; echo '```'; cat /tmp/qalam_state/last_slice.json; echo; tail -3 /tmp/qalam_state/selfimprove_ledger.jsonl | cut -c1-600; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save the state to the release
