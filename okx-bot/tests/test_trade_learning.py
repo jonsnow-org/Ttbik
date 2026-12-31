@@ -114,15 +114,25 @@ class AutoPatientEligibilityTests(unittest.TestCase):
             rows.append(Candle(start + i * DAY, close - 0.2, close + 0.5, close - 0.5, close, 10_000.0))
         return rows
 
-    def test_auto_allocates_patient_only_in_confident_uptrend_or_sideways(self):
-        decision = regime.choose(self.strong_uptrend(), 1, 0, 0, 0)
-        self.assertGreater(decision.weights.get("patient", 0.0), 0.0)
-        self.assertLessEqual(sum(decision.weights.values()), 0.80)
+    def test_auto_keeps_patient_and_spot_grid_available_in_every_known_regime(self):
+        up = regime.choose(self.strong_uptrend(), 1, 0, 0, 0)
+        self.assertAlmostEqual(up.weights.get("patient", 0.0), 0.10)
+        self.assertAlmostEqual(up.weights.get("spotgrid", 0.0), 0.15)
+        down_rows = []
+        start = NOW - 150 * DAY
+        for i in range(150):
+            close = 250.0 - i * 0.8
+            down_rows.append(Candle(start + i * DAY, close + 0.2, close + 0.5, close - 0.5, close, 10_000.0))
+        down = regime.choose(down_rows, 0, 0, 0, 0)
+        self.assertEqual(down.market_state, "downtrend")
+        self.assertAlmostEqual(down.weights.get("patient", 0.0), 0.075)
+        self.assertAlmostEqual(down.weights.get("spotgrid", 0.0), 0.15)
         unknown = regime.choose([], 0, 0)
         self.assertEqual(unknown.weights, {})
         flat = [Candle(NOW - (120-i)*DAY, 100, 100.2, 99.8, 100, 1000) for i in range(120)]
         side = regime.choose(flat, 0, 0)
-        self.assertEqual(side.weights.get("patient", 0.0), 0.0)
+        self.assertAlmostEqual(side.weights.get("patient", 0.0), 0.075)
+        self.assertAlmostEqual(side.weights.get("spotgrid", 0.0), 0.15)
 
     def test_small_account_removal_keeps_existing_sleeves_and_cash_cap(self):
         d = regime.choose(self.strong_uptrend(), 1, 0, 0, 0)

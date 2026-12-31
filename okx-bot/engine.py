@@ -1656,6 +1656,27 @@ def _log_once_per_bar(store, uid: int, kind: str, inst: str, bar_ts: int, event:
     store.log(uid, event, detail)
 
 
+def _auto_signal_order(strategy_ids: list[str], sigs: dict, store=None, uid: int | None = None) -> list[str]:
+    """Give scarce, fresh signal methods first access to shared Auto slots and stop-risk budget.
+
+    Previously consumed bars do not count as available opportunities. Methods with no fresh signal
+    are visited last; ties retain the existing decision order.
+    """
+    order = {sid: index for index, sid in enumerate(strategy_ids)}
+
+    def fresh_count(sid: str) -> float:
+        rows = sigs.get(sid, []) or []
+        if store is None or uid is None:
+            return float(len(rows))
+        fresh = sum(
+            1 for sig in rows
+            if not store.seen(int(uid), sig.strategy, sig.inst, int(sig.bar_ts))
+        )
+        return float(fresh) if fresh else math.inf
+
+    return sorted(strategy_ids, key=lambda sid: (fresh_count(sid), order[sid]))
+
+
 def _grid_floor_fits(amount: float, need: float, lev: int, dist: float, portfolio_budget: float) -> bool:
     """A small account may run the exchange-minimum short grid when its stop costs no more than FLOOR_RISK of the amount."""
     return need * lev * (dist + max(0.0032, gridbot.FEE * 4)) <= min(amount * gridbot.FLOOR_RISK, portfolio_budget)
@@ -2446,6 +2467,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         decision = await auto_decision_for_account(store, md, decision, sigs, u, open_pos, live, now_ms)
     strat_ids = decision.strategies if is_auto(u) else [u["strategy"]]
     if is_auto(u):
+        strat_ids = _auto_signal_order(strat_ids, sigs, store, uid)
         if smart:
             lev_on = u["strategy"] == "auto"
             decision.why_ar += " اختار البوت الآن: " + ("برافعة (اتجاه واضح)." if lev_on else "بلا رافعة (الاتجاه غير واضح).")
@@ -2511,6 +2533,11 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             patient_state = patient.load(store, uid, patient_ledger)
     # Spot capital already tied up in Patient counts against the shared gross-exposure ceiling.
     patient_exposure = patient.deployed(patient_state)
+    # Reserve/fill the dedicated residual-momentum sleeve first. The remaining methods then compete
+    # for the residual shared portfolio budget; otherwise a busy method can consume resmom's 1.2% sleeve.
+    if is_auto(u) and not paid_locked and _resmom_on(uid):
+        await _open_resmom(store, md, notify, u, live, open_pos, patient_exposure, now_ms)
+        open_pos = _ledger_positions(store, uid, live)
     if is_auto(u) and weights:
         active = {p["strategy"] for p in open_pos if p["strategy"] in regime.BASE_WEIGHT}
         for sid in strat_ids:
@@ -2566,9 +2593,6 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 continue
             if opened:
                 open_pos = _ledger_positions(store, uid, live)
-    if is_auto(u) and not paid_locked and _resmom_on(uid):
-        await _open_resmom(store, md, notify, u, live, open_pos, patient_exposure, now_ms)
-
 
 def _resmom_on(uid: int) -> bool:
     """Permanent live Auto sleeve by owner decision Dec 30 2026; its universe is OKX's."""
@@ -2577,7 +2601,7 @@ def _resmom_on(uid: int) -> bool:
 
 async def _open_resmom(store, md, notify: Notify, u: dict, live: bool, open_pos: list[dict],
                        reserved: float, now_ms: int) -> None:
-    """Fill this week's residual momentum targets. Runs after every account gate and after the other methods."""
+    """Fill this week's residual momentum targets before other perps use the shared risk budget."""
     uid, amount = int(u["tg_id"]), float(u["amount"])
     todo = [s for s in resmom.signals(resmom.book(store), now_ms) if not store.seen(uid, s.strategy, s.inst, s.bar_ts)]
     if not todo:

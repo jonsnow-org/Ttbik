@@ -123,7 +123,7 @@ class AutoModesKeepEveryMethodTests(unittest.IsolatedAsyncioTestCase):
     async def sleeves(self, mode, state):
         btc = regime.MarketState(state, 30.0, 1, True, 3.0, 8.0, 0.9, 80.0)
         with mock.patch.object(regime, "classify_market", return_value=btc):
-            decision = regime.choose([], 1, 1, 1, 1, 1, pro_probation=True)
+            decision = regime.choose([], 1, 1, 1, 1, 1)
         store = Store(Path(tempfile.mkdtemp()) / "s.sqlite3")
         make_user(store, amount=10_000.0, strategy=mode)
         out = await engine.auto_decision_for_account(store, FakeMD(), decision, {}, store.user(1), [], False)
@@ -132,9 +132,9 @@ class AutoModesKeepEveryMethodTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_auto_path_offers_every_method_the_market_allows(self):
         shared = {"trend", "copy", "momentum4h"}
         for mode in ("auto", "auto1x"):
-            self.assertEqual(await self.sleeves(mode, "uptrend"), shared | {"lottery", "patient"}, mode)
-        self.assertEqual(await self.sleeves("auto", "downtrend"), shared | {"grid"})
-        self.assertEqual(await self.sleeves("auto1x", "downtrend"), shared | {"grid"})
+            self.assertEqual(await self.sleeves(mode, "uptrend"), shared | {"lottery", "patient", "spotgrid"}, mode)
+        self.assertEqual(await self.sleeves("auto", "downtrend"), shared | {"grid", "patient", "spotgrid"})
+        self.assertEqual(await self.sleeves("auto1x", "downtrend"), shared | {"grid", "patient", "spotgrid"})
 
 
 if __name__ == "__main__":

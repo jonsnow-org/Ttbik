@@ -47,7 +47,7 @@ def idle_boost(weights: dict, active: set) -> dict[str, float]:
     held = set(active) | {"patient", "spotgrid", "grid"}
     used = 0.0
     for sid in held:
-        base = PROBATION_WEIGHT if sid == "momentum4h" else BASE_WEIGHT.get(sid, 0.0)
+        base = BASE_WEIGHT.get(sid, 0.0)
         used += float(weights.get(sid, 0.0) or 0.0) if sid in weights else (base if sid in active else 0.0)
     out = dict(weights)
     if used <= 0:
@@ -168,8 +168,9 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
             picks.append("lottery")
         if copy_signals > 0:
             picks.append("copy")
-        # The 4H challenger enters Auto only after the independent research governor approves it.
-        if (pro_promoted or pro_probation) and momentum4h_signals > 0:
+        # 4H momentum remains available in Auto whenever it emits a fresh signal.
+        # The governor measures its evidence but does not silently switch the built method off.
+        if momentum4h_signals > 0:
             picks.append("momentum4h")
         if breakout_signals > 0:
             picks.append("breakout4h")
@@ -189,17 +190,17 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
             picks.append("wgrid")
         # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
 
-    # Patient is a spot-only, unleveraged sleeve. Auto enables it only in a sufficiently
-    # confident uptrend/range; its own dip, lot-count, capital and loss brakes still apply.
+    # Every built-in method remains available to Auto. Strategy entry functions retain their own
+    # regime/session rules: short grid needs a confirmed downtrend, weekend grid has its session,
+    # and spot grid buys only while BTC is above its daily EMA100. Patient is allocated in every
+    # known BTC regime, with a smaller sleeve outside a bullish/range state.
     auto_picks = [p for p in picks if p not in AUTO_HELD]
-    # The score measures trend strength, so a range never reaches it: a range is gated by the BTC 100-day average instead.
-    patient_eligible = ((state.name == "uptrend" and state.confidence_pct >= 35.0)
-                        or (state.name == "sideways" and state.btc_bias == 1))
-    if patient_eligible:
+    patient_cap = None
+    if state.name != "unknown":
+        patient_cap = (0.10 if state.name in ("uptrend", "sideways") and state.btc_bias == 1 else 0.075)
         auto_picks.append("patient")
-    if state.name != "unknown" and btc_bias(btc) == 1:       # the spot grid has no signal: it works whenever BTC trends up
         auto_picks.append("spotgrid")
-    weights = allocate(auto_picks, {"momentum4h": PROBATION_WEIGHT} if pro_probation and not pro_promoted else None)
+    weights = allocate(auto_picks, {"patient": patient_cap} if patient_cap is not None else None)
     a_txt = "?" if a is None else f"{a:.0f}"
     state_ar = {
         "unknown": "بيانات السوق غير كافية",
@@ -210,18 +211,18 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         "transition": "مرحلة انتقالية",
     }.get(state.name, state.name)
     state_en = state.name.replace("_", " ")
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "breakout_alt": "اختراق العملات الأخرى", "momentum_x": "الزخم القوي", "trend_x": "الاتجاه المفلتر", "spotgrid": "الشبكة الفورية", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "breakout_alt": "Alt-coin breakout", "momentum_x": "Strong momentum", "trend_x": "Filtered trend", "spotgrid": "Spot grid", "indicators": "Daily indicators", "patient": "Patient spot", "deepdip": "Crash catcher", "wgrid": "Weekend grid"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "breakout_alt": "اختراق العملات الأخرى", "momentum_x": "الزخم القوي", "trend_x": "الاتجاه المفلتر", "spotgrid": "الشبكة الفورية", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "breakout_alt": "Alt-coin breakout", "momentum_x": "Strong momentum", "trend_x": "Filtered trend", "spotgrid": "Spot grid", "indicators": "Daily indicators", "patient": "Patient spot", "deepdip": "Crash catcher", "wgrid": "Weekend grid"}
 
-    off_ar, off_en = [], []
-    if "spotgrid" not in auto_picks:
-        off_ar.append("الشبكة الفورية (تحتاج BTC فوق متوسط 100 يوم)")
-        off_en.append("spot grid (needs BTC above its 100-day average)")
-    if "patient" not in auto_picks:
-        off_ar.append("صبور (يحتاج صعوداً، أو سوقاً عرضياً وBTC فوق متوسط 100 يوم)")
-        off_en.append("Patient (needs an uptrend, or a range with BTC above its 100-day average)")
-    wait_ar = " متوقفة بسبب حالة السوق: " + "، ".join(off_ar) + "." if off_ar else ""
-    wait_en = " Off because of the market: " + ", ".join(off_en) + "." if off_en else ""
+    availability_ar, availability_en = [], []
+    if patient_cap is not None and patient_cap < 0.10:
+        availability_ar.append("صبور متاح بحصة 7.5% في هذا النظام")
+        availability_en.append("Patient remains available at a 7.5% sleeve in this regime")
+    if state.name != "unknown" and state.btc_bias != 1:
+        availability_ar.append("الشبكة الفورية مفعّلة وتنتظر BTC فوق متوسط 100 يوم قبل الشراء")
+        availability_en.append("Spot grid is enabled and waits for BTC above its 100-day average before buying")
+    wait_ar = " " + "؛ ".join(availability_ar) + "." if availability_ar else ""
+    wait_en = " " + "; ".join(availability_en) + "." if availability_en else ""
     if weights:
         cash = round((1 - sum(weights.values())) * 100)
         split_ar = " · ".join(f"{names_ar[p]} {round(weights[p] * 100)}%" for p in auto_picks) + f" · نقد {cash}%"
@@ -291,8 +292,8 @@ def without_grid(decision: "Decision", mode_note: tuple[str, str] | None = None)
         if given <= 1e-12:
             break
     weights = {p: math.floor(w * 10_000 + 1e-9) / 10_000 for p, w in weights.items()}
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "momentum4h": "زخم 4 ساعات المعتمد", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "breakout_alt": "اختراق العملات الأخرى", "momentum_x": "الزخم القوي", "trend_x": "الاتجاه المفلتر", "spotgrid": "الشبكة الفورية", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "momentum4h": "Promoted 4H momentum", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "breakout_alt": "Alt-coin breakout", "momentum_x": "Strong momentum", "trend_x": "Filtered trend", "spotgrid": "Spot grid", "indicators": "Daily indicators", "patient": "Patient spot", "deepdip": "Crash catcher", "wgrid": "Weekend grid"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "breakout_alt": "اختراق العملات الأخرى", "momentum_x": "الزخم القوي", "trend_x": "الاتجاه المفلتر", "spotgrid": "الشبكة الفورية", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "breakout_alt": "Alt-coin breakout", "momentum_x": "Strong momentum", "trend_x": "Filtered trend", "spotgrid": "Spot grid", "indicators": "Daily indicators", "patient": "Patient spot", "deepdip": "Crash catcher", "wgrid": "Weekend grid"}
     cash = round((1 - sum(weights.values())) * 100)
     if picks:
         split_ar = " · ".join(f"{names_ar.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
@@ -336,8 +337,8 @@ def without_patient(decision: "Decision", mode_note: tuple[str, str] | None = No
         if given <= 1e-12:
             break
     weights = {p: math.floor(w * 10_000 + 1e-9) / 10_000 for p, w in weights.items()}
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "breakout_alt": "اختراق العملات الأخرى", "momentum_x": "الزخم القوي", "trend_x": "الاتجاه المفلتر", "spotgrid": "الشبكة الفورية", "indicators": "المؤشرات اليومية"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "breakout_alt": "Alt-coin breakout", "momentum_x": "Strong momentum", "trend_x": "Filtered trend", "spotgrid": "Spot grid", "indicators": "Daily indicators"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "breakout_alt": "اختراق العملات الأخرى", "momentum_x": "الزخم القوي", "trend_x": "الاتجاه المفلتر", "spotgrid": "الشبكة الفورية", "indicators": "المؤشرات اليومية"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "breakout_alt": "Alt-coin breakout", "momentum_x": "Strong momentum", "trend_x": "Filtered trend", "spotgrid": "Spot grid", "indicators": "Daily indicators"}
     cash = round((1 - sum(weights.values())) * 100)
     split_ar = " · ".join(f"{names_ar.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
     split_en = " · ".join(f"{names_en.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"

@@ -163,14 +163,14 @@ class SpotGridCardTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PatientInRangeTests(unittest.TestCase):
-    def test_patient_joins_auto_in_a_range_only_above_the_btc_average(self):
+    def test_patient_joins_auto_in_a_range_above_or_below_the_btc_average(self):
         import regime
         def series(level):
             return [Candle(i * 86_400_000, level(i), level(i) + 1.5, level(i) - 1.5, level(i), 1000.0) for i in range(200)]
-        for level, expected in ((lambda i: 100.0 + (1.0 if i % 2 else -1.0) + (i >= 199) * 1.0, True),
-                                (lambda i: 100.0 + (1.0 if i % 2 else -1.0) - (i >= 199) * 2.0, False)):
+        for level, expected_bias in ((lambda i: 100.0 + (1.0 if i % 2 else -1.0) + (i >= 199) * 1.0, True),
+                                     (lambda i: 100.0 + (1.0 if i % 2 else -1.0) - (i >= 199) * 2.0, False)):
             btc = series(level)
             state = regime.classify_market(btc)
             self.assertEqual(state.name, "sideways")
-            self.assertEqual(state.btc_bias == 1, expected)
-            self.assertEqual("patient" in regime.choose(btc, 0, 0).strategies, expected)
+            self.assertEqual(state.btc_bias == 1, expected_bias)
+            self.assertIn("patient", regime.choose(btc, 0, 0).strategies)

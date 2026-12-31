@@ -52,7 +52,7 @@ class MathTests(unittest.TestCase):
         self.assertEqual((resmom.BETA_N, resmom.MOM_N, resmom.IVOL_N, resmom.PER_SIDE, resmom.KEEP_WITHIN, resmom.EVERY_DAYS),
                          (60, 28, 30, 4, 8, 7))
         self.assertEqual((risk.RESMOM_RISK, risk.RESMOM_CAP, risk.RESMOM_MIN_CONTRACT_RISK, risk.EXISTING_AUTO_RISK_SCALE),
-                         (0.0015, 0.012, 0.005, 0.6))
+                         (0.0015, 0.012, 0.005, 0.8))
         self.assertEqual(resmom.STRATEGY.risk_per_trade, risk.RESMOM_RISK)
         self.assertEqual((resmom.stop_distance(0.001), resmom.stop_distance(0.05), resmom.stop_distance(0.5)), (0.03, 3 * 0.05, 0.3))
 
@@ -184,6 +184,30 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
                                        entry=100, stop=90 if side == "long" else 110, tp=None, reason="x",
                                        opened_ts_ms=opened or self.now - 30 * 3_600_000)
 
+    async def test_dedicated_resmom_sleeve_is_processed_before_other_auto_methods(self):
+        events = []
+        self.d.strategies, self.d.weights = ["trend"], {"trend": 0.5}
+        sig = Signal("trend", BTC, "long", 100.0, 90.0, None, "test", self.now)
+
+        async def reserve_resmom(*args, **kwargs):
+            events.append("resmom")
+
+        async def open_regular(*args, **kwargs):
+            events.append("trend")
+            return False
+
+        async def noop(*args, **kwargs):
+            return
+
+        with patch.object(engine, "_open_resmom", reserve_resmom):
+            with patch.object(engine, "_open", open_regular):
+                with patch.object(engine.patient, "buy_step", noop):
+                    with patch.object(engine.patient, "grid_step", noop):
+                        await engine.process_user(
+                            self.store, self.md, self.notes, self.store.user(1), {"trend": [sig]}, self.d, self.now,
+                        )
+        self.assertEqual(events, ["resmom", "trend"])
+
     async def test_auto_opens_the_whole_book_at_tested_risk(self):
         pos = await self.run_user()
         self.assertEqual(len(pos), 8)
@@ -262,7 +286,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen, [(3.0, "min_contract"), (0.0, "min_contract_too_risky")])
         self.assertEqual(self.notes.msgs, [])
 
-    async def test_existing_auto_methods_run_at_sixty_percent(self):
+    async def test_existing_auto_methods_run_at_eighty_percent(self):
         self.md.px[BTC] = 100.0
         strat = engine.REGISTRY["trend"]
 
@@ -275,7 +299,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
             return p["notional"]
 
         full = await used(1.0, 1)
-        self.assertAlmostEqual(await used(0.6, 2), 0.6 * full, places=6)
+        self.assertAlmostEqual(await used(0.8, 2), 0.8 * full, places=6)
         self.assertEqual(risk.existing_auto_scale("trend", False), 1.0)
         self.assertEqual(risk.existing_auto_scale("manual", True), 1.0)
 

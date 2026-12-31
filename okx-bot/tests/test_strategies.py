@@ -82,10 +82,10 @@ class RegimeTests(unittest.TestCase):
         self.assertIn("trend", d.strategies)
         self.assertGreaterEqual(d.adx, 25)
 
-    def test_flat_market_stays_in_cash(self):
+    def test_flat_market_keeps_spot_methods_available(self):
         d = regime.choose(flat(120), 0, 0)
-        self.assertEqual(d.strategies, [])
-        self.assertIn("نقداً", d.why_ar)
+        self.assertEqual(set(d.strategies), {"patient", "spotgrid"})
+        self.assertIn("الشبكة الفورية", d.why_ar)
 
     def test_lottery_only_when_btc_above_ema50(self):
         up = trending(120)
