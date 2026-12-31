@@ -17,7 +17,8 @@ AUTO_MAX_OPEN_POSITIONS = 16
 # Fixed stop risk per Auto trade as a share of the whole account, instead of sleeve share x method risk.
 # Performance-weighted fixed stop risk per Auto trade (RESEARCH.md 2026-12-31):
 # shifts budget toward proven multi-window winners while throttling high-frequency breakout1h;
-# shared portfolio risk (3%), daily loss (5%), kill switch (15%), leverage (3x) and EXISTING_AUTO_RISK_SCALE (0.8) is the updated Auto deployment factor.
+# shared portfolio risk cap (3%), daily loss cap (5%), kill switch (15%) and leverage (3x) remain unchanged.
+# The separate Auto deployment factor is applied below to non-resmom perpetual methods.
 AUTO_FIXED_RISK = {
     "trend": 0.007,
     "lottery": 0.0015,
