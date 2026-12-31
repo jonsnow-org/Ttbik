@@ -1,0 +1,50 @@
+"""Growing keeps every answer, and the new parts learn."""
+import dataclasses
+
+import torch
+
+from qalam.config import ModelConfig, small_config, tiny_config
+from qalam.grow import can_grow, grow
+from qalam.model import Qalam
+
+
+def _pair():
+    small = tiny_config()
+    big = dataclasses.replace(small, width=128, heads=8, kv_heads=4, expert_hidden=192, shared_hidden=96)
+    return small, big
+
+
+def test_the_real_sizes_can_be_grown():
+    assert can_grow(small_config(), ModelConfig())
+
+
+def test_the_grown_model_answers_as_before_and_its_new_parts_learn():
+    small, big = _pair()
+    torch.manual_seed(1)
+    model = Qalam(small)
+    with torch.no_grad():                                       # not the fresh initialisation: weights that have moved
+        for p in model.parameters():
+            p.add_(torch.randn_like(p) * 0.05)
+    grown = grow(model, big)
+    assert grown.count_parameters() > 1.8 * model.count_parameters() and grown.lm_head.weight is grown.embed.weight
+    ids = torch.randint(0, small.text_vocab, (2, 24))
+    before, _ = model.eval().forward_causal(ids)
+    after, _ = grown.eval().forward_causal(ids)
+    a, b = model.lm_head(before), grown.lm_head(after)
+    assert torch.allclose(a, b, atol=1e-3), float((a - b).abs().max())
+    with torch.no_grad():                                       # the writer's path (latents, think, write) is the same model too
+        for m in (model, grown):
+            torch.manual_seed(5)
+            m.think_loss = float(m.tldm_loss(ids, block=8, generator=torch.Generator().manual_seed(5))[0] if isinstance(m.tldm_loss(ids, block=8, generator=torch.Generator().manual_seed(5)), tuple)
+                                 else m.tldm_loss(ids, block=8, generator=torch.Generator().manual_seed(5)))
+    assert abs(model.think_loss - grown.think_loss) < 1e-2, (model.think_loss, grown.think_loss)
+
+    grown.train()
+    opt = torch.optim.Adam(grown.parameters(), lr=1e-2)
+    for _ in range(4):
+        h, _ = grown.forward_causal(ids)
+        loss = torch.nn.functional.cross_entropy(grown.lm_head(h)[:, :-1].reshape(-1, small.vocab_size), ids[:, 1:].reshape(-1))
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+    assert grown.embed.weight[:, small.width:].abs().max() > 0 and grown.blocks[0].attn.o.weight[small.width:].abs().max() > 0

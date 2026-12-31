@@ -21,6 +21,7 @@ import json
 import math
 import os
 import random
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -33,7 +34,7 @@ sys.path.insert(0, str(ROOT / "notebooks"))
 
 from qalam import Qalam, tools, toolcorpus  # noqa: E402
 from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
-from qalam.config import FROZEN_HASH, config_hash, small_config, tiny_config  # noqa: E402
+from qalam.config import FROZEN_HASH, ModelConfig, config_hash, small_config, tiny_config  # noqa: E402
 from qalam.data import Record, admit, chat_example, dedup, leak_report, pack  # noqa: E402
 from qalam.dataquality import assess  # noqa: E402
 from qalam.decompose import Policy, append_ledger, decompose_round, live_check, merge, rollback, row_losses  # noqa: E402
@@ -90,7 +91,7 @@ def data_offset() -> int:
 
 
 def config():
-    return tiny_config() if SIZE == "tiny" else small_config()
+    return tiny_config() if SIZE == "tiny" else ModelConfig() if SIZE == "base" else small_config()
 
 
 # ------------------------------------------------------------------------------------------------ data: one pack per domain, train and held-out
@@ -211,6 +212,27 @@ def add_vision(tok, cfg, domains: dict, step: int) -> None:
         say(f"vision: {len(train)} picture rows ({why}), {len(held)} held out")
     except Exception as exc:  # noqa: BLE001 - a download that failed costs this round its pictures, not the round
         say(f"vision: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+
+
+def grow_state(ckpt: Path, cfg) -> bool:
+    """Once, when the full size is asked for and the saved model is the small one: the same model, wider (grow.py), checked to answer as before, saved in its place.
+    The small one is kept beside it (ckpt_small.pt), so going back loses nothing."""
+    from qalam.grow import grow  # noqa: PLC0415
+    small, side = load_checkpoint(ckpt)
+    if side["config_hash"] != FROZEN_HASH["small"]:
+        return False
+    big = grow(small, cfg)
+    probe = torch.arange(32, 96).reshape(1, -1) % small.cfg.text_vocab
+    with torch.no_grad():
+        a = small.eval().lm_head(small.forward_causal(probe)[0])
+        b = big.eval().lm_head(big.forward_causal(probe)[0])
+    gap = float((a - b).abs().max())
+    assert gap < 1e-2, f"the grown model does not answer like the small one (largest difference {gap})"
+    shutil.copy2(ckpt, ckpt.with_name("ckpt_small.pt"))
+    save_checkpoint(ckpt, big, int(side["step"]), parent_sha=side["sha256"], meta={**(side.get("meta") or {}), "config_hash": config_hash(cfg), "grown_from": side["config_hash"]})
+    (ckpt.with_name("opt.pt")).unlink(missing_ok=True)          # the optimiser's memory is shaped for the small model: it starts afresh
+    say(f"grown to the full size: {small.count_parameters():,} -> {big.count_parameters():,} parameters, answers unchanged (largest difference {gap:.2e})")
+    return True
 
 
 def path_domains(tok, cfg, recs: dict) -> dict:
@@ -456,7 +478,7 @@ def main() -> int:
     STATE.mkdir(parents=True, exist_ok=True)
     cfg = config()
     if SIZE != "tiny":
-        assert config_hash(cfg) == FROZEN_HASH["small"], "the frozen architecture changed: retraining from scratch is required"
+        assert config_hash(cfg) == FROZEN_HASH[SIZE], "the frozen architecture changed: retraining from scratch is required"
     torch.set_num_threads(int(os.environ.get("QALAM_THREADS", "4")))
     torch.manual_seed(0); random.seed(0)
     tok_path = STATE / "tokenizer.json"
@@ -468,6 +490,8 @@ def main() -> int:
     ckpt = STATE / "ckpt.pt"
     step, parent = 0, None
     if ckpt.exists():
+        if SIZE == "base":
+            grow_state(ckpt, cfg)
         live, side = load_checkpoint(ckpt, expect_hash=config_hash(cfg))
         step, parent = int(side["step"]), side["sha256"]
         meta = side.get("meta") or {}
