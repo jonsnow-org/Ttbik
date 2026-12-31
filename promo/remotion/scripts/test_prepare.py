@@ -308,7 +308,8 @@ class EpisodeQueueTests(unittest.TestCase):
         catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
         episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
         ready = [item for item in episodes if int(item["id"]) > 47 and is_ready(item)]
-        self.assertEqual([item["path"] for item in ready], ["/free-tools/talking-photo", "/channel-audit", "/khatma"])
+        self.assertEqual([item["path"] for item in ready[:3]], ["/free-tools/talking-photo", "/channel-audit", "/khatma"])
+        self.assertIn("/bashar", [item["path"] for item in ready])
         app = Path(__file__).resolve().parents[3] / "src/app"
         for item in ready:
             self.assertTrue((app / item["path"].lstrip("/") / "page.tsx").is_file())
@@ -419,6 +420,38 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn('const MAX_SECONDS = 60;', photo_component)
         self.assertIn('AI-generated', photo_component)
         self.assertIn("لا تُرفع صورتك ولا صوتك لأي خادم", photo_component)
+
+    def test_queue_refill_after_episode_48_keeps_three_distinct_real_routes(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        episodes = catalog["episodes"]
+        done = set(range(1, 49))
+        ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
+
+        self.assertEqual([int(item["id"]) for item in ready[:3]], [49, 50, 51])
+        self.assertEqual(len({item["path"] for item in ready[:3]}), 3)
+
+        bashar = next(item for item in ready if int(item["id"]) == 51)
+        self.assertEqual(bashar["path"], "/bashar")
+        self.assertEqual(bashar["input"], "")
+        self.assertFalse(bashar["interact"])
+        self.assertEqual(bashar["action"], "none")
+        self.assertIn("75 ثانية", bashar["script"])
+        self.assertIn("لا يوجد ضمان", bashar["note"])
+        self.assertIn("لا تشارك بيانات شخصية", bashar["note"])
+
+        repo_root = Path(__file__).resolve().parents[3]
+        free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
+        page = (repo_root / "src/app/bashar/page.tsx").read_text(encoding="utf-8")
+        component = (repo_root / "src/components/bashar/BasharApp.tsx").read_text(encoding="utf-8")
+        route = (repo_root / "src/app/api/bashar/route.ts").read_text(encoding="utf-8")
+        logic = (repo_root / "src/lib/bashar.ts").read_text(encoding="utf-8")
+
+        self.assertIn('href: "/bashar"', free_tools)
+        self.assertIn('import BasharApp from "@/components/bashar/BasharApp";', page)
+        self.assertIn('api("ask", { text })', component)
+        self.assertIn('case "ask"', route)
+        self.assertIn("ANSWER_SECONDS = 75", logic)
 
 
 if __name__ == "__main__":

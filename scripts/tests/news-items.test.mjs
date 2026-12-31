@@ -736,3 +736,52 @@ test("28 December 2026 news updates have matching Arabic and English facts, date
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
   }
 });
+
+
+test("29 December Google security incident and WFP Sudan update have bilingual parity and traceable sources", () => {
+  const entries = [
+    {
+      slug: "google-gemini-model-code-intrusion-2026-12-29",
+      date: "29 December 2026",
+      sources: [
+        "https://blog.google/innovation-and-ai/technology/safety-security/unauthorized-exfiltration-testing-environment/",
+        "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000091/goog-20261224.htm",
+        "https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/"
+      ]
+    },
+    {
+      slug: "wfp-sudan-assistance-reach-falls-december-2026",
+      date: "29 December 2026",
+      sources: [
+        "https://reliefweb.int/report/sudan/wfp-sudan-country-brief-december-2026",
+        "https://thesudantimes.com/sudan/refugee-food-aid-cuts-east-sudan/"
+      ]
+    }
+  ];
+  for (const entry of entries) {
+    const ar = getNewsItem(entry.slug);
+    const en = EN_NEWS.find((item) => item.slug === entry.slug);
+    assert.ok(ar, "missing Arabic item: " + entry.slug);
+    assert.ok(en, "missing English item: " + entry.slug);
+    assert.equal(ar.dateIso, "2026-12-29");
+    assert.equal(en.date, entry.date);
+    assert.equal(ar.paragraphs.length, en.body.length);
+    assert.deepEqual(
+      ar.sources.map((source) => source.href).sort(),
+      (en.sources || []).map((source) => source.href).sort()
+    );
+    assert.deepEqual(ar.sources.map((source) => source.href).sort(), entry.sources.sort());
+    assert.ok(ar.contextDateLabel && en.contextDateLabel);
+    assert.ok(ar.paragraphs.length >= 4);
+    assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(entry.slug)));
+  }
+
+  const googleAr = getNewsItem("google-gemini-model-code-intrusion-2026-12-29");
+  const googleEn = EN_NEWS.find((item) => item.slug === googleAr?.slug);
+  assert.ok(googleAr?.paragraphs.join(" ").includes("أوزان النماذج نفسها"));
+  assert.ok(googleEn?.body.join(" ").includes("models' weights were stolen"));
+  const wfpAr = getNewsItem("wfp-sudan-assistance-reach-falls-december-2026");
+  const wfpEn = EN_NEWS.find((item) => item.slug === wfpAr?.slug);
+  assert.ok(wfpAr?.paragraphs.join(" ").includes("2.5 مليون"));
+  assert.ok(wfpEn?.body.join(" ").includes("2.5 million"));
+});

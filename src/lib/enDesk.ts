@@ -16,6 +16,58 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
   {
+    "slug": "google-gemini-model-code-intrusion-2026-12-29",
+    "title": "Google confirms code theft from two Gemini model versions after testing-environment intrusion",
+    "date": "29 December 2026",
+    "contextDateLabel": "Event: the intrusion occurred on 24 and 25 December 2026 in a standalone cloud testing environment hosting Gemini models. Publication: Google published its account and Alphabet filed a disclosure with the US Securities and Exchange Commission on 29 December 2026; Google's blog page did not display an exact publication time that could be reliably converted to UTC or Istanbul time.",
+    "dek": "Google said an attacker exploited a vulnerability involving an employee credential to access a standalone testing environment and copy code from versions of Gemini 4 Hydrogen and Gemini 4 Carbon. The company reported no signs of model tampering or access to customer, user or training data, but has not specified the full scope of the copied material.",
+    "category": "Technology & Cybersecurity",
+    "body": [
+      "Google said on 29 December 2026 that its security teams had identified unauthorized external access to a standalone cloud testing environment hosting Gemini models. The intrusion took place on 24 and 25 December, when an attacker exploited a vulnerability involving an employee credential to obtain copies of code from versions of Gemini 4 Hydrogen and Gemini 4 Carbon.",
+      "The company said it blocked the attacker's access to the testing environment and had found no signs of model tampering, insider involvement, or unauthorized access to customer, user or training data. Google said it was working with law enforcement to investigate the incident and identify the attacker.",
+      "Alphabet filed a disclosure about the incident with the US Securities and Exchange Commission (SEC) on 29 December, classifying it as a material cybersecurity incident. Reuters reported that the company had not detailed how much code was copied or the full scope of the theft.",
+      "The published information does not establish that the models' weights were stolen: the disclosures describe copies of code, and experts quoted by Reuters said the severity depends on exactly what material was taken. Source code used to run a model should not be conflated with model weights; likewise, Google's statement that it found no evidence of access to user data should not be expanded beyond the company's stated findings."
+    ],
+    "sources": [
+      {
+        "href": "https://blog.google/innovation-and-ai/technology/safety-security/unauthorized-exfiltration-testing-environment/",
+        "label": "Google — Unauthorized exfiltration from a testing environment، 29 ديسمبر 2026"
+      },
+      {
+        "href": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000091/goog-20261224.htm",
+        "label": "US Securities and Exchange Commission — Alphabet Form 8-K filing, 29 December 2026"
+      },
+      {
+        "href": "https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/",
+        "label": "Reuters — Google testing-environment intrusion and Gemini code theft details, 29 December 2026"
+      }
+    ]
+  },
+  {
+    "slug": "wfp-sudan-assistance-reach-falls-december-2026",
+    "title": "World Food Programme reports lower assistance reach in Sudan in November",
+    "date": "29 December 2026",
+    "contextDateLabel": "Data period: November 2026; WFP says funding-driven assistance cuts began in October and were due to continue through the end of December. Publication: WFP's December country brief was posted on ReliefWeb on 29 December 2026, and The Sudan Times published separate reporting the same day; ReliefWeb did not display an exact publication time or time zone. Location: Sudan, with separate government concerns about refugee camps in Kassala and Gedaref states.",
+    "dek": "The World Food Programme said it assisted 2.5 million people in Sudan in November, down from 3.4 million in October and its lowest monthly reach in the country in 2026. It attributed the decline to funding gaps and operational and security constraints, and said about 900,000 people were affected by emergency-assistance cuts.",
+    "category": "Humanitarian",
+    "body": [
+      "The World Food Programme's December Sudan country brief, posted through ReliefWeb on 29 December 2026, said the agency assisted 2.5 million people in Sudan in November, including 478,000 people in areas classified as at risk of famine. The report said November was the agency's lowest monthly reach in the country in 2026, down from 3.4 million people in October.",
+      "WFP attributed the decline to funding shortfalls and operational constraints including insecurity, fuel shortages, administrative restrictions and delayed clearances. It said funding gaps forced it to cut emergency food assistance for about 900,000 people from October through the end of December 2026. That figure describes the scope of the announced cuts; it does not mean every affected person stopped receiving every form of assistance.",
+      "The brief said WFP provided 11,000 metric tonnes of food to 1.1 million people and delivered $5.6 million in cash-based transfers to 897,000 people. It also provided nutrition assistance to 297,000 children under five and pregnant and breastfeeding women and girls, and reached more than 232,000 schoolchildren through school feeding in November.",
+      "In separate reporting published on 29 December, The Sudan Times said a Sudanese foreign-ministry official raised concerns about the impact of reduced assistance on refugee camps in Kassala and Gedaref states and called for overdue November and December rations to be delivered. The newspaper said WFP had not responded to the ministry's remarks by publication time; those concerns and requests are therefore attributed to Sudanese officials, not presented as WFP's position."
+    ],
+    "sources": [
+      {
+        "href": "https://reliefweb.int/report/sudan/wfp-sudan-country-brief-december-2026",
+        "label": "ReliefWeb / World Food Programme — WFP Sudan Country Brief, December 2026، posted 29 ديسمبر 2026"
+      },
+      {
+        "href": "https://thesudantimes.com/sudan/refugee-food-aid-cuts-east-sudan/",
+        "label": "The Sudan Times — SAF government warns UN over refugee food aid cuts in east Sudan — 29 December 2026"
+      }
+    ]
+  },
+  {
     "slug": "ecuador-el-nino-floods-oil-spill-2026-12-28",
     "title": "Ecuador faces continued El Niño floods, landslides and an oil spill",
     "date": "28 December 2026",
