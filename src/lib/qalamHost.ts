@@ -70,3 +70,16 @@ export async function qalamChat(text: string, o: { image?: string; audio?: strin
   }
   return last;
 }
+
+/** «انسَ معلوماتي»: the model deletes what it keeps about this user itself (its turns, notes, task experience). */
+export async function qalamForget(user: string, f: typeof fetch = fetch, env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  const key = qalamKey(env);
+  if (!key) return false;
+  for (const base of await basesNow(env)) {
+    try {
+      const r = await f(`${base}/forget`, { method: "POST", cache: "no-store", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ user }), signal: AbortSignal.timeout(8000) });
+      if (r.ok) return true;
+    } catch { /* the next address */ }
+  }
+  return false;
+}

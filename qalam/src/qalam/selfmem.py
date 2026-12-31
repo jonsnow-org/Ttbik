@@ -15,7 +15,7 @@ from pathlib import Path
 
 PUBLIC_TOOLS = ("web_search", "fetch_page", "deep_research")      # public web only: never chats, files, mail or repositories (the weights are published)
 MAX_B64 = 1_500_000
-KEEP = {"lessons": 200, "reading": 2000, "tasks": 300}
+KEEP = {"lessons": 200, "reading": 2000, "tasks": 300, "turns": 4000}
 _PRIVATE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|https?://\S+|\b(?:sk|ghp|gho|github_pat|hf)[-_][\w-]{12,}|\+?\d[\d ()-]{8,}\d")
 _TEACH = re.compile(r"^/(?:علّم|علم|teach)(?:@\w+)?\s+(?:(?:قلم|qalam)\s+)?([\s\S]+)$")
 LESSON_PREFIX = "خبرة سابقة في طلب مشابه"
@@ -102,6 +102,28 @@ class SelfMemory:
             return f"{LESSON_PREFIX}: نجحت الأدوات {'، '.join(worked)}." + (f" وفشلت {'، '.join(failed)}." if failed else "")
         tried = failed or worked
         return f"{LESSON_PREFIX}: لم تنجح {'، '.join(tried)}، فجرّب طريقة أخرى." if tried else ""
+
+    def keep_turn(self, user: str, q: str, a: str) -> None:
+        if user and str(a).strip():
+            self._add("turns", {"user": user, "q": str(q)[:2000], "a": str(a)[:2000]})
+
+    def history(self, user: str, limit: int = 6) -> list[dict]:
+        """This user's last turns, for a caller that carries none of its own (an app, a terminal)."""
+        return [{"q": r["q"], "a": r["a"]} for r in self._rows("turns") if user and r.get("user") == user][-limit:]
+
+    def forget(self, user: str) -> int:
+        """Everything kept about one user: their turns and how their tasks went."""
+        gone = 0
+        with self.lock:
+            for name in ("turns", "tasks"):
+                rows = self._rows(name)
+                left = [r for r in rows if r.get("user") != user]
+                if len(left) != len(rows):
+                    gone += len(rows) - len(left)
+                    tmp = self.folder / f"{name}.json.part"
+                    tmp.write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
+                    tmp.replace(self.folder / f"{name}.json")
+        return gone
 
     def export(self) -> dict:
         return {"texts": [r["text"] for r in self._rows("reading")], "lessons": [{k: r[k] for k in ("kind", "b64", "caption")} for r in self._rows("lessons")]}

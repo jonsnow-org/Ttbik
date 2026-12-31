@@ -52,3 +52,23 @@ def test_its_own_hands_only_where_the_owner_turned_them_on(tmp_path, monkeypatch
     assert own.parent == tmp_path / "hands" and own != engine._workspace("8", True)
     from qalam import tools
     assert server.OWN_HANDS <= set(tools.REGISTRY) and "github_write_file" not in server.OWN_HANDS
+
+
+def test_it_keeps_each_users_conversation_and_forgets_it_on_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "STATE", tmp_path)
+    engine = server.Engine()
+    engine.memory.keep_turn("7", "اسمي سامر", "أهلا سامر")
+    engine.memory.keep_turn("8", "اسمي ليلى", "أهلا ليلى")
+    notes = engine._user_dir("users", "7")
+    notes.mkdir(parents=True)
+    assert engine.memory.history("7") == [{"q": "اسمي سامر", "a": "أهلا سامر"}]
+    assert engine.forget("7")["forgotten"] == 1 and not notes.exists()
+    assert engine.memory.history("7") == [] and engine.memory.history("8")
+
+
+def test_it_searches_the_web_itself(tmp_path):
+    from qalam import executors
+    page = '<a class="result__a" href="//x/l/?uddg=https%3A%2F%2Fexample.org%2Fa">عنوان</a><a class="result__snippet" href="#">مقتطف <b>مفيد</b></a>'
+    rt = executors.Runtime(root=tmp_path, transport=lambda url, *a, **k: (200, {}, page.encode(), url))
+    ok, text = executors.run_tool(rt, "web_search", {"query": "دمشق"}, {"web"})
+    assert ok and "https://example.org/a" in text and "مقتطف مفيد" in text
