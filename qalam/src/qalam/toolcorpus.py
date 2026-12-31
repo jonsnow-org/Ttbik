@@ -236,6 +236,32 @@ def _media(rng: random.Random):
                lambda res, size=size: q(f"تم، الصورة الجديدة {out} بقياس {size}.", f"Done: {out} is {size}."))
 
 
+def _delegation(rng: random.Random):
+    """Handing a part to a sub-agent: the call, what really came back from the child's own run, and the answer built on it. Same shape as `_scenarios`."""
+    ar = rng.random() < 0.5
+    q = (lambda a_, e_: a_ if ar else e_)
+    a, b = rng.randint(2, 90), rng.randint(2, 90)
+    yield ("delegate", {"task": f"compute {a}*{b} with computer_run and report the number", "tools": ["computer_run"]}, [],
+           q(f"كلّف وكيلاً فرعيًا بحساب {a} × {b} على الحاسوب وأخبرني بما أرجع", f"Hand the computing of {a} * {b} to a sub-agent and tell me what it returns"),
+           lambda res, rt: str(a * b) in res.split(),
+           lambda res: q(f"أرجع الوكيل الفرعي أن الناتج {a * b}.", f"The sub-agent reports {a * b}."))
+
+
+def _child(rt):
+    """The sub-agent of a training episode: it really runs the one command its task names."""
+    import re
+    from . import executors
+
+    def run(task: str, _tools: list, _budget: int = 8) -> str:
+        found = re.search(r"compute (\d+)\*(\d+)", task)
+        if not found:
+            return "error: the task names nothing to compute"
+        ok, out = executors.run_tool(rt, "computer_run", {"command": f'python3 -c "print({found.group(1)}*{found.group(2)})"'})
+        return str(out)
+
+    return run
+
+
 def _recoveries(rng: random.Random):
     """(setup, failing call, another call that works, request, check, answer): the first way REALLY fails here, and the model is shown taking a different one."""
     ar = rng.random() < 0.5
@@ -309,7 +335,8 @@ def verified_episodes(cfg: ModelConfig, encode: Callable[[str], list[int]], per_
     for _ in range(per_scenario):
         with tempfile.TemporaryDirectory() as td:
             rt = executors.Runtime(root=td)
-            for name, args, setup, prompt, check, answer in [*_scenarios(rng), *_judgement(rng), *_media(rng)]:
+            rt.delegate = _child(rt)
+            for name, args, setup, prompt, check, answer in [*_scenarios(rng), *_judgement(rng), *_media(rng), *_delegation(rng)]:
                 if name not in tools.REGISTRY:
                     continue
                 ok_setup = True
