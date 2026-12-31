@@ -85,3 +85,20 @@ it("Sham 1 writes", async () => {
     }
   });
 });
+
+// Owner 2027-01-01: «شام 1 محادثته اصبحت سيئة جدا». The same messages three ways: alone, and through the memory chat with a clean and with a broken history.
+it("Sham 1 history", async () => {
+  await syncEndpointEnv();
+  await shamVariant.run("v1", async () => {
+    const broken = [{ q: "مرحبا", a: "المخرجات: olleh" }, { q: "كيف حالك", a: "لا تنسى أن تحترم منك شيئًا جديدًا؟" }, { q: "من انت", a: "من حقيقة أنني أعرف ذلك، ماذا تريد أن تقول؟" }];
+    const clean = [{ q: "مرحبا", a: "أهلاً وسهلاً! تفضّل، بماذا أساعدك؟" }, { q: "من أنت؟", a: "أنا شام، نموذج ذكاء اصطناعي عربي." }];
+    const text = (r: any) => (r ? JSON.stringify(String(r.text || "").replace(/\s+/g, " ").slice(0, 100)) : "null");
+    for (const q of ["مرحبا كيف حالك", "من انت", "ماهي عاصمة لبنان", "ماهي عاصمة المغرب"]) {
+      for (let n = 0; n < 2; n++) {
+        console.log(`S1EVAL | ab-alone | ${q} | ${text(await shamGenerateAny(`[[sham temp=0.30 text=1]]\n${q}`, 60, 60_000, {}).catch(() => null))}`);
+        for (const [name, history] of [["clean", clean], ["broken", broken]] as const)
+          console.log(`S1EVAL | ab-${name} | ${q} | ${text(await shamChatMemory(q, { userId: `ab-${name}-${n}-${Date.now()}`, history, summary: "", facts: {} }, 60, 60_000).catch(() => null))}`);
+      }
+    }
+  });
+});
