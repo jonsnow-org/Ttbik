@@ -55,6 +55,9 @@ SAFE_TOOLS = frozenset({"plan", "think", "delegate", "file_read", "web_search", 
 # call back; the site runs it with that user's permissions and sends the result to go on from.
 EXTERNAL_TOOLS = frozenset({"computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file",
                             "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit"})
+# Qalam's OWN hands (owner 2026-12-31: the model works wherever it is hosted, without a bot or a site to run its tools). Only where ONE person owns the whole
+# deployment: a command here runs on this machine, so it is off unless QALAM_OWN_HANDS=1 and the request says it comes from the owner. No write reaches GitHub.
+OWN_HANDS = frozenset({"computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "github_list_files", "github_read_file", "memory_save"})
 MAX_STATE = 6000          # ids of a paused answer the site may send back
 
 class _Handed(Exception):
@@ -227,7 +230,8 @@ class Engine:
 
     # ---- the agent: the model's own loop (agent.run_agent), its parent / child delegation (team.make_delegate), on the batched decoder of this one server
     def _agent(self, model, tok, ids: list[int], max_new: int, temperature: float, top_p: float, seed: int | None, offered: frozenset = frozenset(),
-               resume: dict | None = None, failed: list | None = None) -> tuple[str, int, list[str], dict | None]:
+               resume: dict | None = None, failed: list | None = None,
+               workspace: Path | None = None) -> tuple[str, int, list[str], dict | None]:
         """The question goes in the layout the model was trained on (USER text ASSISTANT). When it writes a tool call, the call runs here and the model goes on; `delegate`
         starts a child agent with a narrower tool set. This is a public host: only tools that read or think are offered, and nothing that runs a command on the machine."""
         import tempfile  # noqa: PLC0415
@@ -242,7 +246,9 @@ class Engine:
         live: list = [None]                 # run_agent's own stream (one list it grows): what a paused answer goes on from
 
         # 2026-12-31: decoding was held to text ids, so the served model could not write a single tool call however well it was trained. An agent's ids include its tools'.
-        allowed = team.agent_tokens(cfg, SAFE_TOOLS | offered)
+        mine = OWN_HANDS if workspace else frozenset()                     # these run here; anything else offered is still handed back to the caller
+        offered = offered - mine
+        allowed = team.agent_tokens(cfg, SAFE_TOOLS | mine | offered)
 
         def gen(stream: list[int], n: int, *_allowed) -> list[int]:
             live[0] = stream
@@ -252,15 +258,15 @@ class Engine:
             return new
 
         with tempfile.TemporaryDirectory(prefix="qalam-agent-") as root:
-            rt = executors.Runtime(root=Path(root))
+            rt = executors.Runtime(root=workspace or Path(root))
             rt.delegate = team.make_delegate(model, rt, tok.encode, tok.decode, SAFE_TOOLS, depth=0, generate=gen, max_new=max_new)
-            groups = {tools.REGISTRY[n].group for n in SAFE_TOOLS | offered} - {tools.CORE_GROUP}
+            groups = {tools.REGISTRY[n].group for n in SAFE_TOOLS | mine | offered} - {tools.CORE_GROUP}
 
             def execute(kind: str, body: str) -> tuple[bool, str]:
                 parsed = tools.parse_call(body) if kind == "tool" else None
                 if parsed and parsed[0] in offered:
                     raise _Handed(parsed[0], parsed[1])
-                if parsed is None or parsed[0] not in SAFE_TOOLS:
+                if parsed is None or parsed[0] not in SAFE_TOOLS | mine:
                     return False, "this tool is not offered here"
                 ok, out = executors.run_tool(rt, parsed[0], parsed[1], groups | {tools.REGISTRY[parsed[0]].group})
                 if ok:
@@ -301,6 +307,11 @@ class Engine:
                 self.tasks.pop(next(iter(self.tasks)))
         return task
 
+    def _workspace(self, user: str, owner: bool) -> Path | None:
+        if not owner or os.environ.get("QALAM_OWN_HANDS") != "1":
+            return None
+        return STATE / "hands" / hashlib.sha256((user or "owner").encode()).hexdigest()[:16]
+
     # ---- one answer
     def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None, history: list | None = None, offered: list | None = None, resume: dict | None = None, image: str | None = None,
              audio: str | None = None, user: str = "", owner: bool = False) -> dict:
@@ -335,7 +346,7 @@ class Engine:
             names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS
             back = checked_resume(model.cfg, resume)
             open_task = self._open_task(user, text, back, resume)
-            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"])
+            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner))
             open_task["used"] += used
             if not paused:
                 self.memory.keep_task(user, open_task["request"], open_task["used"], open_task["failed"], bool(reply.strip()))

@@ -39,3 +39,16 @@ def test_a_recording_is_heard_only_when_hearing_is_on(monkeypatch):
     monkeypatch.delenv("QALAM_HEARING", raising=False)
     with pytest.raises(ValueError, match="does not hear"):
         server.Engine().hear(small_config(), PHOTO)
+
+
+def test_its_own_hands_only_where_the_owner_turned_them_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "STATE", tmp_path)
+    engine = server.Engine()
+    monkeypatch.delenv("QALAM_OWN_HANDS", raising=False)
+    assert engine._workspace("7", True) is None
+    monkeypatch.setenv("QALAM_OWN_HANDS", "1")
+    assert engine._workspace("7", False) is None
+    own = engine._workspace("7", True)
+    assert own.parent == tmp_path / "hands" and own != engine._workspace("8", True)
+    from qalam import tools
+    assert server.OWN_HANDS <= set(tools.REGISTRY) and "github_write_file" not in server.OWN_HANDS
