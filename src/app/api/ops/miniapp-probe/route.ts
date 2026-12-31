@@ -37,6 +37,9 @@ export async function GET(req: NextRequest) {
   let botRow: any = id ? await prisma.bot.findUnique({ where: { id } }).catch(() => null) : null;
   if (!botRow) botRow = await prisma.bot.findFirst({ where: { template: "NOVA_BOT", isActive: true }, orderBy: { created_at: "asc" } as any }).catch(() => null);
   if (!botRow) return NextResponse.json({ error: "bot not configured" }, { status: 503 });
+  // each model is checked on its own screens (owner 2026-12-31): `?model=sham|qalam|sham_v2`, Sham Pro when not said
+  const asked = req.nextUrl.searchParams.get("model") || "";
+  const model = ["sham", "qalam", "sham_v2"].includes(asked) ? asked : "sham_v2";
   const only = (req.nextUrl.searchParams.get("ops") || "").split(",").filter(Boolean);
   const deps = { bot: new Bot(botRow.token), botRow };
   const out: Record<string, unknown>[] = [];
@@ -69,7 +72,7 @@ export async function GET(req: NextRequest) {
     const t0 = Date.now();
     try {
       const r = await Promise.race([
-        appOp({ chatId: owner, tier: "owner" }, op, { ...body, model: "sham_v2" }, deps as never),
+        appOp({ chatId: owner, tier: "owner" }, op, { ...body, model }, deps as never),
         new Promise((_, rej) => setTimeout(() => rej(new Error("timeout 90s")), 90_000)),
       ]) as Record<string, unknown>;
       const s = JSON.stringify(r) || "";

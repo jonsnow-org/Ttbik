@@ -13,6 +13,7 @@ import urllib.request
 
 RAW = "https://raw.githubusercontent.com/jonsnow-org/Ttbik/model-endpoints"
 LEDGER = "https://github.com/jonsnow-org/Ttbik/releases/download/qalam-state/selfimprove_ledger.jsonl"
+_NOISE = re.compile(r"NbConvert|mistune|SyntaxWarning|re\.sub|^\s*[\^~]+\s*$|papermill|cells\[i\]|# Escape")
 BAD = {"ERROR", "CANCEL_ACKNOWLEDGED", "CANCELLED"}
 _SECRET = re.compile(r"(?i)(token|key|secret|password)([\"' :=]+)[A-Za-z0-9_\-]{12,}")
 
@@ -24,7 +25,8 @@ def tail(api, slug: str, lines: int = 25) -> list[str]:
         text = "".join(str(x.get("data", x)) if isinstance(x, dict) else str(x) for x in data)
     except (ValueError, TypeError):
         text = str(raw)
-    return [_SECRET.sub(r"\1\2***", x.rstrip())[:220] for x in text.splitlines() if x.strip()][-lines:]
+    keep = [x for x in text.splitlines() if x.strip() and not _NOISE.search(x)]           # the notebook runner's own frames hid the real error
+    return [_SECRET.sub(r"\1\2***", x.rstrip())[:220] for x in keep][-lines:]
 
 
 def notebooks(api, slugs: list[str], log=print) -> int:
