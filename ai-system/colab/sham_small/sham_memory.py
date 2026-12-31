@@ -488,6 +488,13 @@ def memory_answer(model, tokenizer, user_id: str, prompt: str, max_new_tokens: i
     if new_facts:
         mem.update_facts(new_facts)
     facts = mem.facts()
+    # Measured 2027-01-01 on the live line (step 141223): a message alone got «عاصمة لبنان هي بيروت»; the same message after earlier turns, even clean ones, got a greeting or
+    # scattered words. So the earlier turns are kept but not put in front of the model until it is measured that they help (SHAM_MEMORY_HISTORY=1). What it was told about the
+    # user still goes in when the message asks for it.
+    if not _flag("SHAM_MEMORY_HISTORY", "0"):
+        if not facts_asked(prompt) & set(facts):
+            return {"type": "text", "text": "", "alone": True, "memory": {"facts": len(facts), "window_turns": 0, "kept_turns": len(turns)}}
+        turns, summary = [], ""
     enc = tokenizer.encode
     turn_ids = [(enc(t["q"])[:192], enc(str(t["a"]))[:192]) for t in turns]
     start = _window(turn_ids, budget)
@@ -648,6 +655,10 @@ if __name__ == "__main__":
     model, tok = ShamSmall(cfg).train(False), Tok()
     with tempfile.TemporaryDirectory() as td:
         os.environ["SHAM_MEMORY_DIR"], os.environ["SHAM_MEMORY_KEY_LAYER"], os.environ["SHAM_MEMORY_WINDOW_TOKENS"] = td, "2", "120"
+        os.environ.pop("SHAM_MEMORY_HISTORY", None)
+        r0 = memory_answer(model, tok, "u0", "كيف الطقس؟", history=[{"q": "مرحبا", "a": "أهلاً"}])
+        assert r0["alone"] and r0["memory"]["kept_turns"] == 1, r0                 # as served: the message is answered on its own
+        os.environ["SHAM_MEMORY_HISTORY"] = "1"                                    # the rest checks the full history path
         r = memory_answer(model, tok, "u1", "اسمي سامر", 6, greedy=True)
         assert r["type"] == "text" and r["memory"]["facts"] == 1
         for i in range(8):
