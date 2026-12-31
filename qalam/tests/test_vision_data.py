@@ -42,3 +42,14 @@ def test_captions_are_whole_sentences_and_broken_lines_are_skipped():
     assert short_caption("One thing. " + "x" * 300) == "One thing."
     text = 'cut\n{"image_id": "a", "caption": "A dog. It runs."}\nnot json\ncut'
     assert caption_slice(__import__("random").Random(0), get=lambda a, b: text) == {"a": "A dog. It runs."}
+
+
+def test_a_memorised_path_does_not_veto_a_round_but_a_real_loss_does():
+    import os
+    import tempfile
+    os.environ.setdefault("QALAM_STATE", tempfile.mkdtemp())
+    from selfimprove import grown
+
+    assert grown({"agent": 0.079, "tools": 0.849}, {"agent": 0.085, "tools": 0.379}) == []
+    assert grown({"agent": 0.079, "ar": 4.5}, {"agent": 0.30, "ar": 4.9}) == ["agent", "ar"]
+    assert grown({"ar": 4.5}, {"ar": float("nan")}) == ["ar"]

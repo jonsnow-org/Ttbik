@@ -63,6 +63,14 @@ MODE = os.environ.get("QALAM_MODE", "direct")
 DIRECT_LR = float(os.environ.get("QALAM_DIRECT_LR", "5e-5"))
 MAX_WORSE = float(os.environ.get("QALAM_MAX_WORSE", "1.05"))      # a direct round whose held-out loss grows past this on any path is not saved
 DOMAINS = tuple(MIX)
+# A path the model already answers almost perfectly is judged against this floor: 0.079 -> 0.085 is +7.6% and nothing (2026-12-31: it threw away a round whose tool loss
+# fell from 0.85 to 0.38).
+MEMORISED_LOSS = float(os.environ.get("QALAM_MEMORISED_LOSS", "0.15"))
+
+
+def grown(before: dict, after: dict) -> list:
+    """The paths that got worse than the gate allows (a missing or broken number counts as worse)."""
+    return [d for d in before if not after[d] <= max(before[d], MEMORISED_LOSS) * MAX_WORSE]
 _T0 = time.time()
 
 
@@ -384,7 +392,7 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     after = {d: mean_loss(trained, domains[d]["held"]) for d in before}
     if "vision" in domains:
         say(f"vision held-out loss {mean_loss(live, domains['vision']['held']):.3f} -> {mean_loss(trained, domains['vision']['held']):.3f}")
-    worse = [d for d in before if not after[d] <= before[d] * MAX_WORSE]
+    worse = grown(before, after)
     kept = n_steps > 0 and not worse
     start = step
     if kept:
