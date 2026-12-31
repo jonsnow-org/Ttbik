@@ -265,3 +265,20 @@ class HeldAndManualTests(unittest.TestCase):
         for sid in ("trend_x_wide", "momentum4h_wide", "breakout1h"):
             self.assertIn(sid, manual.SIGNAL_STRATEGIES)
         self.assertEqual(regime.AUTO_HELD, ())
+
+
+class ShortLockTests(unittest.TestCase):
+    def test_only_shorts_of_signal_methods_lock_profit_late(self):
+        for sid in risk.SIGNAL_METHODS:
+            if risk.LOCK_RULES.get(sid):
+                self.assertIsNone(risk.lock_rule(sid, "long"))
+                self.assertEqual(risk.lock_rule(sid, "short"), (2.0, 2.5))
+        self.assertEqual(risk.lock_rule("copy", "short"), risk.DEFAULT_LOCK)
+        self.assertIsNone(risk.lock_rule("resmom", "short"))
+        rule = risk.lock_rule("breakout1h", "short")
+        level = lambda mark, stop=104.0: risk.profit_lock_level("short", 100.0, 104.0, mark, stop,
+                                                                start_r=rule[0], gap_r=rule[1])
+        self.assertIsNone(level(93.0))                          # +1.75R: the first stop stays
+        self.assertLess(level(91.0), 100.0)                     # +2.25R: break-even plus costs
+        self.assertGreater(level(91.0), 99.5)
+        self.assertLess(level(85.0), 96.5)                      # +3.75R: at least 1R locked

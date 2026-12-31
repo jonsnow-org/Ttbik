@@ -42,7 +42,7 @@ def ms(y, m=1, d=1):
 YEARS = [2022, 2023, 2024, 2025, 2026]
 WARMUP = ms(2021, 3, 1)
 MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT = 25.0
-# The portfolio replay sells the way the live bot does (risk.LOCK_RULES): only momentum4h locks profit, late.
+# The portfolio replay sells the way the live bot does (risk.LOCK_RULES): shorts of the signal methods lock profit, late.
 LIVE_SELL_RULES = {"profit_lock": {k: v for k, v in risk.LOCK_RULES.items() if v}, "lock_intrabar": True}
 
 

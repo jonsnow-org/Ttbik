@@ -742,7 +742,7 @@ async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs
     # an exchange stop cannot be placed on the wrong side of the market: then the current stop stays
     if even is not None and (mark_price is None or (mark_price > even if pos["side"] == "long" else mark_price < even)):
         candidates.append(even)
-    rule = risk.lock_rule(pos.get("strategy"))
+    rule = risk.lock_rule(pos.get("strategy"), pos["side"])
     if mark_price is not None and rule:
         locked = risk.profit_lock_level(
             pos["side"], float(pos["entry"]), float(pos["stop"]), float(mark_price), current,

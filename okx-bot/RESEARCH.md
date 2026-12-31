@@ -753,3 +753,10 @@ Auto required confidence >= 35 for Patient in "uptrend or sideways", but that sc
 days in 2022-2026 none reached it. Range days now need BTC above its 100-day average instead. Patient-only replay on
 BTC/ETH/SOL 1H (share of the account): 2022-24 +10.96% -> +11.86%, 2025-26 -4.69% -> -4.51%, max drawdown unchanged
 (3.15% / 7.09%), about 9% more buys. Wider gates (transition too) added more buys with a deeper 2022-24 drawdown: not taken.
+
+## 2026-12-31: late profit lock on shorts
+Live shorts were stopped together when the market bounced. Portfolio replay, stop to break-even plus costs at +2R and then
+2.5R behind, shorts of the signal methods only. Monthly return / max drawdown by year, before -> after: 2023 +1.47/6.5 ->
++1.61/6.1, 2024 +2.51/10.5 -> +2.74/9.1, 2025 +0.06/4.4 -> +0.15/5.1, 2026 +0.70/5.4 -> +0.76/5.1; trades about the same
+or slightly more. Neighbouring values are mixed in 2025-26, so the gain is modest. Not adopted: locking longs (cut 2023-24
+from +1.81 to about +0.14 a month), skipping entries on BTC moves, fewer same-side positions, smaller shorts.
