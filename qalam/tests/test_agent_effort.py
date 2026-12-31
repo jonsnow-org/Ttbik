@@ -26,3 +26,10 @@ def test_the_same_failed_call_is_not_run_again_and_three_failures_end_it():
 def test_a_failure_earns_one_more_step():
     steps, ran = _run(['{"command": "a"}', '{"command": "b"}', '{"command": "c"}', '{"command": "d"}'], [(False, "no"), (True, "ok")])
     assert len(ran) == 4 and steps[-1].kind == "answer"
+
+
+def test_delegation_episodes_carry_what_the_child_really_returned():
+    from qalam import toolcorpus
+
+    eps = [e for e in toolcorpus.verified_episodes(small_config(), lambda t: list(t.encode())[:60], per_scenario=2, seed=3) if e["tool"] == "delegate"]
+    assert len(eps) == 2 and all("compute" in e["args"]["task"] for e in eps)
