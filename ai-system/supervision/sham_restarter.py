@@ -51,7 +51,7 @@ def _http_why(exc: Exception) -> str:
 def _key(slug: str) -> str:
     return hashlib.sha1(slug.encode()).hexdigest()[:10]
 
-FIX_EPOCH = "2026-12-31-qalam-codec-503"      # the audio codec session now waits out its data source's 503 (qalam/train/audio_codec.py _open)
+FIX_EPOCH = "2026-12-31-qalam-audio-stream"      # the audio codec session no longer seeks inside a streamed archive (qalam/train/audio_codec.py read_tar)
 
 
 class HashedState(dict):
