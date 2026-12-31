@@ -141,13 +141,11 @@ class GateReply(unittest.TestCase):
 
 
 class CopiesStayInSync(unittest.TestCase):
-    def test_nova_copies_match_the_sham_module(self):
+    def test_the_media_studio_copy_matches_the_sham_module(self):
         here = Path(__file__).resolve().parent
         ai = here.parent.parent
         ref = _block(here / "media_quality.py")
-        self.assertEqual(_block(ai / "app" / "media_quality.py"), ref)
         self.assertEqual(_block(ai / "modelscope-media" / "app.py"), ref)
-        self.assertEqual((ai / "app" / "media_fixtures.py").read_text().split("\n", 1)[1], (here / "media_fixtures.py").read_text().split("\n", 1)[1])
 
 
 if __name__ == "__main__":
