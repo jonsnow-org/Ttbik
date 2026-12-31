@@ -356,9 +356,8 @@ EXPANSION_NAMES = {"trend_x_wide": ("الاتجاه المفلتر الموسّ�
                    "breakout1h": ("اختراق الساعة", "Hourly breakout")}
 
 
-# Methods kept out of Auto (still available as manual signals and single-strategy mode).
-# breakout4h lost in both 2023-24 (PF 0.48) and 2025-26 (PF 0.72) and blocked `trend` on BTC/ETH/SOL (RESEARCH.md 2026-12-31).
-AUTO_HELD: tuple[str, ...] = ("breakout4h",)
+# All methods are kept active in Auto (owner decision Dec 31 2026: fix weak methods in place instead of excluding them).
+AUTO_HELD: tuple[str, ...] = ()
 
 EXPANSION_NOTE = (" طرق إضافية بمخاطرة 0.1% للصفقة: ", " Extra methods at 0.1% risk per trade: ")
 

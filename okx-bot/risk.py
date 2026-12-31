@@ -22,15 +22,15 @@ AUTO_FIXED_RISK = {
     "trend": 0.007,
     "lottery": 0.0015,
     "momentum4h": 0.0022,
-    "breakout4h": 0.0015,
+    "breakout4h": 0.002,
     "breakout_alt": 0.0022,
     "volume4h": 0.002,
     "momentum_x": 0.0015,
     "trend_x": 0.0015,
     "indicators": 0.0015,
     "trend_x_wide": 0.0015,
-    "momentum4h_wide": 0.001,
-    "breakout1h": 0.0007,
+    "momentum4h_wide": 0.0012,
+    "breakout1h": 0.0015,
 }
 AUTO_FIXED_MIN_CONTRACT_RISK = 0.0075   # the smallest exchange order may risk up to this share of the account
 MAX_SAME_SIDE_POSITIONS = 10  # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet

@@ -526,10 +526,96 @@ async def set_leverage(tg_id: int, inst: str, lever: int, mode: str, demo: bool 
         await run_okx(tg_id, "swap", "leverage", *args, demo=demo)
 
 
+def build_post_only_args(inst: str, side: str, contracts: float, limit_px: float, stop: float, tp: float | None,
+                         tick: float, pos_mode: str, cl_ord_id: str | None = None) -> list[str]:
+    """Post-only maker limit order with exchange-side stop loss (and optional take profit) attached."""
+    px = round_to_step(limit_px, tick)
+    if side == "short" and px < limit_px and tick > 0:
+        px = round_to_step(limit_px + tick, tick)
+    args = ["--instId", inst, "--side", "buy" if side == "long" else "sell", "--ordType", "post_only",
+            "--px", fmt_num(px), "--sz", fmt_num(contracts), "--tdMode", "isolated",
+            "--slTriggerPx", fmt_num(round_to_step(stop, tick)), "--slOrdPx=-1"]
+    if tp:
+        args += ["--tpTriggerPx", fmt_num(round_to_step(tp, tick)), "--tpOrdPx=-1"]
+    if pos_mode == "long_short_mode":
+        args += ["--posSide", "long" if side == "long" else "short"]
+    if cl_ord_id:
+        args += ["--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
 async def place_market(tg_id: int, inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float,
                        mode: str, demo: bool = False, cl_ord_id: str | None = None) -> object:
     return await run_okx(tg_id, "swap", "place",
                          *build_place_args(inst, side, contracts, stop, tp, tick, mode, cl_ord_id), demo=demo)
+
+
+async def place_post_only(tg_id: int, inst: str, side: str, contracts: float, limit_px: float, stop: float,
+                          tp: float | None, tick: float, mode: str, demo: bool = False,
+                          cl_ord_id: str | None = None) -> object:
+    return await run_okx(tg_id, "swap", "place",
+                         *build_post_only_args(inst, side, contracts, limit_px, stop, tp, tick, mode, cl_ord_id),
+                         demo=demo)
+
+
+def maker_cl_ord_id(cl_ord_id: str) -> str:
+    """Deterministic sibling ID for the post-only attempt so fallback market order keeps its own idempotent ID."""
+    if not cl_ord_id:
+        return cl_ord_id
+    return cl_ord_id[:-1] + ("m" if cl_ord_id[-1] != "m" else "k")
+
+
+async def place_maker_first(tg_id: int, inst: str, side: str, contracts: float, limit_px: float, stop: float,
+                            tp: float | None, tick: float, mode: str, *, cl_ord_id: str,
+                            wait_s: float = 2.0, demo: bool = False) -> object:
+    """Attempt a passive post-only limit entry (0.02% maker fee, 0 adverse slippage) with safe market fallback.
+
+    Safety invariants:
+    - Exchange-side SL/TP are attached to both the post-only order and any fallback market order.
+    - If the post-only submission hits a transient/uncertain error, we NEVER blindly fall back to market (prevents double-fill).
+    - If the post-only order fills fully or partially, we return it and NEVER submit a second order.
+    - Market fallback runs ONLY after confirming the post-only order was rejected or canceled with zero fill.
+    """
+    if not limit_px or limit_px <= 0:
+        return await place_market(tg_id, inst, side, contracts, stop, tp, tick, mode, demo=demo, cl_ord_id=cl_ord_id)
+    m_id = maker_cl_ord_id(cl_ord_id)
+    try:
+        placed = await place_post_only(tg_id, inst, side, contracts, limit_px, stop, tp, tick, mode,
+                                       demo=demo, cl_ord_id=m_id)
+    except Exception as exc:
+        if is_transient(exc) or is_auth_lost(exc):
+            raise
+        # Immediate exchange rejection (e.g. post_only would take liquidity): safe to fall back to market.
+        return await place_market(tg_id, inst, side, contracts, stop, tp, tick, mode, demo=demo, cl_ord_id=cl_ord_id)
+
+    if wait_s > 0:
+        await asyncio.sleep(wait_s)
+    snap = await order_details(tg_id, inst, cl_ord_id=m_id)
+    state = str((snap or {}).get("state") or "").lower()
+    filled = float((snap or {}).get("accFillSz") or 0.0)
+    if state == "filled" or filled > 0:
+        if state == "partially_filled":
+            try:
+                await cancel_order(tg_id, inst, cl_ord_id=m_id)
+            except Exception:
+                pass
+            snap = await order_details(tg_id, inst, cl_ord_id=m_id) or snap
+        return snap or placed
+    if state != "canceled":
+        try:
+            await cancel_order(tg_id, inst, cl_ord_id=m_id)
+        except Exception:
+            pass
+        snap = await order_details(tg_id, inst, cl_ord_id=m_id)
+        state = str((snap or {}).get("state") or "").lower()
+        filled = float((snap or {}).get("accFillSz") or 0.0)
+        if state == "filled" or filled > 0:
+            return snap or placed
+    if state != "canceled" or filled > 0:
+        return snap or placed
+    return await place_market(tg_id, inst, side, contracts, stop, tp, tick, mode, demo=demo, cl_ord_id=cl_ord_id)
 
 
 async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool = False,

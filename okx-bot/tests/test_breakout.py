@@ -16,7 +16,7 @@ H4 = 4 * HOUR
 S = REGISTRY["breakout4h"]
 
 
-def bars(last_close, end_ts, n=80):
+def bars(last_close, end_ts, n=220):
     base = end_ts - n * H4
     cs = [Candle(base + i * H4, 100, 101, 99, 100, 1000.0) for i in range(n)]
     cs.append(Candle(end_ts, 100, max(101, last_close), min(99, last_close), last_close, 2000.0))
@@ -42,7 +42,7 @@ class SignalTests(unittest.TestCase):
 
     def test_auto_picks_it_and_it_is_a_paid_method(self):
         md_btc = breakout_series(int(time.time() * 1000))
-        self.assertNotIn("breakout4h", regime.choose(md_btc, 0, 0, breakout_signals=1).strategies)  # held out of Auto in regime.AUTO_HELD
+        self.assertIn("breakout4h", regime.choose(md_btc, 0, 0, breakout_signals=1).strategies)
         self.assertNotIn("breakout4h", regime.choose(md_btc, 0, 0).strategies)
         self.assertIn("breakout4h", plan.PAID_METHODS)
 
