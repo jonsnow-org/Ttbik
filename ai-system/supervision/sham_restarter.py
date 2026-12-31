@@ -119,7 +119,20 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
                 log(f"دفتر {slug} غير موجود على الحساب بعد ({type(exc).__name__}) — يُنشأ أول مرة")
             else:
                 log(f"تعذّرت قراءة حالة دفتر ({type(exc).__name__}) — لا إجراء")
-    running = sum(1 for v in statuses.values() if v in RUNNING) + outside_running            # notebooks of the same account that this watcher does not push (Nova 1) take slots too
+    running = sum(1 for k, v in statuses.items() if v in RUNNING and not is_tpu(k)) + outside_running   # notebooks of the same account that this watcher does not push (Nova 1) take slots too
+    # 2026-12-31: Kaggle counts its session limits per accelerator ("Maximum batch CPU session count of 5"), so the TPU notebook neither takes nor waits for one of the five CPU/GPU slots
+    # (qalam-tpu waited 15 h behind the five Sham sessions with the 20 TPU hours unused). It has its own limit of TPU_MAX_RUNNING.
+    tpu_running = sum(1 for k, v in statuses.items() if v in RUNNING and is_tpu(k))
+
+    def full(slug: str) -> bool:
+        return tpu_running >= TPU_MAX_RUNNING if is_tpu(slug) else running >= cap
+
+    def took(slug: str) -> None:
+        nonlocal running, tpu_running
+        if is_tpu(slug):
+            tpu_running += 1
+        else:
+            running += 1
     for i, slug in enumerate(slugs, 1):
         label = f"دفتر {i} [{slug} — https://www.kaggle.com/code/{slug}]"  # owner 2026-11-23: real names and links in the log
         entry = nbs.setdefault(_key(slug), {})
@@ -130,7 +143,7 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             recent = now - float(entry.get("last_push") or 0) < 6 * 3600            # never twice within 6 h (an unreadable status must not start a duplicate run)
             if recent:
                 line = f"{label}: لم يُقرأ حاله وقد دُفع قبل أقل من 6 ساعات — لا إجراء"
-            elif running >= cap:
+            elif full(slug):
                 line = f"{label}: ينتظر مكانًا ليُنشأ ({running} دفاتر تعمل الآن، الحد {cap} في كاكل)"
             else:
                 try:
@@ -138,7 +151,7 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
                 except Exception as exc:
                     result = f"failed: {type(exc).__name__}: {str(exc)[:120]}"
                 if str(result).startswith("pushed"):
-                    running += 1
+                    took(slug)
                     entry.update(last_push=now, idle_since=None, counted_fail=False, pushes_today=int(entry.get("pushes_today", 0)) + 1)
                 line = f"{label}: أُنشئ أول مرة — {result}"
             log(line)
@@ -167,7 +180,7 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             log(line)
             notes.append(line)
             continue
-        if action == "push" and running >= cap:
+        if action == "push" and full(slug):
             line = f"{label}: {status} — ينتظر: {running} دفاتر تعمل الآن (الحد {cap} في كاكل)"
             log(line)
             notes.append(line)
@@ -193,7 +206,7 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
                 running += 1
                 log(f"{label}: لم يقبل كاكل نسخة بديلة لجلسة في الطابور ({result}) — تبقى جلسة GPU المنتظرة، ولم يُسجَّل تحويل إلى المعالج")
             if result == "pushed" or str(result).startswith("pushed"):   # a dry run records nothing
-                running += 1
+                took(slug)
                 entry.update(last_push=now, idle_since=None, counted_fail=False, pushes_today=int(entry.get("pushes_today", 0)) + 1)
             line = f"{label}: كان {status} — " + ("كانت ستُدفع نسخة جديدة (وضع تجريبي)" if result == "dry-run" else f"دُفعت نسخة جديدة ({result})")
         elif action == "blocked":
@@ -261,6 +274,7 @@ EXTRA_KERNELS = {
 # A notebook whose repo metadata asks for the TPU (qalam-tpu) is pushed as it is (the GPU/CPU switch would strip the TPU), and at most TPU_STARTS_PER_WEEK times per quota week
 # (Kaggle resets the 20 free TPU hours on Saturday 00:00 UTC; a session is at most 9 hours, so two sessions stay under 20).
 TPU_STARTS_PER_WEEK = 2
+TPU_MAX_RUNNING = 1
 
 
 def is_tpu(slug: str) -> bool:
@@ -618,6 +632,25 @@ def _self_test() -> None:
             _RepoMetaApi(NoPull(), src).kernels_pull(slug, d, metadata=True)
             meta = json.loads((Path(d) / "kernel-metadata.json").read_text(encoding="utf-8"))
             assert meta["id"] == slug and (Path(d) / meta["code_file"]).stat().st_size > 0, slug
+    # five CPU/GPU sessions running do not hold the TPU notebook back (Kaggle limits each accelerator on its own); a second TPU session waits
+    class _St:
+        def __init__(self, n): self.status = type("S", (), {"name": n})()
+    class _Five:
+        def __init__(self, tpu="missing"): self.tpu = tpu
+        def kernels_status(self, slug):
+            if slug == "jonsnowjonsnow/qalam-tpu":
+                if self.tpu == "missing":
+                    raise ValueError("not found")
+                return _St(self.tpu)
+            return _St("RUNNING")
+    _cpu = ["a/1", "a/2", "a/3", "a/4", "a/5"]
+    _made: list = []
+    run(_cpu + ["jonsnowjonsnow/qalam-tpu"], _Five(), {}, lambda s, a: "pushed", log=lambda *_: None, create=lambda s: (_made.append(s), "pushed (new notebook)")[1],
+        creatable={"jonsnowjonsnow/qalam-tpu"})
+    assert _made == ["jonsnowjonsnow/qalam-tpu"], _made
+    _pushed: list = []
+    run(_cpu[:3] + ["jonsnowjonsnow/qalam-tpu"], _Five("RUNNING"), {}, lambda s, a: (_pushed.append(s), "pushed")[1], log=lambda *_: None)
+    assert _pushed == [], _pushed
     # the TPU notebook is pushed as it is, at most twice per quota week (Saturday 00:00 UTC)
     import datetime as _dt
     assert is_tpu("jonsnowjonsnow/qalam-tpu") and not is_tpu(SHAM_ONE) and not is_tpu("jonsnowjonsnow/qalam-image-codec")
