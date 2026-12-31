@@ -114,7 +114,6 @@ def train_motion_tokenizer(
     usage = torch.zeros(num_codes, device=device)
     revived_total = 0
     step = 0
-    last_ids: torch.Tensor | None = None
 
     if data_init:
         # Seed the codebook from REAL flow vectors; see
@@ -151,7 +150,6 @@ def train_motion_tokenizer(
             with torch.no_grad():
                 ids = tokenizer.encode_pair(p, n, block)
             usage += torch.bincount(ids.detach().reshape(-1), minlength=num_codes).to(usage.dtype)
-            last_ids = ids.detach().reshape(-1)
             step += 1
             if revive_every > 0 and step % revive_every == 0:
                 from motion_tokenizer import estimate_flow
@@ -173,15 +171,19 @@ def train_motion_tokenizer(
     # In chunks: the whole set at once (16 shifted copies of every frame inside estimate_flow) took 13 GB for ~700 pairs at 256px (OOM, 2026-11-25).
     with torch.no_grad():
         copy_sum, trained_sum = 0.0, 0.0
+        used: set[int] = set()
         for start in range(0, num_samples, 32):
             p, n = prev[start:start + 32], nxt[start:start + 32]
-            recon = tokenizer.decode_frame(p, tokenizer.encode_pair(p, n, block))
+            ids = tokenizer.encode_pair(p, n, block)
+            used.update(int(x) for x in torch.unique(ids))
+            recon = tokenizer.decode_frame(p, ids)
             copy_sum += (p - n).abs().mean().item() * p.shape[0]
             trained_sum += (recon - n).abs().mean().item() * p.shape[0]
         copy_err = copy_sum / max(1, num_samples)
         trained_err = trained_sum / max(1, num_samples)
 
-    final_usage = int(torch.unique(last_ids).numel()) if last_ids is not None else 0
+    # over EVERY sample: the last batch alone (8 pairs x 16 vectors) could never show more than 128 codes, and «128/1024» read as a collapsed codebook (2026-12-31)
+    final_usage = len(used)
     tokenizer.to("cpu")
     return MotionTrainStats(
         epoch_losses=epoch_losses,
