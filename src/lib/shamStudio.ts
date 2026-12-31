@@ -491,8 +491,9 @@ async function shamCall(
 }
 
 /** Read a picture or a video through the selected Sham Studio's own vision stack (no other model is ever asked). */
-export async function shamUnderstandMedia(kind: "image" | "video", b64: string, question: string, timeoutMs = 90000, numFrames = 1): Promise<string> {
-  const body = await shamCall("understand_media", { kind, b64, question, teach: "", num_frames: numFrames }, timeoutMs);
+export async function shamUnderstandMedia(kind: "image" | "video" | "audio", b64: string, question: string, timeoutMs = 90000, numFrames = 1, teach = ""): Promise<string> {
+  // `teach` = the owner's own description of what was sent: the pair is kept by the model's host as a lesson (self_learn.record_media_experience)
+  const body = await shamCall("understand_media", { kind, b64, question, teach, num_frames: numFrames }, timeoutMs);
   const reply = body ? await vetShamReply(parseShamReply(body)) : null;
   if (!reply) return `error: selected Sham Studio could not understand the ${kind}. No other model was used.`;
   if (reply.type === "text" && String(reply.text || "").trim()) return String(reply.text).trim();

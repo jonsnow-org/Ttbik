@@ -253,6 +253,28 @@ def grow_state(ckpt: Path, cfg) -> bool:
     return True
 
 
+def add_lessons(tok, cfg, domains: dict) -> None:
+    """The owner's picture and sound lessons (modelLessons.ts) join the chat path once their codec is pinned."""
+    folder = os.environ.get("QALAM_READING_DIR", "").strip()
+    path = Path(folder) / "lessons.json" if folder else None
+    if SIZE == "tiny" or not path or not path.exists():
+        return
+    try:
+        import vision_data  # noqa: PLC0415
+        lessons = json.loads(path.read_text(encoding="utf-8"))
+        src = os.environ.get("QALAM_CODEC_DIR", "").strip()
+        sound = os.environ.get("QALAM_AUDIO_CODEC_DIR", "").strip()
+        eye, _ = vision_data.pinned_codec(STATE, Path(src) if src else None)
+        ear, why = vision_data.pinned_audio(STATE, Path(sound) if sound else None)
+        rows = [x for x in vision_data.taught_rows(cfg, tok.encode, lessons, eye, ear) if len(x[0]) <= SEQ]
+        if rows:
+            packed = pack(cfg, [x[0] for x in rows], SEQ, loss_masks=[x[1] for x in rows])
+            domains["chat"]["train"] = {k: torch.cat([v, packed[k]]) for k, v in domains["chat"]["train"].items()}
+        say(f"lessons: {len(lessons)} taught, {len(rows)} rows" + ("" if ear else f" (hearing off: {why})"))
+    except Exception as exc:  # noqa: BLE001
+        say(f"lessons: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+
+
 def path_domains(tok, cfg, recs: dict) -> dict:
     """Reasoning, multi-step agent work and long context (think_data.py)."""
     import think_data  # noqa: PLC0415
@@ -522,6 +544,7 @@ def main() -> int:
     domains = build_domains(tok, cfg)
     slices, guards = make_slices(domains)
     add_vision(tok, cfg, domains, step)
+    add_lessons(tok, cfg, domains)
     practise_round(live, cfg, tok, domains, step)
     before = {d: mean_loss(live, domains[d]["held"]) for d in DOMAINS}
     tool_acc_before = tool_id_accuracy(live, cfg, domains["tools"]["held_items"])

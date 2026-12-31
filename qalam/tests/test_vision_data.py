@@ -53,3 +53,30 @@ def test_a_memorised_path_does_not_veto_a_round_but_a_real_loss_does():
     assert grown({"agent": 0.079, "tools": 0.849}, {"agent": 0.085, "tools": 0.379}) == []
     assert grown({"agent": 0.079, "ar": 4.5}, {"agent": 0.30, "ar": 4.9}) == ["agent", "ar"]
     assert grown({"ar": 4.5}, {"ar": float("nan")}) == ["ar"]
+
+
+def test_a_taught_picture_and_sound_become_examples_in_the_owners_words():
+    import base64
+    import io
+    import shutil as sh
+
+    from PIL import Image
+    from vision_data import taught_rows
+
+    from qalam.audio_codec import AudioCodec
+    cfg = small_config()
+    buf = io.BytesIO()
+    Image.new("RGB", (240, 200), (200, 30, 30)).save(buf, "PNG")
+    lessons = [{"kind": "image", "b64": base64.b64encode(buf.getvalue()).decode(), "caption": "مربع أحمر"}]
+    rows = taught_rows(cfg, lambda t: list(t.encode())[:40], lessons, image_codec=ImageCodec(width=8, dim=4, codes=16))
+    assert len(rows) == 8 and rows[0][0][1] == cfg.special_id("IMG_BEGIN") and rows[0][1][-1] == 1
+    assert taught_rows(cfg, lambda t: [1], lessons) == []                      # no codec yet: kept for later
+    if sh.which("ffmpeg"):
+        import wave
+        w = io.BytesIO()
+        with wave.open(w, "wb") as f:
+            f.setnchannels(1), f.setsampwidth(2), f.setframerate(24000)
+            f.writeframes(bytes(24000 * 2))
+        sound = [{"kind": "audio", "b64": base64.b64encode(w.getvalue()).decode(), "caption": "صمت تام"}]
+        ear = AudioCodec(width=8, codes=16) if "width" in AudioCodec.__init__.__code__.co_varnames else AudioCodec()
+        assert len(taught_rows(cfg, lambda t: list(t.encode())[:40], sound, audio_codec=ear)) == 8
