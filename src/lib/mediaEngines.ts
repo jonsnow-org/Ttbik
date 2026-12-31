@@ -2,7 +2,6 @@
 // Five distinct photo-weight Studios are listed in photoWeights. Nova speech/video and Sham speech/video remain on their own native routes. Old Sham is untouched.
 // Owner-only (the caller checks). The probes are the Studios' own `status` call, a few seconds each, all in parallel.
 import type { Db } from "@/lib/coderAuth";
-import { novaMediaUrl, novaMediaToken } from "@/lib/novaMedia";
 import { shamEndpointFor, shamTokenFor } from "@/lib/shamStudio";
 import { overflowConfigured, overflowVerdict } from "@/lib/shamPool";
 import { SHAM_ENGINE_OPTIONS, shamEngine, type ShamEngine, type ShamModelId } from "@/lib/shamMediaEngine";
@@ -70,23 +69,20 @@ export async function probeStudio(base: string, token: string, f: typeof fetch =
 }
 
 const ROLE = {
-  nova: { ar: "استوديو وسائط نوفا (صورة وصوت وفيديو)", en: "Nova media Studio (image, speech, video)" },
   v2chat: { ar: "استوديو شام v2 (محادثة + صورة + صوت)", en: "Sham v2 Studio (chat + image + speech)" },
   v2over: { ar: "استوديو شام v2 الاحتياطي (للمحادثة وقت الازدحام)", en: "Sham v2 overflow Studio (chat when busy)" },
   v1: { ar: "استوديو شام القديم", en: "Old Sham Studio" },
 };
 
 export async function mediaEngineStatus(db?: Db, f: typeof fetch = fetch): Promise<{ models: ModelMedia[]; photoWeights: Awaited<ReturnType<typeof photoWeightStatus>>; checkedAt: string }> {
-  const novaUrl = novaMediaUrl();
-  const novaToken = novaUrl ? novaMediaToken(novaUrl) : "";
   const v2 = shamEndpointFor("v2"), v1 = shamEndpointFor("v1");
   const over = overflowConfigured();
-  const [pNova, pV2, pV1, photoWeights] = await Promise.all([
-    probeStudio(novaUrl, novaToken, f, 7000, true),
+  const [pV2, pV1, weights] = await Promise.all([
     probeStudio(v2, v2 ? shamTokenFor("v2", v2) : "", f),
     probeStudio(v1, v1 ? shamTokenFor("v1", v1) : "", f),
     photoWeightStatus(f),
   ]);
+  const photoWeights = weights.filter((w) => w.modelId !== "coder");          // Nova is deleted: its weight is not shown
   const S = (id: string, role: { ar: string; en: string }, p: Pick<StudioProbe, "ok" | "phase" | "detail" | "media">): StudioProbe => ({ id, role, ...p });
   const ov = overflowVerdict();
   const overflow: StudioProbe[] = over ? [S(hostOf(over), ROLE.v2over, { ok: ov.ok, phase: ov.ok ? "ready" : "unverified", detail: ov.ok ? "" : ov.why })] : [];
@@ -101,8 +97,6 @@ export async function mediaEngineStatus(db?: Db, f: typeof fetch = fetch): Promi
     checkedAt: new Date().toISOString(),
     photoWeights,
     models: [
-      { id: "coder", engine: "nova", options: [], studios: [S(novaUrl ? hostOf(novaUrl) : "nova-media-server", ROLE.nova, novaUrl ? pNova : { ok: false, phase: "off", detail: "NOVA_MEDIA_STUDIO_URL=off" })],
-        lines: [{ kind: "image", ar: "صورة: epiCRealism (وزن Nova المستقل)", en: "Image: epiCRealism dedicated Nova weight", studio: "epicrealism-image-test" }, { kind: "audio", ar: "صوت عربي: Piper على المعالج", en: "Arabic speech: Piper on CPU", studio: "nova-media-server" }, { kind: "video", ar: "فيديو: نموذج فيديو حقيقي على المعالج", en: "Video: a real text-to-video model on CPU", studio: "nova-media-server" }] },
       { id: "sham_v2", engine: e2, options: opts("sham_v2"), lines: v2lines(e2), studios: [S(hostOf(v2), ROLE.v2chat, pV2), ...overflow] },
       { id: "sham", engine: e1, options: opts("sham"), lines: [{ kind: "image", ar: "صورة: مولّد شام القديم الداخلي", en: "Image: old Sham's own generator", studio: hostOf(v1) }, { kind: "audio", ar: "صوت: مولّد شام القديم الداخلي", en: "Speech: old Sham's own generator", studio: hostOf(v1) }, { kind: "video", ar: "فيديو: مولّد شام القديم الداخلي", en: "Video: old Sham's own generator", studio: hostOf(v1) }],
         studios: [S(hostOf(v1), ROLE.v1, pV1)] },

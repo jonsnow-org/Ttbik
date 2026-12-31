@@ -83,3 +83,17 @@ export async function qalamForget(user: string, f: typeof fetch = fetch, env: Re
   }
   return false;
 }
+
+/** What the model itself keeps about this user (its host), or null when the host cannot be asked. */
+export async function qalamMemory(user: string, f: typeof fetch = fetch, env: Record<string, string | undefined> = process.env): Promise<{ turns: number; tasks: number; notes: string[] } | null> {
+  const key = qalamKey(env);
+  if (!key) return null;
+  for (const base of await basesNow(env)) {
+    try {
+      const r = await f(`${base}/memory?user=${encodeURIComponent(user)}`, { cache: "no-store", headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(8000) });
+      const d = await j(r);
+      if (r.ok && d?.ok) return { turns: Number(d.turns) || 0, tasks: Number(d.tasks) || 0, notes: Array.isArray(d.notes) ? d.notes.map(String) : [] };
+    } catch { /* the next address */ }
+  }
+  return null;
+}

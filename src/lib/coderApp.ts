@@ -494,7 +494,18 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const st = await loadState(chatId, db);
       const model = canonModelId(typeof selectedModel === "string" ? selectedModel : st.model);
       const m = (await listModels(db)).find((x) => x.id === model);
-      if ((model !== "sham" && model !== "sham_v2") || !m || !modelUsableBy(m, user.tier === "owner")) throw new AppError(400, "model not available");
+      if ((model !== "sham" && model !== "sham_v2" && model !== "qalam") || !m || !modelUsableBy(m, user.tier === "owner")) throw new AppError(400, "model not available");
+      if (model === "qalam") {                                   // Qalam keeps its memory in its own server: the screen only shows it, and «forget» asks the model to
+        const Q = await import("@/lib/qalamHost");
+        const f = deps.fetchImpl || globalThis.fetch;
+        if (body.forget === true) return { ok: await Q.qalamForget(String(chatId), f), facts: {} };
+        const kept = await Q.qalamMemory(String(chatId), f);
+        const facts: Record<string, string> = {};
+        if (kept?.turns) facts["رسائل محفوظة"] = String(kept.turns);
+        if (kept?.tasks) facts["مهام سابقة"] = String(kept.tasks);
+        if (kept?.notes.length) facts["ملاحظاته"] = kept.notes.slice(-5).join(" | ").slice(0, 600);
+        return { facts, enabled: kept !== null };
+      }
       const M = await import("@/lib/shamMemory");
       const variant = model === "sham_v2" ? "v2" : "v1";
       if (body.forget === true) return { ok: await M.forgetFacts(chatId, db, variant), facts: {} };

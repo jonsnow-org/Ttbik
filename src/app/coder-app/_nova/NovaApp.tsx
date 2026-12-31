@@ -939,7 +939,7 @@ function Settings({ c, mode, setMode, models, modelsError, modelsLoading, reload
   const [s, setS] = useState(me.settings);
   useEffect(() => setS(me.settings), [me.settings]);                       // a model switch reloads `me`: show that model's own switches
   const [sheet, setSheet] = useState<"" | "theme" | "lang" | "tz">("");
-  const isSham = c.bind.family === "sham";
+  const isSham = c.bind.family === "sham" || s.model === "qalam";      // models that keep their own facts about the user
   const [known, setKnown] = useState<Record<string, string> | null>(null);
   useEffect(() => {
     setKnown(null);

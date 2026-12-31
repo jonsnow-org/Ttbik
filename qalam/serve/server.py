@@ -319,6 +319,12 @@ class Engine:
     def _user_dir(self, kind: str, user: str) -> Path:
         return STATE / kind / hashlib.sha256(user.encode()).hexdigest()[:16]
 
+    def remembers(self, user: str) -> dict:
+        """What is kept about one user, for that user to see: how many turns and finished tasks, and the notes it wrote."""
+        notes = self._user_dir("users", user) / ".qalam" / "notes.jsonl"
+        said = [json.loads(x).get("text", "") for x in notes.read_text(encoding="utf-8").splitlines() if x.strip()] if notes.exists() else []
+        return {"ok": True, "turns": len(self.memory.history(user, 10_000)), "tasks": sum(1 for r in self.memory._rows("tasks") if r.get("user") == user), "notes": said[-20:]}
+
     def forget(self, user: str) -> dict:
         import shutil  # noqa: PLC0415
         for kind in ("users", "hands"):
@@ -440,6 +446,12 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.path.split("?")[0] in ("/health", "/"):
             return self._send(200, ENGINE.health())
+        if self.path.split("?")[0] == "/memory":
+            if not self._authed():
+                return self._send(401, {"ok": False, "error": "unauthorized"})
+            from urllib.parse import parse_qs, urlsplit  # noqa: PLC0415
+            user = (parse_qs(urlsplit(self.path).query).get("user") or [""])[0][:80]
+            return self._send(200 if user else 400, ENGINE.remembers(user) if user else {"ok": False, "error": "no user"})
         if self.path.split("?")[0] == "/learned":        # its own lessons and reading, for its training round (the bearer key only)
             if not self._authed():
                 return self._send(401, {"ok": False, "error": "unauthorized"})
