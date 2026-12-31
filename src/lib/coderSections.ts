@@ -415,7 +415,7 @@ async function canRouteSelectedSham(chatId: number, db: Db, owner: boolean, onSe
 
 /** Qalam (owner-picked, owner-only): its own server answers; the turn is kept in Qalam's own chat list and its run row lets the Mini App chat stream it.
  *  Qalam does not run on Nova's engine, so it answers whether or not Nova is paused (owner 2026-12-18: Qalam must reply in the bot). */
-async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number, text: string, db: Db): Promise<true> {
+async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number, text: string, db: Db, image?: string): Promise<true> {
   const { listModels, modelUsableBy } = await import("@/lib/coderModels");
   const qm = (await listModels(db)).find((x) => x.id === "qalam");
   if (!qm || !modelUsableBy(qm, tierFor(chatId) === "owner")) { await send(bot, chatId, "🔒 قلم غير متاح لهذا الحساب."); return true; }
@@ -423,7 +423,7 @@ async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number,
   const { later } = await import("@/lib/coderRuntime");
   const { runId, threadId } = await Q.qalamBeginRun(chatId, text, botRow.id, db);
   later(async () => {
-    const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db });
+    const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db, image });
     await send(bot, chatId, r.text);
   });
   return true;
@@ -768,6 +768,10 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
   // a photo goes to the model as a picture (a vision Studio reads it); the caption is the question
   let images: string[] = [];
   if (Array.isArray(msg.photo) && msg.photo.length) {
+    if (st.model === "qalam") {                                   // Qalam looks with its own eye, on its own server
+      const own = await telegramPhoto(bot, botRow, msg.photo);
+      if (own) return answerQalamTurn(bot, botRow, chatId, String(msg.caption || "").trim() || "ماذا في هذه الصورة؟", db, own);
+    }
     const { anyVisionStudio } = await import("@/lib/openCoderStudio");
     if (!(await anyVisionStudio())) {
       await send(bot, chatId, "📷 قراءة الصور غير مفعّلة بعد على الاستوديوهات. أرسل طلبك نصاً.");
