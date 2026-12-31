@@ -66,7 +66,7 @@ jobs:
           if ! kaggle datasets download "$D" --unzip -p /tmp/qalam_codec; then
             # the first session trained a good codec and could not create its dataset (title clash): take it from that run's own output and keep it
             kaggle kernels output jonsnowjonsnow/qalam-image-codec -p /tmp/codec_out
-            mkdir -p /tmp/qalam_codec && cp /tmp/codec_out/image-codec/* /tmp/qalam_codec/
+            mkdir -p /tmp/qalam_codec && cp /tmp/codec_out/codec/{codec.pt,ledger.jsonl,pictures.jsonl} /tmp/qalam_codec/
             printf '{"title":"qalam-image-codec-weights","id":"%s","licenses":[{"name":"unknown"}]}' "$D" > /tmp/qalam_codec/dataset-metadata.json
             kaggle datasets create -p /tmp/qalam_codec
           fi
@@ -111,7 +111,7 @@ jobs:
           [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
           gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of Qalam (weights, tokenizer, progress, ledger). Written by .github/workflows/qalam-selfimprove.yml; never edit by hand."
           cd /tmp/qalam_state
-          for f in image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
+          for f in frozen_held.json image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
 
       - name: Backup the state as a run artifact
