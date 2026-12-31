@@ -24,6 +24,11 @@ import time
 
 log = logging.getLogger("copytrade")
 
+def _fmt_err(exc: BaseException) -> str:
+    msg = str(exc).strip()
+    return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
+
+
 COST = 0.0024            # round-trip fees + slippage as a fraction of price (same as the backtest)
 MIN_TRADES = 15
 MAX_TRADERS = 15
@@ -196,7 +201,7 @@ async def refresh(get) -> list[str]:
             if "59269" in str(e):                # the leaderboard still lists a trader OKX no longer serves: skip it quietly
                 log.debug("lead trader %s is gone: %s", code, e)
                 continue
-            log.warning("history %s failed: %s", code, e)
+            log.warning("history %s failed: %s", code, _fmt_err(e))
         await asyncio.sleep(0.1)
     # Some leaders hide their open positions from the public API (rows without an instrument). They can never produce a
     # signal, so their place goes to the next qualified trader. The qualification rule itself is unchanged.
@@ -238,7 +243,7 @@ def ensure_refresh(get) -> None:
         try:
             await refresh(get)
         except Exception as e:
-            log.warning("copy refresh failed: %s", e)
+            log.warning("copy refresh failed: %s", _fmt_err(e))
             _state["ts"] = time.time() - REFRESH_S + 600       # retry in 10 minutes
         finally:
             _state["running"] = False
@@ -257,7 +262,7 @@ async def current_positions(get, codes: list[str], gone: set | None = None) -> d
                     gone.add(code)
                 _state["codes"] = [c for c in _state["codes"] if c != code]
             else:
-                log.warning("current %s failed: %s", code, e)
+                log.warning("current %s failed: %s", code, _fmt_err(e))
             return code, None
     return {c: rows for c, rows in await asyncio.gather(*(one(c) for c in codes)) if rows is not None}
 
