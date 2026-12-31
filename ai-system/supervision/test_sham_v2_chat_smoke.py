@@ -100,7 +100,6 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         paths = [
             ".github/workflows/keep-warm-chat-studios.yml",
             ".github/workflows/sham-v2-mirror-ai.yml",
-            ".github/workflows/media-studio-probe.yml",
             ".github/workflows/computer-hub-status-probe.yml",
             ".github/workflows/computer-hub-tap-probe.yml",
             ".github/workflows/computer-latency-probe.yml",

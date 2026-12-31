@@ -1226,14 +1226,6 @@
       "reads": [],
       "writes": []
     },
-    "media_studio_probe": {
-      "file": ".github/workflows/media-studio-probe.yml",
-      "title": "طلب صورة من استوديو الوسائط للقراءة فقط وحفظها للنظر",
-      "kind": "workflow",
-      "accelerator": "CPU (GitHub)",
-      "reads": [],
-      "writes": []
-    },
     "sham_v2_chat_smoke": {
       "file": ".github/workflows/sham-v2-chat-smoke.yml",
       "title": "اختبار حي لقدرة Sham v2 على الإجابة الواقعية عبر استوديوه المنفصل (قراءة فقط)",
