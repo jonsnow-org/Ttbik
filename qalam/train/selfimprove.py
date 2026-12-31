@@ -406,6 +406,20 @@ def sample_batch(domains: dict[str, dict], rng: random.Random, g: torch.Generato
     return ids, seg, lm
 
 
+def backward_in_parts(model: Qalam, ids, seg, lm, part: int, **kw) -> dict | None:
+    """The same batch, computed `part` rows at a time with the gradients added up (each part weighted by its share): the full-size model's one batch of 8 peaks near
+    14 GB and the free runner has 16, so it was shut down mid-round (2026-12-31, twice). The batch keeps every path. -> the last part's info, or None on a non-finite loss."""
+    step = part if part > 0 else ids.shape[0]
+    info = None
+    for i in range(0, ids.shape[0], step):
+        chunk = slice(i, i + step)
+        loss, info = joint_loss(model, ids[chunk], segments=seg[chunk], loss_mask=lm[chunk] * (seg[chunk] >= 0), **kw)
+        if not torch.isfinite(loss):
+            return None
+        (loss * (ids[chunk].shape[0] / ids.shape[0])).backward()
+    return info
+
+
 def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s: float, max_steps: int | None = None, opt_box: dict | None = None) -> tuple[Qalam, int, float]:
     cand = copy.deepcopy(live)
     cand.train()
@@ -437,11 +451,10 @@ def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s:
         tl = 3.0 + (0.15 - 3.0) * min(1.0, (steps_done + n) / 18000)          # the T-LDM writer learns late: weight falls over the first 18k steps
         if ahead_opt is not None:
             ahead_opt.zero_grad(set_to_none=True)
-        loss, info = joint_loss(cand, ids, tldm_weight=tl, segments=seg, loss_mask=lm * (seg >= 0), next_latent=ahead)
-        if not torch.isfinite(loss):
+        info = backward_in_parts(cand, ids, seg, lm, int(os.environ.get("QALAM_MICRO", "0")), tldm_weight=tl, next_latent=ahead)
+        if info is None:
             say("non-finite loss: the copy stops here (nothing of it is merged unless it measures better)")
             break
-        loss.backward()
         torch.nn.utils.clip_grad_norm_(cand.parameters(), 1.0)
         opt.step()
         if ahead_opt is not None:

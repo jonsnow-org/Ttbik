@@ -33,6 +33,12 @@ class Watch(unittest.TestCase):
         self.assertEqual(W.qalam_round(lambda u: old, out.append), 1)
         self.assertEqual(W.hosts(lambda u: json.dumps({"phase": "loading", "t": time.time()}).encode(), out.append), 2)
 
+    def test_a_failed_round_run_is_flagged(self):
+        out = []
+        failed = json.dumps({"workflow_runs": [{"id": 1, "conclusion": "failure", "created_at": "x"}]}).encode()
+        self.assertEqual(W.qalam_run(lambda u: failed, out.append), 1)
+        self.assertIn("⚠ qalam round run 1", out[0])
+
 
 if __name__ == "__main__":
     unittest.main()

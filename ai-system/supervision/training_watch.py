@@ -62,6 +62,18 @@ def qalam_round(get, log=print) -> int:
     return int(hours > 12)
 
 
+def qalam_run(get, log=print) -> int:
+    """The last finished GitHub round: a failed one is said (the ledger alone stays quiet about it for hours; two rounds died of memory before anyone saw)."""
+    try:
+        runs = json.loads(get("https://api.github.com/repos/jonsnow-org/Ttbik/actions/workflows/qalam-selfimprove.yml/runs?status=completed&per_page=1"))["workflow_runs"]
+        if runs and runs[0].get("conclusion") != "success":
+            log(f"⚠ qalam round run {runs[0]['id']} ({runs[0].get('created_at')}): {runs[0].get('conclusion')}")
+            return 1
+    except Exception as exc:  # noqa: BLE001
+        log(f"  qalam round runs unreadable ({type(exc).__name__})")
+    return 0
+
+
 def hosts(get, log=print) -> int:
     bad = 0
     for model in ("sham1", "qalam"):
@@ -92,7 +104,7 @@ def main() -> int:
     print("== notebooks")
     bad = notebooks(api, sorted(EXTRA_KERNELS))
     print("== Qalam's GitHub round")
-    bad += qalam_round(get)
+    bad += qalam_round(get) + qalam_run(get)
     print("== served hosts")
     bad += hosts(get)
     print(f"== {bad} thing(s) need somebody")
