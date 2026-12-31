@@ -18,6 +18,8 @@ import time
 
 import torch
 
+os.environ.setdefault("SHAM_MEMORY_HISTORY", "1")      # this tool measures what the earlier turns add: they must be in the context
+
 FILLER = [("كيف حالك اليوم؟", "بخير، شكراً لسؤالك."), ("ما هي عاصمة مصر؟", "عاصمة مصر هي القاهرة."), ("اقترح لي كتاباً.", "أنصحك بقراءة رواية جميلة."),
           ("كم يوماً في الأسبوع؟", "في الأسبوع سبعة أيام."), ("ما لون السماء؟", "السماء زرقاء في النهار."), ("ما هو الطقس اليوم؟", "لا أعرف الطقس الآن.")]
 FACT_MSG = "مرحبا، اسمي سامر وأنا من حلب"

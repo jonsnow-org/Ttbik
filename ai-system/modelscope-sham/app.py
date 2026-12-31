@@ -1610,6 +1610,15 @@ def chat_memory(prompt: str, max_new_tokens: float = 60, user_id: str = "", hist
         res = None
     finally:
         _LOCK.release()
+    if res is not None and res.get("alone"):            # the message is answered on its own (sham_memory.py says why); the turn is still remembered
+        out = generate_any(f"[[sham temp=0.30 text=1]]\n{prompt}", max_new_tokens)
+        try:
+            said = str(json.loads(out).get("text") or "")
+            if said:
+                mem.UserMemory(who).add_turn(prompt, said)
+        except Exception as exc:  # noqa: BLE001
+            print(f"chat_memory: turn not kept ({type(exc).__name__})", flush=True)
+        return out
     if res is None or (res.get("type") == "text" and not res.get("text")):
         return chat_auto(prompt, max_new_tokens)
     res["route"] = "memory"
