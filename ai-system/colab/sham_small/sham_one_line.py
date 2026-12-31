@@ -588,7 +588,9 @@ MIX_SHARES = {"text": 0.47, "crawl": 0.08, "dialogue": 0.14, "smalltalk": 0.02, 
 # 2026-12-24 (owner's screenshot: «مرحبا كيف حالك» -> «البرازيل.»): the line already trains on dialogues, conversations, corrections, search, reasoning, tools and references, but at 14% + 22% of
 # the batches, and a CPU session does only ~240 steps (about 2M tokens): too few chat examples to learn even the reply format. On CPU, pre-training text teaches almost nothing in that time and
 # instruction/tool examples teach visibly, so a CPU session runs the CHAT mix (SHAM_MIX=chat, chosen by the notebook from the device; SHAM_MIX=pretrain forces the old one); a GPU session keeps the text-heavy mix.
-MIX_SHARES_CHAT = {"text": 0.15, "crawl": 0.04, "dialogue": 0.36, "smalltalk": 0.03, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.07, "tools": 0.12, "rag": 0.07, "recall": 0.03, "media_text": 0.0}
+# Measured 2026-12-31 (candidate 140769): with text + crawl at 19% the copy was 7.9% better on dialogue and 3-7% WORSE on every text yardstick, so the gate refused it and
+# almost none of the session reached the line. General text is now replayed at 35%.
+MIX_SHARES_CHAT = {"text": 0.28, "crawl": 0.07, "dialogue": 0.30, "smalltalk": 0.03, "media": 0.03, "video": 0.01, "search": 0.04, "correction": 0.03, "reasoning": 0.06, "tools": 0.09, "rag": 0.04, "recall": 0.02, "media_text": 0.0}
 PRETRAIN_SHARES = dict(MIX_SHARES)
 
 

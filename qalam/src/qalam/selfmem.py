@@ -17,6 +17,8 @@ PUBLIC_TOOLS = ("web_search", "fetch_page", "deep_research")      # public web o
 MAX_B64 = 1_500_000
 KEEP = {"lessons": 200, "reading": 2000, "tasks": 300, "turns": 4000}
 _PRIVATE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+|https?://\S+|\b(?:sk|ghp|gho|github_pat|hf)[-_][\w-]{12,}|\+?\d[\d ()-]{8,}\d")
+_SECRET_TALK = re.compile(r"كلمة\s*(ال)?(سر|مرور)|كلمه\s*(ال)?(سر|مرور)|الرقم\s*السري|الرمز\s*السري|رمز\s*(الدخول|التحقق)|pass\s?(word|wd|code|phrase)|\bpwd\b|\bpin\b|\btoken\b|"
+                          r"api[ _-]?key|secret|seed phrase|private key|توكن|\b(sk|ghp|gho|github_pat|hf)[-_][\w-]{8,}|\b\d{8,10}:[\w-]{30,}", re.I)
 _TEACH = re.compile(r"^/(?:علّم|علم|teach)(?:@\w+)?\s+(?:(?:قلم|qalam)\s+)?([\s\S]+)$")
 LESSON_PREFIX = "خبرة سابقة في طلب مشابه"
 
@@ -125,5 +127,18 @@ class SelfMemory:
                     tmp.replace(self.folder / f"{name}.json")
         return gone
 
+    def user_words(self) -> list[str]:
+        """The people's own words from the kept turns, for training (owner 01-01): never the model's answers; a message that speaks of a password or a key is left out,
+        and addresses and numbers are removed. «forget» removes a person's turns, so also their words from here."""
+        out = []
+        for r in self._rows("turns"):
+            q = str(r.get("q", ""))
+            if _SECRET_TALK.search(q):
+                continue
+            q = _PRIVATE.sub(" ", q).strip()
+            if len(q) >= 40:
+                out.append(q)
+        return list(dict.fromkeys(out))
+
     def export(self) -> dict:
-        return {"texts": [r["text"] for r in self._rows("reading")], "lessons": [{k: r[k] for k in ("kind", "b64", "caption")} for r in self._rows("lessons")]}
+        return {"texts": [r["text"] for r in self._rows("reading")] + self.user_words(), "lessons": [{k: r[k] for k in ("kind", "b64", "caption")} for r in self._rows("lessons")]}

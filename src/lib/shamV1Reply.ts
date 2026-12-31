@@ -43,6 +43,7 @@ export function isEchoOfEarlierReply(text: string, answer: string, history: { q:
 /** `owner`: the chat belongs to the bot owner (decided by the caller; Sham's code does not import Nova's auth). */
 export async function shamV1Reply(text: string, mem: MemoryContext | null, owner: boolean, budgetMs = 52000, trace?: (step: string) => void): Promise<{ text: string; said: boolean; media?: ShamReply }> {
   const t0 = Date.now();
+  if (mem && process.env.NODE_ENV !== "test") void import("@/lib/modelReading").then((m) => m.recordUserWords("sham", mem.chatKey, text)).catch(() => undefined);      // what people write is what it learns (passwords never)
   const rawTest = owner && process.env.MODEL_RAW_TEST_MODE !== "0";
   const words = (reply: ShamReply | null): string => {
     if (!reply || reply.type !== "text") return "";
