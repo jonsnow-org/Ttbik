@@ -61,16 +61,9 @@ jobs:
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-        run: |
-          D=jonsnowjonsnow/qalam-image-codec-weights
-          if ! kaggle datasets download "$D" --unzip -p /tmp/qalam_codec; then
-            # the first session trained a good codec and could not create its dataset (title clash): take it from that run's own output and keep it
-            kaggle kernels output jonsnowjonsnow/qalam-image-codec -p /tmp/codec_out
-            mkdir -p /tmp/qalam_codec && cp /tmp/codec_out/codec/{codec.pt,ledger.jsonl,pictures.jsonl} /tmp/qalam_codec/
-            printf '{"title":"qalam-image-codec-weights","id":"%s","licenses":[{"name":"unknown"}]}' "$D" > /tmp/qalam_codec/dataset-metadata.json
-            kaggle datasets create -p /tmp/qalam_codec
-          fi
-          ls -la /tmp/qalam_codec
+        # The dataset appears when a codec session ends. Reading the notebook's own output instead was tried and removed: it holds a clone of the repository,
+        # thousands of files, and Kaggle answered 429 for the whole account.
+        run: kaggle datasets download jonsnowjonsnow/qalam-image-codec-weights --unzip -p /tmp/qalam_codec && ls -la /tmp/qalam_codec
 
       - name: Qalam unit tests first (a broken change never trains)
         working-directory: qalam
