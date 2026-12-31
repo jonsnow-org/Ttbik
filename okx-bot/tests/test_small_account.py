@@ -61,9 +61,9 @@ class SmallAccountCopyFloor(unittest.IsolatedAsyncioTestCase):
 
     async def test_min_contract_allowed_within_account_floor(self):
         # 13 USDT sleeve -> 1.5% x 0.8 = 0.156; the minimum contract risks ~0.22,
-        # inside the 0.75% account floor after the 0.8 deployment factor (~0.31 USDT).
+        # and the account-floor allowance after the exchange/strategy scaling is 0.39 USDT.
         audit = await self.open_copy(65.0, 0.20, 1480.0)
-        self.assertTrue(any("limit 0.31" in (d or "") for d in audit), audit)
+        self.assertTrue(any("limit 0.39" in (d or "") for d in audit), audit)
 
     async def test_min_contract_above_account_floor_is_refused(self):
         audit = await self.open_copy(65.0, 0.30, 1441.0)      # risk ~0.61 > 0.4875
