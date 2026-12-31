@@ -14,9 +14,64 @@
    "id": "sham-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12302221-sham-checkpoint-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12302221-sham-checkpoint-confirm",
+  "retried": false,
+  "scanned": 120,
+  "selected": [
+   {
+    "layer": 10,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00015,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00015,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00013,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00011,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 0,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.0001,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 4,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.0001,
+    "se": 1e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "0,1,4,9,10",
+   "alphas": "0.1"
+  }
  },
  "history": [
   {
