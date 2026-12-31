@@ -1,0 +1,25 @@
+name: Qalam optimiser A/B (measure an idea before using it)
+# Owner 2026-12-31: borrow ideas and measure them. Small model, same init, same batches; publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        default: "300"
+permissions:
+  contents: read
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -q --index-url https://download.pytorch.org/whl/cpu torch && pip install -q numpy pyyaml "tokenizers<1"
+      - name: Two copies, one difference
+        working-directory: qalam
+        env:
+          QALAM_AB_STEPS: ${{ inputs.steps }}
+          QALAM_SIZE: small
+        run: python -u train/optim_ab.py
