@@ -183,18 +183,27 @@ def _parse_call(text: str):
 
 
 @torch.no_grad()
+def tool_case(rng) -> tuple[str, str, dict]:
+    """One request with the tool it should call first. Some teaching cases answer in words only (refusing a page's order, saying it does not know): they are not
+    a question about which tool to call, and reading a first step from them ended the 4B tools session (2026-12-31)."""
+    from sham_tools_data import any_spec
+    while True:
+        user, steps, _ans = any_spec(rng)
+        if steps:
+            return user, steps[0][0], steps[0][1]
+
+
 def measure_tools(model, tokenizer, n_cases: int = 24, seed: int = 4242, max_new: int = 90) -> dict:
     """A fixed set of tool cases (own seed, never trained on: training uses other seeds), answered through the Studio's guarded generation.
     valid = a well-formed call; right = the first call has the expected tool and every expected argument name."""
     from sham_studio_chat import qwen3_chat
-    from sham_tools_data import any_spec, tool_block, TOOL_SPECS
+    from sham_tools_data import tool_block, TOOL_SPECS
     rng = random.Random(seed)
     model.train(False)
     valid = right = asked = 0
     rows = []
     for _ in range(n_cases):
-        user, steps, _ans = any_spec(rng)
-        name, args, _res = steps[0]
+        user, name, args = tool_case(rng)
         names = list(dict.fromkeys([name] + rng.sample([t for t in TOOL_SPECS if t != name], 4)))
         rng.shuffle(names)
         prompt = f"{tool_block(names)}\n\nالمستخدم: {user}\nشام:"
