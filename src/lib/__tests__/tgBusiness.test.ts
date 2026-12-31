@@ -404,3 +404,13 @@ describe("a garbled secretary reply is recognised and written again", () => {
     expect(isGarbledReply("REPLY: شكرا جدا جدا https://t.me/spacearabicbot\nNOTIFY: no")).toBe(false);
   });
 });
+
+describe("the secretary can be Sham 1 or Qalam, each on its own host", () => {
+  it("stores the owner's choice and keeps Sham Pro as the default", async () => {
+    const { BUSINESS_MODELS, isBusinessModel } = await import("@/lib/tgBusiness");
+    expect([...BUSINESS_MODELS]).toEqual(["sham_v2", "sham", "qalam"]);
+    expect(isBusinessModel("qalam")).toBe(true);
+    expect(isBusinessModel("coder")).toBe(false);
+    expect(businessModelFor("qalam")).toBe("sham_v2");
+  });
+});

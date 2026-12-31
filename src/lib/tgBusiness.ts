@@ -22,10 +22,14 @@
  */
 import { prismaDb, tierFor, type Db } from "@/lib/coderAuth";
 
-export const BUSINESS_MODELS = ["sham_v2"] as const;     // Nova is retired (owner order 2026-12-07): the secretary is Sham Pro only; an old connection saved with "coder" now reads as Sham Pro
+export const BUSINESS_MODELS = ["sham_v2", "sham", "qalam"] as const;   // owner 2026-12-31: every ability in every model. The default stays Sham Pro     // Nova is retired (owner order 2026-12-07): the secretary is Sham Pro only; an old connection saved with "coder" now reads as Sham Pro
 export type BusinessModel = (typeof BUSINESS_MODELS)[number];
-export const isBusinessModel = (m: unknown): m is BusinessModel => m === "sham_v2";
-export const BUSINESS_MODEL_LABEL: Record<BusinessModel, { ar: string; en: string }> = { sham_v2: { ar: "شام برو", en: "Sham Pro" } };
+export const isBusinessModel = (m: unknown): m is BusinessModel => (BUSINESS_MODELS as readonly string[]).includes(String(m));
+export const BUSINESS_MODEL_LABEL: Record<BusinessModel, { ar: string; en: string }> = {
+  sham_v2: { ar: "شام برو", en: "Sham Pro" },
+  sham: { ar: "شام 1 (تجريبي: ردوده ضعيفة بعد)", en: "Sham 1 (experimental: weak replies so far)" },
+  qalam: { ar: "قلم (تجريبي: لا يُحسن الرد بعد)", en: "Qalam (experimental: cannot reply well yet)" },
+};
 /** The chat's model id -> the business model it maps to: Sham Pro (the only secretary since Nova was retired). */
 export const businessModelFor = (_chatModel: string | undefined): BusinessModel => "sham_v2";
 
@@ -66,7 +70,7 @@ async function tables(db: Db): Promise<void> {
 const rowToConn = (r: any): Connection => ({
   id: String(r.id), userId: String(r.user_id), userChatId: String(r.user_chat_id),
   rights: normRights(typeof r.rights === "string" ? JSON.parse(r.rights || "{}") : r.rights),
-  enabled: Boolean(r.enabled), model: "sham_v2", instructions: String(r.instructions || ""),
+  enabled: Boolean(r.enabled), model: isBusinessModel(r.model) ? r.model : "sham_v2", instructions: String(r.instructions || ""),
   createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined, updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
 });
 
@@ -408,6 +412,7 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   // (only the legacy Sham Studio does), so every Business reply by Sham Pro came back empty. The contact's turns go as native roles; the owner's
   // rules ride in front of the newest message (the v2 chat takes user/assistant roles only). No T-LDM, no tools, no other model.
   void memoryKey;
+  if (model !== "sham_v2") return smallModelReply(model, history, incoming);
   const S = await import("@/lib/shamStudio");
   const turns = businessShamTurns(system, history, incoming);
   // The failure reason lives in the variant's own store: read it INSIDE the run, or the log only ever says "sham no answer" (live 2026-12-25 10:13 and 13:05).
@@ -429,6 +434,30 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   const why = r ? `sham ${r.type}${r.reason ? `: ${String(r.reason).slice(0, 100)}` : ""}` : `sham no answer${reason ? `: ${String(reason).slice(0, 160)}` : ""}`;
   return { text: null, why };
 };
+
+/** Sham 1 and Qalam answer as they are trained: the earlier turns as question and answer, then the message (no rule text: they were never taught to follow one).
+ *  Each uses its own host only, keeps nothing about the contact (no user id), and a garbled reply is not sent. */
+async function smallModelReply(model: "sham" | "qalam", history: Turn[], incoming: string): Promise<GenOutcome> {
+  const turns: { q: string; a: string }[] = [];
+  for (const h of history) {
+    if (h.role === "user") turns.push({ q: h.text, a: "" });
+    else if (turns.length && !turns[turns.length - 1].a) turns[turns.length - 1].a = h.text;
+  }
+  const past = turns.filter((t) => t.a).slice(-4);
+  let text = "";
+  if (model === "qalam") {
+    const { qalamChat } = await import("@/lib/qalamHost");
+    const r = await qalamChat(incoming, { history: past });
+    if (!r.ok) return { text: null, why: `qalam: ${r.error.slice(0, 120)}` };
+    text = r.reply.trim();
+  } else {
+    const S = await import("@/lib/shamStudio");
+    const r = await S.shamVariant.run("v1", () => S.shamChatMemory(incoming, { userId: "", history: past, summary: "", facts: {} }, 120, 90000));
+    text = r && r.type === "text" ? String(r.text || "").trim() : "";
+  }
+  if (!text) return { text: null, why: `${model} no answer` };
+  return isGarbledReply(text) ? { text: null, why: `${model} wrote a garbled reply: not sent` } : { text };
+}
 
 /** Native user/assistant turns for Sham Pro. The rules are the FIRST turn and never change between messages of one chat (the clock line moves to the newest message), so llama.cpp
  * keeps them in its cache and a new message reads only its own tail: the Studio reads ~13 tokens/s, and the rules used to be read again for every message. */
