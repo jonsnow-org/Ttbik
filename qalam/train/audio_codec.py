@@ -15,6 +15,7 @@ import random
 import sys
 import tarfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -36,11 +37,22 @@ def resample(x: torch.Tensor, rate: int) -> torch.Tensor:
     return torch.nn.functional.interpolate(x.view(1, 1, -1), size=int(round(x.numel() * RATE / rate)), mode="linear", align_corners=False).view(-1)
 
 
+def _open(url: str, tries: int = 6):
+    """The archive's host answers 503 now and then (a whole session died on it, 2026-12-31): wait and ask again."""
+    for i in range(tries):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "qalam-codec"}), timeout=120)
+        except (urllib.error.URLError, TimeoutError):
+            if i == tries - 1:
+                raise
+            time.sleep(30 * (i + 1))
+
+
 def read_tar(url: str, folder: Path, limit: int, log=print, skip: int = 0) -> list[torch.Tensor]:
     """Up to `limit` recordings of the archive as 24 kHz float tensors (streamed: nothing but the picked files is kept)."""
     import soundfile as sf
     out: list[torch.Tensor] = []
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "qalam-codec"}), timeout=120) as r, tarfile.open(fileobj=r, mode="r|gz") as tar:
+    with _open(url) as r, tarfile.open(fileobj=r, mode="r|gz") as tar:
         for member in tar:
             if not member.name.endswith(".flac"):
                 continue
