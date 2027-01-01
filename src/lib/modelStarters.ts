@@ -19,7 +19,7 @@ registerAppTaskStarter(["qalam"], async ({ bot, botRow, chatId, text, db }) => {
   const { runId, threadId } = await Q.qalamBeginRun(chatId, text, botRow.id, db);
   later(async () => {
     const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db });
-    if (r.files) await Q.qalamSendFiles(bot, chatId, r.files);
+    if (r.confirm || r.files) await Q.qalamSendAnswer(bot, chatId, r, async () => null);       // the app shows the words itself; the tap is in the chat
   });
   return { runId, queued: false };
 });

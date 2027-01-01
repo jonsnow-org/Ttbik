@@ -772,7 +772,7 @@ export async function shamTakePending(chatId: number, id: string, db: Db = prism
 }
 
 /** One line telling the user what they are about to allow. */
-export function shamConfirmText(call: CoderToolCall): string {
+export function shamConfirmText(call: CoderToolCall, who = "شام"): string {
   const a = parse(call);
   const what = call.function.name === "computer_publish" ? `نشر التعديلات من الحاسوب الدائم إلى الفرع ${a.branch} في ${a.repo}\nرسالة الحفظ: ${String(a.message || "").slice(0, 200)}`
     : call.function.name === "sandbox_push" ? `رفع التعديلات من مساحة العمل المؤقتة إلى الفرع ${a.branch} في ${a.repo}\nرسالة الحفظ: ${String(a.message || "").slice(0, 200)}`
@@ -792,7 +792,7 @@ export function shamConfirmText(call: CoderToolCall): string {
     : call.function.name === "github_create_pr" ? `فتح طلب دمج في ${a.repo}: ${a.head} ← ${a.base}\n${String(a.title || "").slice(0, 200)}`
     : call.function.name === "tldm_confirm" ? `أمر على حاسوب شام برو الداخلي يحتاج موافقتك:\n${String(a.command || a.question || "").slice(0, 400)}`
     : `دمج طلب الدمج رقم ${a.number} في ${a.repo}`;
-  return `🔐 شام يريد أن ينفّذ:\n${what}\n\nهل أسمح له؟`;
+  return `🔐 ${who} يريد أن ينفّذ:\n${what}\n\nهل أسمح له؟`;
 }
 
 // ---------------------------------------------------------------- a long task between legs (the shared background runner: coderRuntime later() + the signed continue route)

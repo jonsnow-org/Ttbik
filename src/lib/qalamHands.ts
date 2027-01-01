@@ -14,8 +14,8 @@ export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_
 export async function qalamWithHands(
   text: string,
   o: { history?: { q: string; a: string }[]; user?: string },
-  deps: { chat?: typeof qalamChat; exec: (name: string, args: Record<string, unknown>) => Promise<string>; onTool?: (name: string) => void },
-): Promise<QalamAnswer & { handoff?: Handoff }> {
+  deps: { needsOk?: (name: string, args: Record<string, unknown>) => boolean; chat?: typeof qalamChat; exec: (name: string, args: Record<string, unknown>) => Promise<string>; onTool?: (name: string) => void },
+): Promise<QalamAnswer & { handoff?: Handoff; confirm?: { name: string; args: Record<string, unknown> } }> {
   const chat = deps.chat || qalamChat;
   const tools = [...QALAM_EXTERNAL_TOOLS];
   const made = new Map<string, string>();      // the files it wrote on its own host, over all the legs of this task
@@ -36,6 +36,8 @@ export async function qalamWithHands(
       r = await ask(text, { tools, user: o.user, resume: { stream: r.stream, result: "error: this exact call already failed; take another way", ok: false } }, globalThis.fetch);
       continue;
     }
+    const site = qalamToSite(name, args);
+    if (deps.needsOk?.(site.name, site.args)) return done({ ...r, call: undefined, reply: "", confirm: site }); // a write outside the chat waits for the user's tap
     deps.onTool?.(name);
     let ok = true;
     let run: Promise<string> | null = null;

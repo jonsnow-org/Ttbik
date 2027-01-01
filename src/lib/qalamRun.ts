@@ -31,7 +31,7 @@ export function qalamFailureText(r: Extract<QalamAnswer, { ok: false }>, ar = tr
 
 export const QALAM_LOADING_NOTICE = "⏳ قلم يحمّل آخر نقطة تدريب…";
 
-export type QalamTurnResult = { text: string; ok: boolean; step: number | null; totalMs: number; files?: { name: string; b64: string }[] };
+export type QalamTurnResult = { text: string; ok: boolean; step: number | null; totalMs: number; files?: { name: string; b64: string }[]; confirm?: { id: string; text: string } };
 
 /** Runs Qalam's own server on `text` and records the answer in the run's task rows and in the chat. Never throws. */
 export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: string; threadId: string | null; db?: Db; image?: string; audio?: string; owner?: boolean }): Promise<QalamTurnResult> {
@@ -45,6 +45,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     // Qalam's own open chat so far: its server puts these turns in front of the message, the way its training shows a conversation
     const open = a.threadId || (await qalamActiveThread(a.chatId, db));
     const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
+    const { shamNeedsOk } = await import("@/lib/shamExec");
     r = qalamToolsOn() && !a.image && !a.audio                                                 // a picture question is answered from the picture, not with tools
       ? await qalamWithHands((await import("@/lib/taskLessons").then((L) => L.withMemory(a.chatId, "qalam", a.text))).slice(0, 4000), { user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
           exec: async (name, args) => {
@@ -55,6 +56,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
             if (/^\s*error/i.test(out)) failed.push(name);
             return out;
           },
+          needsOk: (name, args) => shamNeedsOk({ id: "q", type: "function", function: { name, arguments: JSON.stringify(args) } } as never),
           onTool: (name) => { void taskEvent(a.runId, "tool", name, tdb(db)).catch(() => null); },
         })
       : await qalamChat(a.text.slice(0, 4000), { image: a.image, audio: a.audio, owner: a.owner, user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
@@ -64,7 +66,14 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
   if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
   const ok = r.ok;
   if (used.length) await (await import("@/lib/taskLessons")).recordTask(a.chatId, "qalam", { request: a.text, used, failed, ok });
-  const text = r.ok ? (r.reply.trim() || "(قلم لم يُخرج كلمات)") : qalamFailureText(r);
+  let confirm: { id: string; text: string } | undefined;
+  const asked = r.ok ? (r as { confirm?: { name: string; args: Record<string, unknown> } }).confirm : undefined;
+  if (asked) {
+    const call = { id: `q_${Date.now()}`, type: "function" as const, function: { name: asked.name, arguments: JSON.stringify(asked.args) } };
+    const { shamSavePending, shamConfirmText } = await import("@/lib/shamExec");
+    confirm = { id: await shamSavePending(a.chatId, call as never, sdb(db) as never), text: shamConfirmText(call as never, "قلم") };
+  }
+  const text = confirm ? confirm.text : r.ok ? (r.reply.trim() || "(قلم لم يُخرج كلمات)") : qalamFailureText(r);
   try {
     if (r.ok) {
       await taskEvent(a.runId, "text", text, tdb(db));
@@ -85,7 +94,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
       await T.touchThread(a.chatId, QALAM_VARIANT, thread, a.text, text, sdb(db) as never);
     }
   } catch { /* history is best-effort; the answer is already delivered */ }
-  return { text, ok, step: r.ok ? r.step : null, totalMs: r.ok ? r.totalMs : Date.now() - t0, ...(r.ok && r.files ? { files: r.files } : {}) };
+  return { text, ok, step: r.ok ? r.step : null, totalMs: r.ok ? r.totalMs : Date.now() - t0, ...(r.ok && r.files ? { files: r.files } : {}), ...(confirm ? { confirm } : {}) };
 }
 
 /** The files Qalam made go to the person's chat (the model made them; this only carries them). */
@@ -94,6 +103,16 @@ export async function qalamSendFiles(bot: { api: unknown }, chatId: number, file
   const { InputFile } = await import("grammy");
   const api = bot.api as { sendDocument(c: number, f: unknown): Promise<unknown> };
   for (const f of files) await api.sendDocument(chatId, new InputFile(Buffer.from(f.b64, "base64"), f.name)).catch((e: unknown) => console.warn("qalam file not sent:", String((e as Error)?.message || e).slice(0, 120)));
+}
+
+/** The answer to the person's chat: plain, or with «نفّذ / ألغِ» when Qalam asked to write somewhere. */
+export async function qalamSendAnswer(bot: { api: unknown }, chatId: number, r: QalamTurnResult, send: (text: string) => Promise<unknown>): Promise<void> {
+  if (r.confirm) {
+    const { InlineKeyboard } = await import("grammy");
+    const api = bot.api as { sendMessage(c: number, t: string, o: unknown): Promise<unknown> };
+    await api.sendMessage(chatId, r.confirm.text, { reply_markup: new InlineKeyboard().text("✅ نفّذ", `shamok|${r.confirm.id}`).text("❌ ألغِ", `shamno|${r.confirm.id}`) });
+  } else await send(r.text);
+  await qalamSendFiles(bot, chatId, r.files);
 }
 
 /** Opens the run row for one Qalam message (Mini App and Telegram alike) and tags it with Qalam's open chat so the chat page can stream it. */
