@@ -454,5 +454,36 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("ANSWER_SECONDS = 75", logic)
 
 
+    def test_advertiser_and_business_services_episodes_are_ready_and_point_to_live_pages(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        episodes = {int(item["id"]): item for item in catalog["episodes"]}
+        self.assertIn(52, episodes)
+        self.assertIn(53, episodes)
+        banner, services = episodes[52], episodes[53]
+
+        self.assertTrue(is_ready(banner))
+        self.assertTrue(is_ready(services))
+        self.assertEqual(banner["path"], "/advertise/banner")
+        self.assertIn("15$", " ".join(banner["bullets"]))
+        self.assertIn("لا يوجد ضمان", banner["note"])
+        self.assertEqual(services["path"], "/business-services")
+        self.assertIn("مقدم خدمة", services["script"])
+        self.assertIn("توافر", services["note"])
+        self.assertEqual(banner["channel"], "general")
+        self.assertEqual(services["channel"], "general")
+        self.assertEqual(banner["lang"], "ar")
+        self.assertEqual(services["lang"], "ar")
+
+        repo_root = Path(__file__).resolve().parents[3]
+        banner_page = repo_root / "src/app/advertise/banner/page.tsx"
+        services_page = repo_root / "src/app/business-services/page.tsx"
+        self.assertTrue(banner_page.exists())
+        self.assertTrue(services_page.exists())
+        self.assertIn("BannerLanding", banner_page.read_text(encoding="utf-8"))
+        page_text = services_page.read_text(encoding="utf-8")
+        self.assertIn("سجّل ملفك المهني", page_text)
+        self.assertIn("/advertise/banner", page_text)
+
 if __name__ == "__main__":
     unittest.main()
