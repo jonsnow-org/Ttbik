@@ -7,7 +7,7 @@ import { BUSINESS_REMOTE_CATEGORIES } from "@/lib/jobs/core";
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: "خدمات الأعمال والمشاريع | شام AI",
+  title: "خدمات الأعمال والمشاريع",
   description: "اطلب إدارة متجرك، تنظيف بيانات شركتك، البحث عن موردين في تركيا، تنسيق الشحنات، الترجمة التجارية أو تدريباً عملياً. قارن عروض مقدمي الخدمات عبر بوت فرص العمل والمتجر.",
   alternates: { canonical: `${SITE_URL}/business-services` },
   openGraph: {
