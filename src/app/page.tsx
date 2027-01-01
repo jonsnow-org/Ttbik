@@ -102,18 +102,19 @@ export default async function HomePage() {
             </Link>
           ))}
         </div>
+        {/* Literium is our own product (not a paid ad): say what it is; utm lets its analytics count visitors we send */}
         <a
-          href="https://literium.ai.studio"
+          href="https://literium.ai.studio/?utm_source=sham&utm_medium=home"
           target="_blank"
           rel="noopener noreferrer"
           className="mt-6 flex items-center justify-between gap-4 overflow-hidden rounded-2xl border border-brand-200 bg-gradient-to-l from-brand-50 to-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
         >
           <div>
-            <span className="inline-block rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">إعلان</span>
-            <h3 className="mt-2 text-lg font-bold text-slate-900">Literium AI Studio</h3>
-            <p className="mt-1 text-sm text-slate-600">literium.ai.studio</p>
+            <span className="inline-block rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">من مشاريعنا</span>
+            <h3 className="mt-2 text-lg font-bold text-slate-900">✍️ ليتيريوم — اكتب واقرأ المقالات</h3>
+            <p className="mt-1 text-sm text-slate-600">منصة عربية للمقالات والتغريدات، مع مساعد كتابة بالذكاء الاصطناعي.</p>
           </div>
-          <span className="shrink-0 rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white">زيارة ←</span>
+          <span className="shrink-0 rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white">افتحها ←</span>
         </a>
       </section>
 
