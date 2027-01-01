@@ -41,6 +41,35 @@ def _png(picture: torch.Tensor):
     return Image.frombytes("RGB", (t.shape[1], t.shape[0]), bytes(t.flatten().tolist()))
 
 
+FPS = 10                  # the rate the training clips are cut at
+
+
+def moved(cfg, ids: list[int], codec, first: torch.Tensor) -> list[torch.Tensor]:
+    """The frames of one motion stream: each temporal step moves on from the last frame of the one before. first: [3, H, W]."""
+    frames = [first]
+    for step in parse_motion(cfg, torch.tensor(ids)):
+        out = codec("motion").decode(frames[-1].unsqueeze(0), step.unsqueeze(0))[0]
+        frames += list(out[1:])
+    return frames
+
+
+def mp4(frames: list[torch.Tensor], fps: int = FPS) -> bytes | None:
+    """A real H.264 video file (ffmpeg); None on a machine without it."""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    if not shutil.which("ffmpeg") or not frames:
+        return None
+    h, w = frames[0].shape[-2], frames[0].shape[-1]
+    raw = b"".join(_png(f).tobytes() for f in frames)
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "v.mp4"
+        done = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "pipe:0",
+                               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)], input=raw, capture_output=True, timeout=120)
+        return out.read_bytes() if done.returncode == 0 and out.exists() else None
+
+
 def render(cfg, kind: str, ids: list[int], codec, first_codes: torch.Tensor | None = None) -> tuple[str, bytes] | None:
     """`codec(name)` -> Qalam's pinned image / audio / motion codec. A video moves a picture: `first_codes` is that picture's code grid."""
     try:
@@ -61,11 +90,8 @@ def render(cfg, kind: str, ids: list[int], codec, first_codes: torch.Tensor | No
                 return "qalam.wav", buf.getvalue()
             if first_codes is None:
                 return None
-            first = codec("image").decode(first_codes.unsqueeze(0))
-            steps = parse_motion(cfg, torch.tensor(ids))
-            frames = codec("motion").decode(first, steps[0].unsqueeze(0))[0]
-            pictures = [_png(f) for f in frames]
-            pictures[0].save(buf, "GIF", save_all=True, append_images=pictures[1:], duration=100, loop=0)
-            return "qalam.gif", buf.getvalue()
+            frames = moved(cfg, ids, codec, codec("image").decode(first_codes.unsqueeze(0))[0])
+            video = mp4(frames)
+            return ("qalam.mp4", video) if video else None
     except (ValueError, IndexError, RuntimeError):
         return None

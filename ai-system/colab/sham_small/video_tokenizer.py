@@ -197,7 +197,7 @@ def encode_clip(image_tokenizer: ImageTokenizer, motion_tokenizer, frames: torch
 
 
 def decode_clip(image_tokenizer: ImageTokenizer, motion_tokenizer, sequence: torch.Tensor,
-                num_frames: int, block: int = 8) -> torch.Tensor:
+                num_frames: int, block: int = 8, shape: tuple[int, int] | None = None) -> torch.Tensor:
     """Inverse of encode_clip(). Returns (batch, num_frames, 3, H, W) real
     frames — the keyframe plus every delta frame decoded from the previous one
     through its motion tokens."""
@@ -209,13 +209,13 @@ def decode_clip(image_tokenizer: ImageTokenizer, motion_tokenizer, sequence: tor
     if len(starts) == 0:
         raise ValueError("no VIDEO_START found in the sequence")
     sequence = sequence[:, starts[-1].item():]
-    tokens_per_frame = image_tokenizer.cfg.tokens_per_image
+    tokens_per_frame = shape[0] * shape[1] if shape else image_tokenizer.cfg.tokens_per_image
     key_span_len = 2 + tokens_per_frame
     expected = 1 + key_span_len + (0 if num_frames == 1 else 2 + (num_frames - 1) * motion_tokenizer.cfg.vectors_per_frame) + 1
     if sequence.shape[1] != expected:
         raise ValueError(f"clip sequence has {sequence.shape[1]} tokens, expected {expected} for {num_frames} frames")
     key_tokens = sequence[:, 2:2 + tokens_per_frame]
-    key = image_tokenizer.decode(vocab_id_to_image_token_id(key_tokens).view(batch, image_tokenizer.cfg.latent_grid_size, -1))
+    key = image_tokenizer.decode(vocab_id_to_image_token_id(key_tokens).view(batch, shape[0] if shape else image_tokenizer.cfg.latent_grid_size, -1))
     if num_frames == 1:
         return key.unsqueeze(1)
     n_motion = (num_frames - 1) * motion_tokenizer.cfg.vectors_per_frame

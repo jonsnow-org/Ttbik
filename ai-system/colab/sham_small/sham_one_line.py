@@ -501,6 +501,33 @@ def mix_groups(groups: dict[str, tuple[list, float]], total: int, seed: int = 0,
     return mixed
 
 
+def _shaped_rows(tokenizer, image_tokenizer, ds, rng: random.Random, every: int = 4) -> list:
+    from PIL import Image
+    from model import image_token_id_to_vocab_id
+    from sham_chat import build_media_chat_examples
+    from sham_shapes import SHAPES
+    g, px = image_tokenizer.cfg.latent_grid_size, image_tokenizer.cfg.downsample_factor
+    out: list = []
+    for n, i in enumerate(range(0, len(ds.entries), every)):
+        path, caption = ds.entries[i]
+        label, _words, grid = SHAPES[n % len(SHAPES)]
+        h, w = grid(g)
+        try:
+            im = Image.open(path).convert("RGB")
+            # cropped to the shape, never squashed into it
+            scale = max(w * px / im.width, h * px / im.height)
+            im = im.resize((max(w * px, round(im.width * scale)), max(h * px, round(im.height * scale))), Image.BICUBIC)
+            left, top = (im.width - w * px) // 2, (im.height - h * px) // 2
+            im = im.crop((left, top, left + w * px, top + h * px))
+        except OSError:
+            continue
+        t = torch.frombuffer(bytearray(im.tobytes()), dtype=torch.uint8).view(h * px, w * px, 3).permute(2, 0, 1).float() / 127.5 - 1.0
+        with torch.no_grad():
+            codes = image_token_id_to_vocab_id(image_tokenizer.encode(t.unsqueeze(0)).view(-1)).tolist()
+        out += build_media_chat_examples(tokenizer.encode, f"{label}: {caption}", codes, "image", rng)[1:]     # asked for, then drawn
+    return out
+
+
 def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: random.Random, start_step: int, max_media: int = 600, max_videos: int = 60, keyframes: int = 2,
                          workdir: str = "/kaggle/working", log=print) -> tuple[list, list, list]:
     """Pictures and sounds inside the dialogue, and video with its sound (the code of the old chat stage, now inside the one line). -> (image+audio examples, video examples, held-out
@@ -540,6 +567,11 @@ def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: rando
                 ids = encode(items)
             for (caption, _), m in zip(items, ids):
                 media += build_media_chat_examples(tokenizer.encode, caption, m.tolist(), kind, rng)
+        if kind == "image":                                                  # other sizes of the same pictures (sham_shapes.py): every fourth, in turn
+            try:
+                media += _shaped_rows(tokenizer, image_tokenizer, ds, rng)
+            except Exception as exc:                            # noqa: BLE001 - shapes never cost the session its pictures
+                log(f"picture shapes skipped ({type(exc).__name__}: {str(exc)[:120]})")
     media, held = split_holdout(media, seed=start_step + 1)
     log(f"image/sound in dialogue: {len(media):,} (+{len(held)} held out)")
 

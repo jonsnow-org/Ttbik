@@ -51,6 +51,43 @@ def draw_rows(cfg, encode, looked: list) -> list:
     return out
 
 
+# (rows, columns) of codes and the word that asks for it: one codec, several sizes and shapes (a code is 16x16 pixels)
+SHAPES = ((8, 8, "مربعة", "square"), (8, 12, "أفقية", "wide"), (12, 8, "عمودية", "tall"), (16, 16, "كبيرة", "large"))
+
+
+def shaped_rows(cfg, encode, eye, captions: dict, images: list, limit: int) -> dict:
+    """{"train", "held"}: "draw a wide picture: ..." -> that many codes, from the same picture cropped (never squashed) to the shape. `images` = [(row, uint8 [3,H,W])]."""
+    out: dict = {"train": [], "held": []}
+    for n, (row, t) in enumerate(images):
+        h, w, ar, en = SHAPES[n % len(SHAPES)]
+        tall, wide = t.shape[1], t.shape[2]
+        if tall < h * 16 or wide < w * 16:
+            continue
+        top, left = (tall - h * 16) // 2, (wide - w * 16) // 2
+        codes = eye.encode(t[:, top:top + h * 16, left:left + w * 16].float().unsqueeze(0) / 127.5 - 1.0)[0]
+        asked = f"ارسم صورة {ar}: " if n % 2 == 0 else f"Draw a {en} picture: "
+        ex = _example(cfg, encode, encode(asked + captions[row["id"]]), image_layout(cfg, codes).ids.tolist())
+        if len(ex[0]) <= limit:
+            out["held" if held(row["id"]) else "train"].append(ex)
+    return out
+
+
+def large_pictures(captions: dict, n: int, seed: int) -> list:
+    """The same pictures fetched with a short side of 256, so the larger shape is not an enlargement."""
+    from image_codec import IMAGE, _get, to_tensor
+    ids = list(captions)
+    random.Random(seed).shuffle(ids)
+    out = []
+    for i in ids[:n]:
+        try:
+            t = to_tensor(_get(IMAGE.format(subset="train", id=i)), 256)
+        except Exception:  # noqa: BLE001 - one picture is skipped
+            continue
+        if t is not None:
+            out.append(({"id": i}, t))
+    return out
+
+
 def pinned_motion(state: Path, source: Path | None):
     """(codec, why): pinned on the same terms as the picture codec - good enough first, then never replaced (a code's meaning must not move under the model)."""
     from qalam.motion_codec import MotionCodec
@@ -116,21 +153,74 @@ def sound_rows(cfg, encode, codec, items: list, limit: int) -> dict:
 
 
 def motion_rows(cfg, encode, eye, mover, clips: list, limit: int) -> dict:
-    """{"train", "held"}: the first picture of a clip, then how it moves. `clips` = [(film, uint8 [4,3,H,W])]."""
+    """{"train", "held"}: the first picture of a clip, then how it moves, one temporal step per four frames (consecutive steps share their boundary frame).
+    `clips` = [(film, uint8 [1 + 3k, 3, H, W])]; the frame keeps its own shape (sides cut to multiples of 16)."""
     out: dict = {"train": [], "held": []}
     for i, (film, clip) in enumerate(clips):
-        h, w = clip.shape[2], clip.shape[3]
-        if h < 128 or w < 128:
+        h, w = clip.shape[2] // 16 * 16, min(clip.shape[3] // 16 * 16, 160)
+        h = min(h, 128)
+        steps = (clip.shape[0] - 1) // 3
+        if h < 96 or w < 96 or steps < 1:
             continue
-        x = clip[:, :, (h - 128) // 2:(h - 128) // 2 + 128, (w - 128) // 2:(w - 128) // 2 + 128].float() / 127.5 - 1.0
+        x = clip[:, :, (clip.shape[2] - h) // 2:(clip.shape[2] - h) // 2 + h, (clip.shape[3] - w) // 2:(clip.shape[3] - w) // 2 + w].float() / 127.5 - 1.0
         first = image_layout(cfg, eye.encode(x[:1])[0]).ids.tolist()
-        moved = motion_layout(cfg, mover.encode(x.unsqueeze(0))[0].unsqueeze(0)).ids.tolist()
-        row = _example(cfg, encode, first + encode(MOVE[i % 2]), moved)
-        if len(row[0]) <= limit:
-            out["held" if held(film) else "train"].append(row)
+        for take in range(steps, 0, -1):                    # as many steps as fit the window
+            codes = torch.cat([mover.encode(x[3 * k:3 * k + 4].unsqueeze(0)) for k in range(take)])
+            row = _example(cfg, encode, first + encode(MOVE[i % 2]), motion_layout(cfg, codes).ids.tolist())
+            if len(row[0]) <= limit:
+                out["held" if held(film) else "train"].append(row)
+                break
+    return out
+
+
+def long_clips(path: str, rng: random.Random, steps: int = 4, limit: int = 40) -> list[torch.Tensor]:
+    """Runs of 1 + 3*steps frames (about 10 a second) from random places of one film, in the film's own shape (short side 128, long side at most 160)."""
+    import cv2
+    from motion_codec import GAP, SIDE
+    cap = cv2.VideoCapture(path)
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    want = 1 + 3 * steps
+    out: list[torch.Tensor] = []
+    room = max(total - want * GAP, 0)
+    for start in sorted(rng.sample(range(room), min(limit, room))):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, start)
+        frames = []
+        for k in range(want * GAP):
+            ok, frame = cap.read()
+            if not ok:
+                break
+            if k % GAP == 0:
+                scale = SIDE / min(frame.shape[:2])
+                frame = cv2.resize(frame, (max(SIDE, round(frame.shape[1] * scale)), max(SIDE, round(frame.shape[0] * scale))))
+                h, w = min(frame.shape[0] // 16 * 16, 160), min(frame.shape[1] // 16 * 16, 160)
+                top, left = (frame.shape[0] - h) // 2, (frame.shape[1] - w) // 2
+                frames.append(torch.from_numpy(frame[top:top + h, left:left + w, ::-1].copy()).permute(2, 0, 1))
+        if len(frames) == want:
+            out.append(torch.stack(frames))
+    cap.release()
     return out
 
 
 def films_clips(seed: int, count: int = 2, seconds: int = 600) -> list:
+    import tempfile
+
     import motion_codec
-    return motion_codec.fetch(random.Random(seed), count, time.time() + seconds, log=lambda *_: None)
+    rng = random.Random(seed)
+    out: list = []
+    deadline = time.time() + seconds
+    for name in motion_codec.films(rng, count):
+        if time.time() > deadline:
+            break
+        try:
+            url = motion_codec.film_file(name)
+            if not url:
+                continue
+            with tempfile.NamedTemporaryFile(suffix=".mp4") as f:
+                with motion_codec._get(url, 600) as r:
+                    while chunk := r.read(1 << 20):
+                        f.write(chunk)
+                f.flush()
+                out += [(name, c) for c in long_clips(f.name, rng)]
+        except Exception:  # noqa: BLE001 - one film is skipped
+            continue
+    return out

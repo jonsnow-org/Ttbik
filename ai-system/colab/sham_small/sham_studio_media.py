@@ -78,11 +78,11 @@ def _scale() -> float:
         return 2.0
 
 
-def _png(image_tokenizer, raw_tokens: torch.Tensor) -> bytes:
+def _png(image_tokenizer, raw_tokens: torch.Tensor, shape: tuple[int, int] | None = None) -> bytes:
     from PIL import Image
     grid_size = image_tokenizer.cfg.latent_grid_size
     with torch.no_grad():
-        decoded = image_tokenizer.decode(raw_tokens.view(1, grid_size, grid_size))[0]
+        decoded = image_tokenizer.decode(raw_tokens.reshape(1, *(shape or (grid_size, grid_size))))[0]
     pixels = ((decoded.clamp(-1, 1) + 1) * 127.5).byte().permute(1, 2, 0).numpy()
     buf = io.BytesIO()
     Image.fromarray(pixels, mode="RGB").save(buf, format="PNG")
@@ -129,11 +129,11 @@ def _write_span(model, cond_prefix: list[int], uncond_prefix: list[int], kind: s
     return torch.cat([cond, span], dim=1)
 
 
-def _image_result(model, image_tokenizer, cond_prefix, uncond_prefix) -> dict:
+def _image_result(model, image_tokenizer, cond_prefix, uncond_prefix, shape: tuple[int, int] | None = None) -> dict:
     from generate import extract_image_tokens
-    n = image_tokenizer.cfg.tokens_per_image
+    n = shape[0] * shape[1] if shape else image_tokenizer.cfg.tokens_per_image
     seq = _write_span(model, cond_prefix, uncond_prefix, "image", n, _scale())
-    return {"type": "image", "mime": "image/png", "b64": base64.b64encode(_png(image_tokenizer, extract_image_tokens(seq, n))).decode()}
+    return {"type": "image", "mime": "image/png", "b64": base64.b64encode(_png(image_tokenizer, extract_image_tokens(seq, n), shape)).decode()}
 
 
 def _audio_result(model, audio_tokenizer, cond_prefix, uncond_prefix) -> dict:
@@ -239,7 +239,7 @@ def _long_video_frames(model, image_tokenizer, motion_tokenizer, cond_prefix, un
     return frames[:num_frames]
 
 
-def _video_result(model, image_tokenizer, motion_tokenizer, cond_prefix, uncond_prefix, num_frames: int) -> dict:
+def _video_result(model, image_tokenizer, motion_tokenizer, cond_prefix, uncond_prefix, num_frames: int, shape: tuple[int, int] | None = None) -> dict:
     """The model's OWN video: it writes one keyframe image span plus a motion
     span (motion_tokenizer.py's flow tokens) for every following frame, all
     inside <VIDEO_START>...<VIDEO_END>. The clip is decoded frame by frame
@@ -248,7 +248,7 @@ def _video_result(model, image_tokenizer, motion_tokenizer, cond_prefix, uncond_
     passes (_long_video_frames). There is no external pipeline behind this."""
     from video_tokenizer import decode_clip
     from sham_decoding import guided_span
-    n = image_tokenizer.cfg.tokens_per_image
+    n = shape[0] * shape[1] if shape else image_tokenizer.cfg.tokens_per_image
     vpf = motion_tokenizer.cfg.vectors_per_frame
     if num_frames <= _video_chunk_frames():
         img = (IMAGE_VOCAB_BASE, IMAGE_VOCAB_BASE + IMAGE_VOCAB_SIZE)
@@ -262,10 +262,20 @@ def _video_result(model, image_tokenizer, motion_tokenizer, cond_prefix, uncond_
         scales = [_scale()] * (1 + n + 2) + [_motion_scale()] * (vpf * deltas + 2)
         span = guided_span(model, cond, uncond, forced, allowed, scale=scales, temperature=1.0, top_k=40)
         seq = torch.cat([cond, span], dim=1)
-        frames = decode_clip(image_tokenizer, motion_tokenizer, seq, num_frames)[0]
+        frames = decode_clip(image_tokenizer, motion_tokenizer, seq, num_frames, shape=shape)[0]
     else:
         frames = _long_video_frames(model, image_tokenizer, motion_tokenizer, cond_prefix, uncond_prefix, num_frames, _scale())
     return {"type": "video", "mime": "video/mp4", "b64": base64.b64encode(_mp4(frames, fps=8)).decode(), "frames": int(frames.shape[0])}
+
+
+def _shape(image_tokenizer, caption: str) -> tuple[int, int] | None:
+    """A size the request names (sham_shapes.py); None = the tokenizer's own square."""
+    from sham_shapes import shape_of
+    g = getattr(image_tokenizer.cfg, "latent_grid_size", None)
+    if not g:
+        return None
+    shape = shape_of(caption, g)
+    return None if shape == (g, g) else shape
 
 
 def make_media(model, tokenizer, image_tokenizer, audio_tokenizer, kind: str, caption: str, motion_tokenizer=None,
@@ -275,7 +285,7 @@ def make_media(model, tokenizer, image_tokenizer, audio_tokenizer, kind: str, ca
         if motion_tokenizer is None:
             return dict(NO_VIDEO)
         cond, uncond = media_prompts("image", tokenizer.encode(caption)[:200], tokenizer, chat=True)
-        return _video_result(model, image_tokenizer, motion_tokenizer, cond, uncond, num_frames or _video_frames())
+        return _video_result(model, image_tokenizer, motion_tokenizer, cond, uncond, num_frames or _video_frames(), _shape(image_tokenizer, caption))
     if kind == "image":
         # owner 2026-12-12: a CPU host with a staged picture engine draws with it (the served 4B body cannot write image tokens); none staged = the token generator as before
         from sham_image_engine import image_result
@@ -284,7 +294,7 @@ def make_media(model, tokenizer, image_tokenizer, audio_tokenizer, kind: str, ca
             return drawn
     cond, uncond = media_prompts(kind, tokenizer.encode(caption)[:200], tokenizer, chat=True)
     if kind == "image":
-        return _image_result(model, image_tokenizer, cond, uncond)
+        return _image_result(model, image_tokenizer, cond, uncond, _shape(image_tokenizer, caption))
     if kind == "audio":
         return _audio_result(model, audio_tokenizer, cond, uncond)
     raise ValueError(kind)
@@ -372,14 +382,14 @@ def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str
     try:
         if first == SpecialTokens.IMAGE_START:
             with guard() as mm:
-                return _image_result(mm, image_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]])
+                return _image_result(mm, image_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]], _shape(image_tokenizer, said))
         if first == SpecialTokens.AUDIO_START:
             with guard() as mm:
                 return _audio_result(mm, audio_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]])
         if first == SpecialTokens.VIDEO_START:
             with guard() as mm:
                 return _video_result(mm, image_tokenizer, motion_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]],
-                                     num_frames or _video_frames())
+                                     num_frames or _video_frames(), _shape(image_tokenizer, said))
     except Exception as exc:
         # a picture / sound / clip that cannot be made is never the whole answer to a message: the words come instead
         print(f"generate_any: the model chose media but it failed ({type(exc).__name__}: {str(exc)[:120]}); answering in words", flush=True)
