@@ -1107,7 +1107,14 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
   }
   if (update.callback_query) {
     const cqData = String(update.callback_query.data || "");
-    if (cqData.startsWith("shamok|") || cqData.startsWith("shamno|")) {
+    if (cqData.startsWith("qlmok|") || cqData.startsWith("qlmno|")) {                 // Qalam's own approval: its code runs it and goes on
+      const cq = update.callback_query;
+      const [kind, id] = cqData.split("|");
+      const chatId = Number(cq.message?.chat?.id);
+      await bot.api.answerCallbackQuery(cq.id).catch(() => null);
+      const { qalamHandleApproval } = await import("@/lib/qalamRun");
+      await qalamHandleApproval(bot, { chatId, kind, id: id || "" }, (text) => bot.api.editMessageText(chatId, cq.message!.message_id, text.slice(0, 3500)).catch(() => null));
+    } else if (cqData.startsWith("shamok|") || cqData.startsWith("shamno|")) {
       await handleShamCallback(bot, update.callback_query);
     } else if (cqData.startsWith("nova_plan|")) {
       await handleNovaPlanCallback(bot, update.callback_query);
