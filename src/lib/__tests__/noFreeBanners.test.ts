@@ -16,6 +16,19 @@ describe("a banner never goes live paid by a button (found 2026-12-22)", () => {
     expect(src).toContain('"none"');
     expect(src).toContain("checkSiteAdUsdt");
   });
+  it("tracks each banner funnel transition from an order through verified payment and first activation", () => {
+    const create = rd("../../app/api/ads/create/route.ts");
+    const pay = rd("../../app/api/ads/pay/route.ts");
+    const siteAds = rd("../siteAds.ts");
+
+    expect(create).toContain('recordSiteAdConversion("banner_order_created")');
+    expect(pay).toContain('recordSiteAdConversion("banner_payment_started")');
+    expect(pay).toContain('recordSiteAdConversion("banner_payment_instructions_shown")');
+    expect(siteAds).toContain('recordSiteAdConversion("banner_payment_confirmed")');
+    expect(siteAds).toContain('recordSiteAdConversion("banner_ad_activated")');
+    expect(siteAds).toContain('where: { reservationCode: code, paymentStatus: "PAID", startsAt: null }');
+    expect(siteAds).toContain('if (moved.count === 1) await recordSiteAdConversion("banner_payment_confirmed")');
+  });
   it("a manual «confirm paid» needs an on-chain proof, replay-protected; the owner's own ads use a separate free activation that is not revenue", () => {
     const src = rd("../../app/api/admin/ads/route.ts");
     const i = src.indexOf('action === "confirm_paid"');
