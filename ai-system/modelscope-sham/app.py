@@ -1043,7 +1043,9 @@ def _sham1_can(ability: str) -> bool:
     if not current and STATE["phase"] == "ready" and not _EXAM["running"] and os.environ.get("SHAM_SELF_EXAM", "1") != "0":
         _EXAM["running"] = True
         threading.Thread(target=_sham1_examine, args=(_weights_id(),), daemon=True).start()
-    ok = current and sham_one_exam.passed(_EXAM["result"].get(ability))
+    import sham_one_think
+    judge = sham_one_think.passed if ability == "think" else sham_one_exam.passed
+    ok = current and judge(_EXAM["result"].get(ability))
     memory = _memory()
     if memory is not None:
         memory.HISTORY_PASSED = current and sham_one_exam.passed(_EXAM["result"].get("history"))
@@ -1093,6 +1095,8 @@ def _sham1_examine(weights: str) -> None:
         result["agent"] = sham_one_exam.agent(
             lambda q, steps: sham_one_agent.step(write, tok.encode, q, steps, sham_one_exam.TOOLS),
             lambda session, name, args: sham_embedded_tools.run_call({"name": name, "arguments": args}, session), read)
+        import sham_one_think
+        result["think"] = sham_one_think.exam(lambda q, temperature: write(_solve_ids(tok, q), temperature), sham_one_think.problems())
         import sham_grounded
         result["grounded"] = sham_one_exam.grounded(lambda q, passages: write(sham_grounded.prompt_ids(tok.encode, q, passages)))
         memory = _memory()
@@ -1635,6 +1639,48 @@ def ask_web(question: str, max_new_tokens: float = 60) -> str:
     return json.dumps(res, ensure_ascii=False)
 
 
+def _solve_ids(tok, question: str) -> list[int]:
+    """A question in the layout of Sham 1's worked solutions (the one its reasoning training builds), ready for the answer."""
+    from model import SpecialTokens
+    from sham_chat import SHAM_TURN, USER_TURN
+    return [SpecialTokens.BOS, USER_TURN, *[int(t) for t in tok.encode(question)][:192], SHAM_TURN]
+
+
+def _think_together(question: str, out: str) -> str:
+    """An answer that ends in a result is checked by Sham 1's children (sham_one_think.py), when these weights do better that way. Anything else: unchanged."""
+    try:
+        if _V2 or STATE["phase"] != "ready":
+            return out
+        import sham_one_think
+        obj = json.loads(out)
+        first = str(obj.get("text") or "")
+        question = str(question or "").split("\n")[-1].strip()
+        if obj.get("type") != "text" or not question or sham_one_think.final(first) is None or not _sham1_can("think"):
+            return out
+        import serve
+        import torch
+        from generate import generate_tokens_iter
+        from model import SpecialTokens
+        tok = serve._state["text_tokenizer"]
+        ids = _solve_ids(tok, question)
+
+        def write(temperature: float) -> str:
+            with _SLOTS.take() as (model, _primary):
+                if model is None:
+                    return ""
+                made = [t for t in generate_tokens_iter(model, torch.tensor([ids], dtype=torch.long), 160, temperature=temperature, top_k=40,
+                                                        eos_id=SpecialTokens.EOS) if t != SpecialTokens.EOS and t < tok.vocab_size]
+            return tok.decode(made).strip()
+
+        better = sham_one_think.solve(first, write)
+        if better != first:
+            obj["text"] = better
+            return json.dumps(obj, ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001 - thinking more never loses the answer already written
+        print(f"think together failed ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+    return out
+
+
 def _answer_from_source(question: str, max_new_tokens: float) -> str | None:
     """A source first (its own bank, else the live web), when these weights passed the exam at reading one (sham_grounded.py). None = answer as before."""
     question = str(question or "").split("\n")[-1].strip()
@@ -1682,7 +1728,7 @@ def chat_auto(prompt: str, max_new_tokens: float = 60) -> str:
     elif route == "web":
         out = ask_web(arg, max_new_tokens)
     else:
-        out = _answer_from_source(arg or prompt, max_new_tokens) or generate_any(prompt, max_new_tokens)
+        out = _answer_from_source(arg or prompt, max_new_tokens) or _think_together(prompt, generate_any(prompt, max_new_tokens))
     try:
         obj = json.loads(out)
         obj["route"] = route
@@ -1775,7 +1821,7 @@ def chat_memory(prompt: str, max_new_tokens: float = 60, user_id: str = "", hist
     if res is None or (res.get("type") == "text" and not res.get("text")):
         return chat_auto(prompt, max_new_tokens)
     res["route"] = "memory"
-    return json.dumps(res, ensure_ascii=False)
+    return _think_together(prompt, json.dumps(res, ensure_ascii=False))
 
 
 def memory_forget(user_id: str) -> str:
