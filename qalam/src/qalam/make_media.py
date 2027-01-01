@@ -1,0 +1,71 @@
+"""What the model wrote in media codes, turned into a file by Qalam's own codecs: a picture (PNG), speech (WAV), a moving picture (GIF). The model decides what it makes
+(it writes IMG_BEGIN / AUD_BEGIN / MOT_BEGIN itself); this only decodes, and a stream that is not well formed makes no file."""
+from __future__ import annotations
+
+import io
+import wave
+
+import torch
+
+from .media import parse_audio, parse_image, parse_motion
+
+KINDS = (("image", "IMG_BEGIN", "IMG_END"), ("audio", "AUD_BEGIN", "AUD_END"), ("video", "MOT_BEGIN", "MOT_END"))
+
+
+def tokens(cfg, kinds) -> frozenset[int]:
+    """The ids a served model may write for the kinds that are open."""
+    sp = cfg.special_id
+    out: set[int] = set()
+    if "image" in kinds:
+        out |= set(range(cfg.image_base, cfg.audio_base)) | {sp("IMG_BEGIN"), sp("IMG_END"), sp("ROW_END")}
+    if "audio" in kinds:
+        out |= set(range(cfg.audio_base, cfg.motion_base)) | {sp("AUD_BEGIN"), sp("AUD_END"), sp("PAD")}
+    if "video" in kinds:
+        out |= set(range(cfg.motion_base, cfg.motion_base + cfg.motion_codes)) | {sp("MOT_BEGIN"), sp("MOT_END"), sp("ROW_END"), sp("FRAME_END")}
+    return frozenset(out)
+
+
+def segment(cfg, written: list[int]) -> tuple[str, list[int]] | None:
+    """The first whole media stream in what was written."""
+    for kind, begin, end in KINDS:
+        b, e = cfg.special_id(begin), cfg.special_id(end)
+        if b in written and e in written[written.index(b):]:
+            i = written.index(b)
+            return kind, written[i:written.index(e, i) + 1]
+    return None
+
+
+def _png(picture: torch.Tensor):
+    from PIL import Image
+    t = ((picture.clamp(-1, 1) + 1) * 127.5).round().to(torch.uint8).permute(1, 2, 0)
+    return Image.frombytes("RGB", (t.shape[1], t.shape[0]), bytes(t.flatten().tolist()))
+
+
+def render(cfg, kind: str, ids: list[int], codec, first_codes: torch.Tensor | None = None) -> tuple[str, bytes] | None:
+    """`codec(name)` -> Qalam's pinned image / audio / motion codec. A video moves a picture: `first_codes` is that picture's code grid."""
+    try:
+        buf = io.BytesIO()
+        with torch.no_grad():
+            if kind == "image":
+                _png(codec("image").decode(parse_image(cfg, torch.tensor(ids)).unsqueeze(0))[0]).save(buf, "PNG")
+                return "qalam.png", buf.getvalue()
+            if kind == "audio":
+                books = cfg.audio_books
+                frames = (len(ids) - 2) // books - (books - 1)
+                sound = codec("audio").decode(parse_audio(cfg, torch.tensor(ids), books, frames).unsqueeze(0))[0]
+                with wave.open(buf, "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(cfg.audio_sample_rate)
+                    w.writeframes(bytes((sound.clamp(-1, 1) * 32767).to(torch.int16).numpy().tobytes()))
+                return "qalam.wav", buf.getvalue()
+            if first_codes is None:
+                return None
+            first = codec("image").decode(first_codes.unsqueeze(0))
+            steps = parse_motion(cfg, torch.tensor(ids))
+            frames = codec("motion").decode(first, steps[0].unsqueeze(0))[0]
+            pictures = [_png(f) for f in frames]
+            pictures[0].save(buf, "GIF", save_all=True, append_images=pictures[1:], duration=100, loop=0)
+            return "qalam.gif", buf.getvalue()
+    except (ValueError, IndexError, RuntimeError):
+        return None

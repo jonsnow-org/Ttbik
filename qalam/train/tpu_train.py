@@ -208,6 +208,12 @@ def fetch_state(dst: Path) -> None:
         with urllib.request.urlopen(req, timeout=600) as r, open(dst / (name + ".part"), "wb") as f:
             shutil.copyfileobj(r, f, 1 << 20)
         os.replace(dst / (name + ".part"), dst / name)
+    for name in ("image_codec_pinned.pt", "audio_codec_pinned.pt", "motion_codec_pinned.pt"):        # only once a round has pinned them
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"{RELEASE}/{name}", headers={"User-Agent": "qalam-tpu"}), timeout=600) as r, open(dst / name, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+        except OSError:
+            (dst / name).unlink(missing_ok=True)
     say("live state downloaded: " + ", ".join(f"{p.name} {p.stat().st_size:,} B" for p in sorted(dst.iterdir())))
 
 
@@ -420,8 +426,12 @@ def main() -> int:
     rounds = prepare_round_counter(src, STATE)
     say(f"live weights step {start_step:,} ({parent[:12]}), architecture {config_hash(live.cfg)}, tokenizer {tok_sha[:12]}; GitHub rounds so far {rounds}, data window +{AHEAD}")
     shutil.copy2(src / "tokenizer.json", STATE / "tokenizer.json")
+    for pin in src.glob("*_codec_pinned.pt"):
+        shutil.copy2(pin, STATE / pin.name)
     torch.set_num_threads(max(1, (os.cpu_count() or 4) - 2))
     domains = si.build_domains(tok, live.cfg)
+    si.add_vision(tok, live.cfg, domains, rounds)          # the media paths too (they were trained on the CPU round only): the pinned codecs come with the live state
+    si.add_media(tok, live.cfg, domains, rounds)
     for d, v in domains.items():                                           # the ids are checked here, once, on the CPU (the TPU twin skips the per-step check)
         for k in ("train", "held"):
             ids = v[k]["ids"]

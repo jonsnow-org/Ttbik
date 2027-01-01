@@ -54,7 +54,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install numpy pyyaml "tokenizers<1" pytest pillow kaggle
+          pip install numpy pyyaml "tokenizers<1" pytest pillow kaggle opencv-python-headless
 
       - name: The image codec's latest weights (for the vision rows; absent = a round without them)
         continue-on-error: true
@@ -66,6 +66,7 @@ jobs:
         run: |
           kaggle datasets download jonsnowjonsnow/qalam-image-codec-weights --unzip -p /tmp/qalam_codec && ls -la /tmp/qalam_codec || echo "no image codec yet"
           kaggle datasets download jonsnowjonsnow/qalam-audio-codec --unzip -p /tmp/qalam_audio_codec && ls -la /tmp/qalam_audio_codec || echo "no audio codec yet"
+          kaggle datasets download jonsnowjonsnow/qalam-motion-codec --unzip -p /tmp/qalam_motion_codec && ls -la /tmp/qalam_motion_codec || echo "no motion codec yet"
           kaggle datasets download jonsnowjonsnow/qalam-tpu-copy --unzip -p /tmp/qalam_tpu_copy && ls -la /tmp/qalam_tpu_copy || echo "no TPU copy yet"
           kaggle datasets download jonsnowjonsnow/qalam-gpu-copy --unzip -p /tmp/qalam_gpu_copy && ls -la /tmp/qalam_gpu_copy || echo "no GPU copy yet"
 
@@ -109,6 +110,7 @@ jobs:
           QALAM_MICRO: "4"                          # the batch is computed 4 rows at a time: the full size fits the runner's memory (selfimprove.backward_in_parts)
           MALLOC_CONF: background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0
           QALAM_CODEC_DIR: /tmp/qalam_codec
+          QALAM_MOTION_CODEC_DIR: /tmp/qalam_motion_codec
           QALAM_AUDIO_CODEC_DIR: /tmp/qalam_audio_codec
           QALAM_TPU_COPY_DIR: /tmp/qalam_tpu_copy,/tmp/qalam_gpu_copy
           QALAM_BUDGET_MIN: ${{ inputs.budget_min || '150' }}        # the full size spends about 50 minutes measuring before and again after
@@ -133,7 +135,7 @@ jobs:
           [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
           gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of Qalam (weights, tokenizer, progress, ledger). Written by .github/workflows/qalam-selfimprove.yml; never edit by hand."
           cd /tmp/qalam_state
-          for f in tpu_seen.json audio_codec_pinned.pt ckpt_small.pt frozen_held.json image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
+          for f in tpu_seen.json audio_codec_pinned.pt motion_codec_pinned.pt ckpt_small.pt frozen_held.json image_codec_pinned.pt ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json selfimprove_ledger.jsonl; do [ -f "$f" ] || continue; for t in 1 2 3 4; do gh release upload qalam-state "$f" --clobber && break; [ $t = 4 ] && exit 1; sleep $((t * 30)); done; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
 
       - name: Backup the state as a run artifact

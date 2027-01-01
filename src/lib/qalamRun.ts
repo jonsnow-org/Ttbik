@@ -74,7 +74,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     const { shamSavePending, shamConfirmText } = await import("@/lib/shamExec");
     confirm = { id: await shamSavePending(a.chatId, call as never, sdb(db) as never), text: shamConfirmText(call as never, "قلم") };
   }
-  const text = confirm ? confirm.text : r.ok ? (r.reply.trim() || "(قلم لم يُخرج كلمات)") : qalamFailureText(r);
+  const text = confirm ? confirm.text : r.ok ? (r.reply.trim() || (r.files ? "هذا ما صنعه قلم:" : "(قلم لم يُخرج كلمات)")) : qalamFailureText(r);
   try {
     if (r.ok) {
       await taskEvent(a.runId, "text", text, tdb(db));
