@@ -12,6 +12,11 @@ test("publish log distinguishes a confirmed Telegram post from quiet-hours and d
   const { classifyPostLog } = await import("./run.mjs");
   assert.deepEqual(classifyPostLog("POST_CONFIRMED"), { postOutcome: "posted" });
   assert.deepEqual(classifyPostLog("POST_SKIPPED: quiet-hours"), { postOutcome: "skipped", postReason: "quiet-hours" });
+  assert.deepEqual(classifyPostLog("POST_SKIPPED: too-soon", 3), {
+    postOutcome: "recent-post",
+    postReason: "publisher cooldown confirms a previous successful Telegram send",
+    postProofWindowHours: 3,
+  });
   assert.deepEqual(classifyPostLog("DRY_RUN_ONLY"), { postOutcome: "dry-run", postReason: "dry-run" });
   assert.deepEqual(classifyPostLog("HTTP 200 but no publish marker"), { postOutcome: "unknown" });
 });
@@ -23,6 +28,46 @@ test("green channel workflow skipped during quiet hours is not counted as a publ
   assert.equal(check.level, "fail");
   assert.match(check.detail, /quiet-hours/);
   assert.match(check.detail, /no confirmed post/);
+});
+
+test("a too-soon result proves a prior successful send inside the publisher cooldown", () => {
+  const recent = {
+    ...run("success", 0.2),
+    postOutcome: "recent-post",
+    postReason: "publisher cooldown confirms a previous successful Telegram send",
+    postProofWindowHours: 1.5,
+  };
+  const check = evaluate({ workflows: [{ def: channelPostDef, runs: [recent] }] }, NOW)
+    .find((item) => item.name === "Workflow: Channel posts");
+  assert.equal(check.level, "ok");
+  assert.match(check.detail, /publisher cooldown confirms a prior successful Telegram send/);
+  assert.match(check.detail, /conservative maximum age 2h/);
+});
+
+test("cooldown evidence uses the whole cooldown window when calculating post freshness", () => {
+  const recent = {
+    ...run("success", 11),
+    postOutcome: "recent-post",
+    postReason: "publisher cooldown confirms a previous successful Telegram send",
+    postProofWindowHours: 3,
+  };
+  const check = evaluate({ workflows: [{ def: ["coins-channel-post.yml", "Coins channel posts", 30], runs: [recent] }] }, NOW)
+    .find((item) => item.name === "Workflow: Coins channel posts");
+  assert.equal(check.level, "ok");
+  assert.match(check.detail, /conservative maximum age 14h/);
+
+  const tooOld = { ...recent, updated_at: new Date(NOW - 28 * 3600_000).toISOString() };
+  const stale = evaluate({ workflows: [{ def: ["coins-channel-post.yml", "Coins channel posts", 30], runs: [tooOld] }] }, NOW)
+    .find((item) => item.name === "Workflow: Coins channel posts");
+  assert.equal(stale.level, "fail");
+  assert.match(stale.detail, /no confirmed post for 31h/);
+});
+
+test("site-content health checks include the new service and advertiser funnels", () => {
+  const paths = SECTIONS["site-content"].site.map((entry) => entry[1]);
+  assert.ok(paths.includes("/business-services"));
+  assert.ok(paths.includes("/advertise"));
+  assert.ok(paths.includes("/advertise/banner"));
 });
 
 test("a newer quiet-hours skip warns while retaining the age of the last confirmed post", () => {
