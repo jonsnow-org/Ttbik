@@ -80,3 +80,17 @@ jobs:
                       elif not isinstance(v, (list, dict)):
                           print("BOARD  ", k, v)
           PY
+      - name: Codecs (their ledgers are in their own datasets; no log of a running session can be read)
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          set +e
+          for ds in qalam-image-codec-weights qalam-audio-codec qalam-motion-codec; do
+            mkdir -p c_$ds
+            kaggle datasets download jonsnowjonsnow/$ds -f ledger.jsonl -p c_$ds --unzip -q >/dev/null 2>&1
+            if [ -f c_$ds/ledger.jsonl ]; then tail -3 c_$ds/ledger.jsonl | sed "s/^/CODEC $ds /" | cut -c1-600; else echo "CODEC $ds: no ledger yet"; fi
+          done
+          mkdir -p c_motion
+          kaggle datasets download jonsnowjonsnow/sham-video-corpus -f motion_tokenizer_progress.json -p c_motion --unzip -q >/dev/null 2>&1
+          if [ -f c_motion/motion_tokenizer_progress.json ]; then echo "SHAM motion $(head -c 900 c_motion/motion_tokenizer_progress.json)"; else echo "SHAM motion: no progress file"; fi
