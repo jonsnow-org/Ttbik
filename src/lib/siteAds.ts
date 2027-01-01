@@ -304,6 +304,7 @@ export async function checkSiteAdUsdt(code: string): Promise<{ paid: boolean }> 
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { adStatus: "PENDING_APPROVAL" } }).catch(() => null);
     await creditBanner(code).catch(() => null);
     await logPayment("banner", code, ad.totalPrice, "usdt_chain", hash);
+    await recordSiteAdConversion("banner_payment_confirmed");
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
     const auto = await autoReviewSiteAd(code).catch(() => "manual" as const);
     if (auto === "manual" || auto === "skipped") await notifyAdmin(`💵 دُفع إعلان ${code} تلقائياً بـ USDT TRC20 (${hash.slice(0, 16)})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);
