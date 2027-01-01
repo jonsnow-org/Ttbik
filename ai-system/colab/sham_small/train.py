@@ -37,6 +37,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import torch
+
+from sham_cpu_precision import cpu_bf16
 import torch.nn as nn
 
 from checkpoint import load_checkpoint, save_checkpoint
@@ -230,6 +232,10 @@ def train(
     amp_dtype = torch.bfloat16 if (use_amp and torch.cuda.get_device_capability()[0] >= 8) else torch.float16
     use_scaler = use_amp and amp_dtype == torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
+    half_cpu = device == "cpu" and cpu_bf16()          # hardware bf16 on the processor: the forward pass only; weights and optimizer stay fp32
+    if half_cpu:
+        use_amp, amp_dtype = True, torch.bfloat16
+        print("CPU bf16 training: on", flush=True)
 
     # A batch with a token id outside the embedding table used to kill a multi-hour session with «IndexError: index out of range in self» (Kaggle notebook «محادثة+مرمزات», versions
     # 179-198: every run since 2026-11-24 failed after 2-6 hours, once at step 84,760 of 85,278, and nothing was published). One malformed example must cost one batch, not the session:
@@ -260,7 +266,7 @@ def train(
             if skipped_bad_ids <= 5 or skipped_bad_ids % 100 == 0:
                 print(f"  ⚠ batch skipped: token id {int(input_ids.max())} / {int(input_ids.min())} outside the embedding table ({id_limit}); skipped so far: {skipped_bad_ids}", flush=True)
             continue
-        with torch.autocast(device_type="cuda", dtype=amp_dtype, enabled=use_amp):
+        with torch.autocast(device_type="cpu" if half_cpu else "cuda", dtype=amp_dtype, enabled=use_amp):
             _, loss = model(input_ids, labels=labels)
         scaled_loss = loss / cfg.grad_accum_steps
         if use_scaler:
