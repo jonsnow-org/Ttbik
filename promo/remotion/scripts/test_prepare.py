@@ -474,6 +474,9 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(services["channel"], "general")
         self.assertEqual(banner["lang"], "ar")
         self.assertEqual(services["lang"], "ar")
+        for episode in (banner, services):
+            self.assertIsNone(re.search(r"[A-Za-z]", episode["kicker"]))
+            self.assertIsNone(re.search(r"[A-Za-z]", episode["say"]))
 
         repo_root = Path(__file__).resolve().parents[3]
         banner_page = repo_root / "src/app/advertise/banner/page.tsx"
