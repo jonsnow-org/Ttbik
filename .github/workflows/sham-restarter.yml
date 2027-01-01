@@ -95,7 +95,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           QALAM_PAUSE: ${{ vars.QALAM_PAUSE }}
         run: |
-          for wf in qalam-selfimprove.yml evolve-push.yml sham-site-reading.yml; do
+          for wf in qalam-selfimprove.yml evolve-push.yml sham-site-reading.yml sham1-line-mirror.yml; do
             [ "$wf" = qalam-selfimprove.yml ] && [ "${QALAM_PAUSE:-}" = "1" ] && { echo "$wf: paused (QALAM_PAUSE=1)"; continue; }
             active=0
             for st in queued in_progress; do
@@ -103,7 +103,7 @@ jobs:
             done
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=1" --jq '.workflow_runs[0].created_at // ""' 2>/dev/null || echo "")
             age=999999; [ -n "$last" ] && age=$(( $(date +%s) - $(date -d "$last" +%s) ))
-            if [ "$active" -gt 0 ]; then echo "$wf: a round is active"; elif [ "$age" -lt 21600 ]; then echo "$wf: last round ${age}s ago, not due"; else
+            if [ "$active" -gt 0 ]; then echo "$wf: a round is active"; elif [ "$age" -lt "$([ "$wf" = sham1-line-mirror.yml ] && echo 3600 || echo 21600)" ]; then echo "$wf: last round ${age}s ago, not due"; else
               inputs=(); [ "$wf" = evolve-push.yml ] && inputs=(-f "inputs[model]=sham_pro")
               gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" -f ref=claude/free-services-marketplace-h6rwk2 "${inputs[@]}" && echo "$wf: started"
             fi
