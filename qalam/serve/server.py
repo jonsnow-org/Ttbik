@@ -110,6 +110,7 @@ class Engine:
         self.tok = None
         self.side: dict = {}
         self.exam: dict = {}
+        self.codecs: dict = {}
         self.examines = False                     # main() turns it on: a served process examines itself
         self.examining = False
         self.last_published = 0.0
@@ -209,6 +210,22 @@ class Engine:
             finally:
                 self.lock.release()
 
+    def codec(self, name: str):
+        """Qalam's pinned image / audio / motion codec, as the training published it (never replaced: a code's meaning does not move under the model)."""
+        if name not in self.codecs:
+            import importlib  # noqa: PLC0415
+
+            import torch  # noqa: PLC0415
+            pin = STATE / f"{name}_codec_pinned.pt"
+            if not pin.exists():
+                STATE.mkdir(parents=True, exist_ok=True)
+                self._download(pin.name, pin)
+            blob = torch.load(pin, map_location="cpu", weights_only=True)
+            codec = getattr(importlib.import_module(f"qalam.{name}_codec"), f"{name.title()}Codec")(**blob["args"])
+            codec.load_state_dict(blob["model"])
+            self.codecs[name] = codec.eval()
+        return self.codecs[name]
+
     def see(self, cfg, image_b64: str, examining: bool = False) -> list[int]:
         """A user's picture as Qalam's own picture codes, laid out as its vision training shows them (short side 176, centre 128x128, the pinned codec).
         Off until its own exam of these weights passes (or QALAM_VISION=1): an untrained eye would only invent what it sees."""
@@ -217,15 +234,8 @@ class Engine:
         import base64, io  # noqa: PLC0415, E401
         import torch  # noqa: PLC0415
         from PIL import Image  # noqa: PLC0415
-        from qalam.image_codec import ImageCodec  # noqa: PLC0415
         from qalam.media import image_layout  # noqa: PLC0415
-        pin = STATE / "image_codec_pinned.pt"                          # the SAME codec the training rows were written with; never replaced
-        if not pin.exists():
-            self._download("image_codec_pinned.pt", pin)
-        blob = torch.load(pin, map_location="cpu", weights_only=True)
-        codec = ImageCodec(**blob["args"])
-        codec.load_state_dict(blob["model"])
-        codec.eval()
+        codec = self.codec("image")
         im = Image.open(io.BytesIO(base64.b64decode(image_b64.split(",")[-1]))).convert("RGB")
         k = 176 / min(im.size)
         im = im.resize((max(176, round(im.width * k)), max(176, round(im.height * k))), Image.BICUBIC)
@@ -234,21 +244,15 @@ class Engine:
         codes = codec.encode(t.float().unsqueeze(0) / 127.5 - 1.0)[0]
         return image_layout(cfg, codes).ids.tolist()
 
-    def hear(self, cfg, audio_b64: str) -> list[int]:
+    def hear(self, cfg, audio_b64: str, examining: bool = False) -> list[int]:
         """A user's recording as Qalam's own sound codes (at most 4 s, the pinned audio codec), laid out as its training shows them. Off until QALAM_HEARING=1."""
-        if os.environ.get("QALAM_HEARING") != "1":
+        if not examining and os.environ.get("QALAM_HEARING") != "1" and not self.can("hearing"):
             raise ValueError(NO_HEARING)
         import base64, subprocess  # noqa: PLC0415, E401
         import torch  # noqa: PLC0415
-        from qalam.audio_codec import HOP, RATE, AudioCodec  # noqa: PLC0415
+        from qalam.audio_codec import HOP, RATE  # noqa: PLC0415
         from qalam.media import audio_layout  # noqa: PLC0415
-        pin = STATE / "audio_codec_pinned.pt"
-        if not pin.exists():
-            self._download("audio_codec_pinned.pt", pin)
-        blob = torch.load(pin, map_location="cpu", weights_only=True)
-        codec = AudioCodec(**blob["args"])
-        codec.load_state_dict(blob["model"])
-        codec.eval()
+        codec = self.codec("audio")
         done = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-t", "4", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"],
                               input=base64.b64decode(audio_b64.split(",")[-1]), capture_output=True, timeout=60)
         n = len(done.stdout) // 2 // HOP * HOP
@@ -288,7 +292,11 @@ class Engine:
         noted = (MEMORY_TOOLS - offered - mine) if notes else frozenset()      # a caller that keeps no memory of its own leaves it to the model
         home = workspace or (notes / "files" if notes else None)           # where this person's files live
         files = (frozenset(n for n, s in tools.REGISTRY.items() if s.group == "files") - PROGRAM_TOOLS | BUILD_TOOLS) - offered if home and full else frozenset()
-        allowed = team.agent_tokens(cfg, SAFE_TOOLS | mine | noted | offered | files)
+        from qalam import make_media  # noqa: PLC0415
+        kinds = {kind for ability, kind in (("draw", "image"), ("speech", "audio"), ("video", "video")) if self.can(ability)}
+        allowed = sorted({*team.agent_tokens(cfg, SAFE_TOOLS | mine | noted | offered | files), *make_media.tokens(cfg, kinds)})
+        if kinds:
+            max_new = max(max_new, 460)                 # a picture is 74 tokens, two seconds of speech about 220
 
         def gen(stream: list[int], n: int, *_allowed) -> list[int]:
             live[0] = stream
@@ -326,7 +334,7 @@ class Engine:
             else:                             # the result of the call handed out last time, in the loop's own layout (agent.py)
                 prompt = list(resume["stream"]) + [sp("RESULT_BEGIN")] + tok.encode(tools.shape_result(resume["result"])) + [sp("OK") if resume["ok"] else sp("FAIL"), sp("RESULT_END")]
             try:
-                steps, _ = agent_mod.run_agent(cfg, gen, tok.decode, tok.encode, prompt, execute,
+                steps, stream = agent_mod.run_agent(cfg, gen, tok.decode, tok.encode, prompt, execute,
                                                lambda kind, body: body.split()[:1] == ["delegate"] or (kind == "tool" and body.split()[0] in offered | mine | files),
                                                max_steps=4, max_new=max_new, loaded=set(groups))
             except _Handed as call:
@@ -334,6 +342,16 @@ class Engine:
                 return "", written[0], [call.name], {"call": {"name": call.name, "args": call.arguments}, "stream": list(live[0])[-MAX_STATE:]}
             if home:
                 _collect(rt.ws.root, before, made)
+            found = make_media.segment(cfg, stream[len(prompt):]) if kinds else None           # what it drew, said or moved, as a file
+            if found and found[0] in kinds and made is not None:
+                asked = make_media.segment(cfg, prompt)                                       # a video moves the picture the person sent
+                first = None
+                if found[0] == "video" and asked and asked[0] == "image":
+                    from qalam.media import parse_image  # noqa: PLC0415
+                    first = parse_image(cfg, torch.tensor(asked[1]))
+                out = make_media.render(cfg, found[0], found[1], self.codec, first)
+                if out:
+                    made.append({"name": out[0], "b64": base64.b64encode(out[1]).decode()})
         answers = [s.text for s in steps if s.kind == "answer"]
         used = [s.text.split()[0] for s in steps if s.kind == "tool" and s.text.split()]
         reply = answers[-1] if answers else (steps[-2].result if len(steps) > 1 else "")
@@ -489,10 +507,24 @@ class Engine:
                                       allowed=self._agent_ids(model), stop_id={sp("EOS"), sp("CMD_END"), sp("TOOL_END")}).reshape(-1).tolist()
 
             result["agent"] = agent_exam.run(model, tok.encode, tok.decode, generate=generate, need=self_exam.NEED)
-            try:
-                result["sight"] = self_exam.sight(model, tok.encode, tok.decode, lambda cfg, image: self.see(cfg, image, examining=True))
-            except Exception as exc:  # noqa: BLE001 - no picture codec here: sight stays closed
-                result["sight_error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
+            see = lambda cfg, image: self.see(cfg, image, examining=True)                  # noqa: E731
+            hear = lambda cfg, sound: self.hear(cfg, sound, examining=True)                # noqa: E731
+
+            def recordings():
+                import media_rows  # noqa: PLC0415
+                return [x for x in media_rows.spoken(80, 0) if media_rows.held(x[0])][:6]
+            # each on its own: a codec that is not published yet keeps only its own ability closed
+            for name, run in (("sight", lambda: self_exam.sight(model, tok.encode, tok.decode, see)),
+                              ("draw", lambda: self_exam.draw(model, tok.encode, self.codec)),
+                              ("video", lambda: self_exam.video(model, tok.encode, self.codec, see) if self_exam.passed(result.get("draw")) else None),
+                              ("hearing", lambda: self.codec("audio") and self_exam.hearing(model, tok.encode, tok.decode, recordings(), hear)),
+                              ("speech", lambda: self_exam.speech(model, tok.encode, tok.decode, self.codec, hear) if self_exam.passed(result.get("hearing")) else None)):
+                try:
+                    got = run()
+                    if got is not None:
+                        result[name] = got
+                except Exception as exc:  # noqa: BLE001
+                    result[name + "_error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
             self.exam = result
             STATE.mkdir(parents=True, exist_ok=True)
             (STATE / "exam.json").write_text(json.dumps(result), encoding="utf-8")
@@ -530,7 +562,7 @@ class Engine:
         return {"ok": True, "model": "qalam", "phase": "busy" if self.active >= SLOTS and self.phase != "loading" else self.phase, "loaded": loaded, "step": self.side.get("step") if loaded else None,
                 "sha": str(self.side.get("sha256", ""))[:12] if loaded else None, "error": self.error or None, "idle_unload_s": IDLE_S, "key_set": bool(expected_key()),
                 # several answers in ONE pass: max_together shows whether requests really met on this server
-                "can": {a: self.can(a) for a in ("agent", "sight")} if loaded else None, "exam": self.exam or None,
+                "can": {a: self.can(a) for a in ("agent", "sight", "hearing", "draw", "speech", "video")} if loaded else None, "exam": self.exam or None,
                 "batch": dict(self.batcher.stats) if self.batcher else None, "threads": THREADS, "cpus": os.cpu_count()}
 
 

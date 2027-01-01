@@ -227,9 +227,53 @@ def add_vision(tok, cfg, domains: dict, step: int) -> None:
         domains["chat"]["train"] = {k: torch.cat([v, rows[k]]) for k, v in domains["chat"]["train"].items()}
         if held:
             domains["vision"] = {"held": pack(cfg, [x[0] for x in held], SEQ, loss_masks=[x[1] for x in held])}
+        import media_rows  # noqa: PLC0415 - drawing: the same pictures the other way round
+        _join(cfg, domains, "draw", media_rows.draw_rows(cfg, tok.encode, train[::3]), media_rows.draw_rows(cfg, tok.encode, held))
         say(f"vision: {len(train)} picture rows ({why}), {len(held)} held out")
     except Exception as exc:  # noqa: BLE001 - a download that failed costs this round its pictures, not the round
         say(f"vision: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+
+
+def _join(cfg, domains: dict, name: str, train: list, held: list) -> None:
+    """Media rows train along the chat path; their held-out rows are measured under their own name."""
+    if train:
+        rows = pack(cfg, [x[0] for x in train], SEQ, loss_masks=[x[1] for x in train])
+        domains["chat"]["train"] = {k: torch.cat([v, rows[k]]) for k, v in domains["chat"]["train"].items()}
+    if held:
+        domains[name] = {"held": pack(cfg, [x[0] for x in held], SEQ, loss_masks=[x[1] for x in held])}
+    say(f"{name}: {len(train)} rows, {len(held)} held out")
+
+
+def add_media(tok, cfg, domains: dict, step: int) -> None:
+    """Hearing, speaking and moving a picture (media_rows.py), each from the round its codec is good enough; a failure costs the round that path only."""
+    if SIZE == "tiny" or os.environ.get("QALAM_MEDIA", "1").strip() == "0":
+        return
+    import media_rows  # noqa: PLC0415
+    import vision_data  # noqa: PLC0415
+
+    def source(var: str):
+        v = os.environ.get(var, "").strip()
+        return Path(v) if v else None
+    try:
+        ear, why = vision_data.pinned_audio(STATE, source("QALAM_AUDIO_CODEC_DIR"))
+        if ear is None:
+            say(f"hearing and speech: off ({why})")
+        else:
+            rows = media_rows.sound_rows(cfg, tok.encode, ear, media_rows.spoken(240, step), SEQ)
+            for name, r in rows.items():
+                _join(cfg, domains, name, r["train"], r["held"])
+    except Exception as exc:  # noqa: BLE001
+        say(f"hearing and speech: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+    try:
+        eye, why_eye = vision_data.pinned_codec(STATE, source("QALAM_CODEC_DIR"))
+        mover, why = media_rows.pinned_motion(STATE, source("QALAM_MOTION_CODEC_DIR"))
+        if eye is None or mover is None:
+            say(f"motion: off ({why_eye if eye is None else why})")
+        else:
+            rows = media_rows.motion_rows(cfg, tok.encode, eye, mover, media_rows.films_clips(step)[:200], SEQ)
+            _join(cfg, domains, "motion", rows["train"], rows["held"])
+    except Exception as exc:  # noqa: BLE001
+        say(f"motion: skipped ({type(exc).__name__}: {str(exc)[:160]})")
 
 
 def grow_state(ckpt: Path, cfg) -> bool:
@@ -519,6 +563,9 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     after = {d: mean_loss(trained, domains[d]["held"]) for d in before}
     if "vision" in domains:
         say(f"vision held-out loss {mean_loss(live, domains['vision']['held']):.3f} -> {mean_loss(trained, domains['vision']['held']):.3f}")
+    for name in ("draw", "hearing", "speech", "motion"):              # reported beside the gate: they are new paths, their first rounds must not refuse the others
+        if name in domains:
+            say(f"{name} held-out loss {mean_loss(live, domains[name]['held']):.3f} -> {mean_loss(trained, domains[name]['held']):.3f}")
     worse = grown(before, after)
     kept = n_steps > 0 and not worse
     start = step
@@ -608,6 +655,7 @@ def main() -> int:
     domains = build_domains(tok, cfg)
     slices, guards = make_slices(domains)
     add_vision(tok, cfg, domains, step)
+    add_media(tok, cfg, domains, step)
     add_lessons(tok, cfg, domains)
     live, step, parent = adopt_tpu(live, domains, cfg, step, parent, tok_sha)
     practise_round(live, cfg, tok, domains, step)
