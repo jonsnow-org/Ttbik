@@ -55,7 +55,11 @@ export async function POST(req: NextRequest) {
     const v = await checkTrc20Transfer(hash, usdtAddress(), ad.totalPrice).catch((e) => ({ status: "pending" as const, reason: String(e?.message || e).slice(0, 100) }));
     if (v.status !== "ok") return NextResponse.json({ error: `لم يُتحقق من الدفع على السلسلة: ${v.reason}` }, { status: 400 });
     if (!(await claimChainTx(hash, "banner", code))) return NextResponse.json({ error: "هذا الهاش استُعمل لطلب آخر." }, { status: 400 });
-    await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { paymentStatus: "PAID", adStatus: ad.adStatus === "PENDING_PAYMENT" ? "PENDING_APPROVAL" : ad.adStatus } });
+    const moved = await prisma.siteBannerAd.updateMany({
+      where: { reservationCode: code, paymentStatus: { not: "PAID" } },
+      data: { paymentStatus: "PAID", adStatus: ad.adStatus === "PENDING_PAYMENT" ? "PENDING_APPROVAL" : ad.adStatus },
+    });
+    if (moved.count !== 1) return NextResponse.json({ error: "تغيرت حالة الإعلان أثناء تأكيد الدفع. راجع سجل الدفع قبل إعادة المحاولة." }, { status: 409 });
     await creditBanner(code).catch(() => null);
     await logPayment("banner", code, ad.totalPrice, "usdt_chain", hash.toLowerCase().replace(/^0x/, ""));
     await recordSiteAdConversion("site_ad_payment_confirmed");
