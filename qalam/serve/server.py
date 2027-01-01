@@ -246,10 +246,11 @@ class Engine:
         sp = cfg.special_id
         try:
             with torch.no_grad():
-                frames = make_media.moved(cfg, ids, self.codec, self.codec("image").decode(first.unsqueeze(0))[0])
+                opening = self.codec("image").decode(first.unsqueeze(0))[0]
+                frames = make_media.moved(cfg, ids, self.codec, opening) if ids else [opening]
                 want = int(min(seconds, VIDEO_MAX_S) * make_media.FPS)
                 for _ in range(VIDEO_PASSES):
-                    if len(frames) > want:
+                    if len(frames) > max(want, 1):
                         break
                     seen = self.codec("image").encode(frames[-1].unsqueeze(0))[0]
                     more = model.generate(torch.tensor([[sp("USER")] + image_layout(cfg, seen).ids.tolist() + tok.encode("حرّك هذه الصورة.") + [sp("ASSISTANT")]]), 420,
@@ -260,8 +261,25 @@ class Engine:
                     frames += make_media.moved(cfg, found[1], self.codec, frames[-1])[1:]
         except (ValueError, IndexError, RuntimeError):
             return None
-        video = make_media.mp4(frames)
+        video = make_media.mp4(make_media.sharpen(frames, self.refiner())) if len(frames) > 1 else None
         return ("qalam.mp4", video) if video else None
+
+    def refiner(self):
+        """The picture refiner, if a round has published one (train/refiner_codec.py); None = pictures go out at the codec's own size."""
+        if "refiner" not in self.codecs:
+            import torch  # noqa: PLC0415
+
+            from qalam.refiner import Refiner  # noqa: PLC0415
+            pin = STATE / "image_refiner.pt"
+            try:
+                self._download(pin.name, pin)
+                blob = torch.load(pin, map_location="cpu", weights_only=True)
+                net = Refiner(**blob["args"])
+                net.load_state_dict(blob["model"])
+                self.codecs["refiner"] = net.eval()
+            except (OSError, KeyError, RuntimeError):
+                self.codecs["refiner"] = None          # not published yet: asked again after the next restart
+        return self.codecs["refiner"]
 
     def see(self, cfg, image_b64: str, examining: bool = False) -> list[int]:
         """A user's picture as Qalam's own picture codes, laid out as its vision training shows them (short side 176, centre 128x128, the pinned codec).
@@ -380,16 +398,19 @@ class Engine:
             if home:
                 _collect(rt.ws.root, before, made)
             found = make_media.segment(cfg, stream[len(prompt):]) if kinds else None           # what it drew, said or moved, as a file
-            if found and found[0] in kinds and made is not None:
+            if found and (found[0] in kinds or (found[0] == "clip" and "video" in kinds)) and made is not None:
                 asked = make_media.segment(cfg, prompt)                                       # a video moves the picture the person sent
                 first = None
                 if found[0] == "video" and asked and asked[0] == "image":
                     from qalam.media import parse_image  # noqa: PLC0415
                     first = parse_image(cfg, torch.tensor(asked[1]))
+                if found[0] == "clip":                                  # it drew the first picture itself: now the movement
+                    from qalam.media import parse_image  # noqa: PLC0415
+                    first, found = parse_image(cfg, torch.tensor(found[1])), ("video", [])
                 if found[0] == "video" and first is not None:
                     out = self._video(model, tok, found[1], first, _seconds(tok.decode([t for t in prompt if t < cfg.text_vocab])), gen_allowed=allowed)
                 else:
-                    out = make_media.render(cfg, found[0], found[1], self.codec, first)
+                    out = make_media.render(cfg, found[0], found[1], self.codec, first, self.refiner() if found[0] == "image" else None)
                 if out:
                     made.append({"name": out[0], "b64": base64.b64encode(out[1]).decode()})
         answers = [s.text for s in steps if s.kind == "answer"]
