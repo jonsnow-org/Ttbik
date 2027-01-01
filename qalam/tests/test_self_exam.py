@@ -46,3 +46,12 @@ def test_newly_published_weights_are_examined_without_a_message(monkeypatch, tmp
     monkeypatch.setattr(engine, "examine_if_new", lambda: loaded.append(2))
     assert engine.examine_published() and loaded == [1, 2]
     assert not engine.examine_published()               # not asked again within CHECK_S
+
+
+def test_the_drawing_exam_runs_on_a_real_model_with_its_picture_ids():
+    import torch
+    from qalam.model import Qalam
+    torch.manual_seed(0)
+    cfg = tiny_config()
+    r = self_exam.draw(Qalam(cfg), lambda t: [1, 2], lambda name: None)          # a set of allowed ids used to raise here
+    assert r["total"] == 6 and r["passed"] == 0
