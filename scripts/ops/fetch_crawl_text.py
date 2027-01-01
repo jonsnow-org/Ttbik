@@ -18,6 +18,18 @@ def names() -> list[str]:
     return sorted(x for x in refs if "/" in x and x.split("/", 1)[1].startswith("sham-crawl-") and x.endswith("corpus"))
 
 
+def pieces(doc: str, size: int = 2000) -> list[str]:
+    """One document, or, when it is very long, its parts cut at line ends: a corpus that does not separate documents with a blank line arrived as ONE document (01-01)."""
+    out, part = [], ""
+    for line in doc.splitlines():
+        if part and len(part) + len(line) > size:
+            out.append(part)
+            part = ""
+        part = f"{part}\n{line}" if part else line[:size * 2]
+    out.append(part)
+    return [p.strip() for p in out if p.strip()]
+
+
 def slice_of(root: Path, limit: int = MAX_BYTES, seed=None) -> list[str]:
     """Whole documents (blank line between them) from the text files under `root`, random files first, up to `limit` bytes."""
     files = sorted(root.rglob("*.txt"))
@@ -26,8 +38,7 @@ def slice_of(root: Path, limit: int = MAX_BYTES, seed=None) -> list[str]:
     for f in files:
         with f.open(encoding="utf-8", errors="ignore") as fh:
             for doc in fh.read(limit - used).split("\n\n"):
-                if doc.strip():
-                    docs.append(doc.strip())
+                docs += pieces(doc)
         used = sum(len(d.encode("utf-8")) for d in docs)
         if used >= limit - 200:
             break
