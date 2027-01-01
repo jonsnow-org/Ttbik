@@ -85,6 +85,15 @@ export async function GET(req: NextRequest) {
     else await step("computer_env", () => boxRaw(model, session, { action: "env" }));       // Sham 1's computer is inside its host: looked at, not driven, from here
     await step("browser_open", () => browserDo(model, session, { action: "open", url: "https://example.com" } as never));
     await step("desktop_status", () => desktopDo(model, session, { action: "status" } as never));
+    // the screen and its windows, really: started, looked at, closed again
+    await step("desktop_start", () => desktopDo(model, session, { action: "start" } as never));
+    await new Promise((r) => setTimeout(r, 12_000));
+    await step("desktop_frame", async () => {
+      const r = await desktopDo(model, session, { action: "frame" } as never);
+      const { image, frame, jpeg, png, data, ...rest } = r as Record<string, unknown>;     // the picture itself is never returned: only that there is one
+      return { ...rest, picture_bytes: String(image || frame || jpeg || png || data || "").length };
+    });
+    await step("desktop_stop", () => desktopDo(model, session, { action: "stop" } as never));
   }
   for (const [op, body] of ops) {
     if (only.length && !only.includes(op)) continue;
