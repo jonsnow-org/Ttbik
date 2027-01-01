@@ -211,7 +211,10 @@ export async function shamDeliver(s: ShamSurface, chatId: number, r: ShamAgentRe
   }
   if (r.kind === "confirm") {                           // a write to the user's repository: ask first, run only on the tap
     if (runId) { await ev(runId, "confirm", shamConfirmText(r.call)); await st(runId, "waiting"); }
-    const id = await shamSavePending(chatId, r.call);
+    // Sham 1 goes on with its task after the tap: what it had done travels with the pending call
+    const before = (r as { messages?: unknown[] }).messages;
+    const waiting = before ? { ...r.call, sham1: { botId: botId || "", runId: runId || `sham-${chatId}-${Date.now().toString(36)}`, request, messages: before, leg, mode: (shamModeCtx.getStore() || {}) as Record<string, unknown> } } : r.call;
+    const id = await shamSavePending(chatId, waiting);
     await s.drop();
     await s.confirm(shamConfirmText(r.call), id);
     return true;
@@ -445,6 +448,15 @@ export async function shamHandleApproval(a: ShamApprovalSurface, chatId: number,
   const ctx = await shamToolCtx(chatId);
   const out = await shamRunTool(call, ctx, true);
   await a.edit(`${out.startsWith("error") ? "⚠️" : "✅"} ${out}`);
+  const task = (call as { sham1?: Omit<ShamRun, "chatId" | "variant"> & { request: string } }).sham1;
+  if (!task) return;
+  const done = [...task.messages,
+    { role: "assistant", content: "", tool_calls: [{ id: call.id, type: "function", function: call.function }] },
+    { role: "tool", tool_call_id: call.id, content: out.slice(0, 1500) }];
+  const leg = task.leg + 1;
+  await shamSaveRun({ ...task, chatId, messages: done, leg, variant: "v1" });
+  const next = await shamKickNextLeg(task.botId, chatId, task.runId, leg);
+  if (!next.ok) await a.edit(`✅ ${out}\n\nنُفّذ، لكن تعذّر استئناف بقية المهمة. أعد إرسال طلبك إن بقي منه شيء.`);
 }
 
 /**
