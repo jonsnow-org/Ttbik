@@ -20,6 +20,14 @@ describe("isCronAuthorized", () => {
     expect(isCronAuthorized(req("Bearer "))).toBe(false);
     expect(isCronAuthorized(req("Bearer undefined"))).toBe(false);
   });
+
+  it("rejects query-string credentials and malformed or different-length headers", () => {
+    process.env.CRON_SECRET = "s3cret";
+    expect(isCronAuthorized(new Request("https://x/api/cron/y?secret=s3cret"))).toBe(false);
+    expect(isCronAuthorized(new Request("https://x/api/cron/y?secret=s3cret", { headers: { authorization: "Bearer wrong" } }))).toBe(false);
+    expect(isCronAuthorized(req("Bearer s3cret-extra"))).toBe(false);
+    expect(isCronAuthorized(req("bearer s3cret"))).toBe(false);
+  });
 });
 
 describe("routes that were public", () => {
