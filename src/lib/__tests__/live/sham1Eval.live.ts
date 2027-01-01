@@ -85,3 +85,16 @@ it("Sham 1 writes", async () => {
     }
   });
 });
+
+// The same question to Qalam alone, after clean turns and after broken ones: does its history help or scatter the answer (measured for Sham 1 on 01-01)?
+it("Qalam history", async () => {
+  await syncEndpointEnv();
+  const clean = [{ q: "مرحبا", a: "أهلاً وسهلاً! كيف أساعدك؟" }, { q: "من أنت؟", a: "أنا قلم، مساعد يتحدث العربية." }];
+  const broken = [{ q: "مرحبا", a: "المخرجات: olleh" }, { q: "كيف حالك", a: "لا تنسى أن تحترم منك شيئًا جديدًا؟" }];
+  for (const q of ["مرحبا كيف حالك", "من أنت؟", "ما عاصمة فرنسا؟", "ماهي عاصمة لبنان"]) {
+    for (const [name, history] of [["alone", undefined], ["clean", clean], ["broken", broken]] as const) {
+      const r = await qalamChat(q, { maxNew: 40, temperature: 0.3, history: history as any });
+      console.log(`S1EVAL | qab-${name} | ${q} | ${r.ok ? JSON.stringify(r.reply.replace(/\s+/g, " ").slice(0, 100)) + " | step " + r.step : "error " + r.status}`);
+    }
+  }
+});
