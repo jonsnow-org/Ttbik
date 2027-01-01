@@ -112,6 +112,7 @@ class Engine:
         self.exam: dict = {}
         self.examines = False                     # main() turns it on: a served process examines itself
         self.examining = False
+        self.last_published = 0.0
         try:
             self.exam = json.loads((STATE / "exam.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -502,6 +503,22 @@ class Engine:
         finally:
             self.examining = False
 
+    def examine_published(self) -> bool:
+        """Training just published new weights: they are loaded and examined without waiting for a message, so what passes is open when the first one comes."""
+        now = time.time()
+        if not self.examines or MINI or self.active or self.examining or now - self.last_published < CHECK_S:
+            return False
+        self.last_published = now
+        remote = json.loads(self._get("ckpt.pt.json", 20).decode("utf-8")).get("sha256")
+        if not remote or remote == self.exam.get("sha"):
+            return False
+        with self.lock:
+            self.last_check = 0.0
+            self.ensure()
+            self.last_used = time.time()
+        self.examine_if_new()
+        return True
+
     def _agent_ids(self, model):
         import agent_exam  # noqa: PLC0415
         from qalam import team  # noqa: PLC0415
@@ -616,9 +633,10 @@ class H(BaseHTTPRequestHandler):
 
 
 def _janitor() -> None:
-    while True:                                 # frees the model's memory after a quiet period; it never touches the network
+    while True:                                 # frees the model's memory after a quiet period; examines newly published weights
         time.sleep(60)
         try:
+            ENGINE.examine_published()
             ENGINE.run_due()
             ENGINE.drop_if_idle()
         except Exception:  # noqa: BLE001

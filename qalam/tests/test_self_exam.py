@@ -34,3 +34,15 @@ def test_a_model_that_cannot_pass_is_not_examined_to_the_end():
 
     r = agent_exam.run(model, lambda t: [1], lambda ids: "", generate=generate, need=self_exam.NEED)
     assert r["total"] == 20 and not self_exam.passed(r) and len(asked) <= 8
+
+
+def test_newly_published_weights_are_examined_without_a_message(monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "STATE", tmp_path)
+    engine = server.Engine()
+    engine.examines, engine.exam = True, {"sha": "old"}
+    loaded = []
+    monkeypatch.setattr(engine, "_get", lambda *a, **kw: b'{"sha256": "new"}')
+    monkeypatch.setattr(engine, "ensure", lambda: loaded.append(1))
+    monkeypatch.setattr(engine, "examine_if_new", lambda: loaded.append(2))
+    assert engine.examine_published() and loaded == [1, 2]
+    assert not engine.examine_published()               # not asked again within CHECK_S
