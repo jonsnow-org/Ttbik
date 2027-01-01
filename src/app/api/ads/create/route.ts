@@ -39,6 +39,6 @@ export async function POST(req: NextRequest) {
       adStatus: "PENDING_PAYMENT",
     },
   });
-  await recordSiteAdConversion("banner_order_created");
+  await recordSiteAdConversion("site_ad_order_created");
   return NextResponse.json({ code: ad.reservationCode, price: ad.totalPrice, days: ad.durationDays, kind });
 }
