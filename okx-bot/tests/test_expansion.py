@@ -152,7 +152,9 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         await engine._open(self.store, self.md, self.notes, self.store.user(1), REGISTRY["trend"], sig, False, [], 0.2,
                            apply_learning=False)
         p = self.store.open_positions(1)[0]
-        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0), 70.0 * risk.AUTO_FIXED_RISK["trend"] * risk.EXISTING_AUTO_RISK_SCALE, places=6)
+        # this breakout closes far above its 50-day average, so the do-not-chase rule halves the fixed risk
+        self.assertAlmostEqual(risk.trade_risk_amount(p["notional"], 110.0, 99.0),
+                               70.0 * risk.AUTO_FIXED_RISK["trend"] * risk.EXISTING_AUTO_RISK_SCALE * risk.STRETCH_SCALE, places=6)
 
     async def test_smallest_contract_floor_on_seventy_usdt(self):
         seen = []

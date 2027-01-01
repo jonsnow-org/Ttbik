@@ -837,3 +837,23 @@ Whole-book replay with all signal methods, Auto risk factor 0.8, late short lock
 
 Trades per month: 34.6 -> 35.6 and 35.8 -> 35.9. At factor 0.6 it was mixed (2025-26 0.54% -> 0.45%).
 A small gain in activity, not a large one. The replay is an approximation of the live engine.
+
+## 2027-01-01: half size for stretched entries ("do not chase")
+
+Idea: let the rest of the market judge a signal at entry. Ten entry conditions were measured on the replayed Auto trades
+(12 signal methods, 1,541 trades; edges chosen on 2023-24, checked on 2025-26). A price far above the daily EMA50 (below,
+for a short) had the lowest average R in both periods. Rule: gap above 7.5% -> half risk; the trade is still taken.
+
+Whole portfolio, 70 USDT, risk factor 0.8 (return a month / max drawdown / profit factor):
+
+| Year | Before | With the rule |
+|---|---|---|
+| 2023 (from March) | 2.20% / 11.5% / 1.73 | 2.15% / 10.7% / 1.83 |
+| 2024 | 3.66% / 16.2% / 2.12 | 3.72% / 14.3% / 2.41 |
+| 2025 | 0.44% / 9.8% / 1.16 | 0.69% / 8.1% / 1.32 |
+| 2026 | 1.13% / 9.7% / 1.38 | 1.24% / 8.2% / 1.56 |
+
+Thresholds of 5%, 10% and 15% gave the same direction. 500 USDT gave the same direction. Skipping these entries scored
+higher but removed about a quarter of the trades, so it was not used. A size increase when two methods agree showed no
+portfolio effect (size is capped) and was dropped. Limits: one rule picked from ten on the same history; daily averages in
+the study used UTC days; the replay approximates the live engine. Past results are not a promise.

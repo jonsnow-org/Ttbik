@@ -205,6 +205,25 @@ def side_rule(rule, side: str) -> tuple | None:
     return rule.get(side) if isinstance(rule, dict) else rule
 
 
+# A signal that arrives after the price has already run far from its daily average is "chasing": half size (RESEARCH.md
+# 2027-01-01). The trade is still taken, so the number of trades does not change.
+STRETCH_EMA = 50
+STRETCH_LIMIT = 0.075
+STRETCH_SCALE = 0.5
+STRETCH_METHODS = (*SIGNAL_METHODS, "indicators")
+
+
+def stretch_scale(side: str, daily_closes: list[float]) -> float:
+    """Size multiplier from completed daily closes. Too little history leaves the size unchanged."""
+    if len(daily_closes) <= STRETCH_EMA:
+        return 1.0
+    alpha, avg = 2 / (STRETCH_EMA + 1), daily_closes[0]
+    for close in daily_closes[1:]:
+        avg += alpha * (close - avg)
+    gap = daily_closes[-1] / avg - 1 if avg > 0 else 0.0
+    return STRETCH_SCALE if (gap if side == "long" else -gap) > STRETCH_LIMIT else 1.0
+
+
 def lock_rule(strategy_id: str, side: str = "long") -> tuple | None:
     return side_rule(LOCK_RULES.get(strategy_id, DEFAULT_LOCK), side)
 
