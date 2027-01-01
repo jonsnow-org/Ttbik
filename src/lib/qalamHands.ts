@@ -8,7 +8,8 @@ import { cleanHandoff, handoffChatText, type Handoff } from "@/lib/computerHando
 export const qalamToolsOn = (): boolean => process.env.QALAM_TOOLS === "1";
 
 /** The same names the server knows (EXTERNAL_TOOLS). */
-export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file", "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit"] as const;
+export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file", "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit",
+  "connector_api", "mcp_list_tools", "mcp_call"] as const;
 
 export async function qalamWithHands(
   text: string,
@@ -17,15 +18,22 @@ export async function qalamWithHands(
 ): Promise<QalamAnswer & { handoff?: Handoff }> {
   const chat = deps.chat || qalamChat;
   const tools = [...QALAM_EXTERNAL_TOOLS];
-  let r = await chat(text, { history: o.history, tools, user: o.user }, globalThis.fetch);
+  const made = new Map<string, string>();      // the files it wrote on its own host, over all the legs of this task
+  const ask: typeof chat = async (...a) => {
+    const got = await chat(...a);
+    if (got.ok) for (const f of got.files || []) made.set(f.name, f.b64);
+    return got;
+  };
+  const done = <T extends object>(x: T) => (made.size ? { ...x, files: [...made].map(([name, b64]) => ({ name, b64 })) } : x);
+  let r = await ask(text, { history: o.history, tools, user: o.user }, globalThis.fetch);
   const failed = new Set<string>(); // a call that failed is not run again
   for (let i = 0; i < 8 && r.ok && r.call && r.stream; i++) {
     const { name, args } = r.call;
     if (!(tools as string[]).includes(name)) break;
-    if (name === "ask_user") return { ...r, call: undefined, reply: String(args.question || "") };
+    if (name === "ask_user") return done({ ...r, call: undefined, reply: String(args.question || "") });
     const same = `${name} ${JSON.stringify(args)}`;
     if (failed.has(same)) {
-      r = await chat(text, { tools, user: o.user, resume: { stream: r.stream, result: "error: this exact call already failed; take another way", ok: false } }, globalThis.fetch);
+      r = await ask(text, { tools, user: o.user, resume: { stream: r.stream, result: "error: this exact call already failed; take another way", ok: false } }, globalThis.fetch);
       continue;
     }
     deps.onTool?.(name);
@@ -35,7 +43,7 @@ export async function qalamWithHands(
       // Qalam hands its screen to the user (sign-in, code, captcha): the page is opened on ITS OWN desktop first, then the answer ends and waits for them.
       const h = cleanHandoff(args);
       const opened = h?.url ? await deps.exec("desktop", { action: "start" }).then(() => deps.exec("browser", { action: "open", url: h.url })).catch((e) => `error: ${String(e)}`) : "";
-      if (h && !/^\s*error/i.test(opened)) return { ...r, call: undefined, reply: handoffChatText(h, "قلم"), handoff: h };
+      if (h && !/^\s*error/i.test(opened)) return done({ ...r, call: undefined, reply: handoffChatText(h, "قلم"), handoff: h });
       run = Promise.resolve(h ? opened : "error: give kind and a short reason (what the user should do on the screen)");
     }
     const result = await (run ?? Promise.resolve().then(() => { const c = qalamToSite(name, args); return deps.exec(c.name, c.args); })).then(
@@ -43,7 +51,7 @@ export async function qalamWithHands(
       (e) => { ok = false; return `error: ${String((e as Error)?.message || e).slice(0, 200)}`; },
     );
     if (!ok) failed.add(same);
-    r = await chat(text, { tools, user: o.user, resume: { stream: r.stream, result: result.slice(0, 4000), ok } }, globalThis.fetch);
+    r = await ask(text, { tools, user: o.user, resume: { stream: r.stream, result: result.slice(0, 4000), ok } }, globalThis.fetch);
   }
-  return r.ok && r.call ? { ...r, call: undefined, reply: r.reply || "(لم يكمل قلم المهمة ضمن حد الخطوات)" } : r;
+  return done(r.ok && r.call ? { ...r, call: undefined, reply: r.reply || "(لم يكمل قلم المهمة ضمن حد الخطوات)" } : r);
 }

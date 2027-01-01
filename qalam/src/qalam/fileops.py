@@ -29,6 +29,18 @@ def _lib(name: str):
         raise FileError(f"{name} is not installed on this computer") from None
 
 
+def _pandoc() -> str:
+    """The system's pandoc, or the one shipped by pypandoc_binary (a host without apt)."""
+    found = shutil.which("pandoc")
+    if found:
+        return found
+    try:
+        import pypandoc
+        return pypandoc.get_pandoc_path()
+    except (ImportError, OSError):
+        return "pandoc"
+
+
 def capabilities() -> dict[str, bool]:
     """What this computer can do right now, honestly."""
     def has(m: str) -> bool:
@@ -45,6 +57,7 @@ class Workspace:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+        self.trusted = True            # False on a public host: only converters that cannot be led outside the folder by a file's content
 
     def path(self, rel: str, must_exist: bool = False) -> Path:
         if not isinstance(rel, str) or not rel or "\x00" in rel or rel.startswith(("/", "~")):
@@ -616,10 +629,14 @@ class Workspace:
                 im = im.convert("RGB")
             im.save(dst)
         elif ext_from in av and ext_to in av:
+            if not self.trusted:
+                raise FileError("audio and video conversion runs only on the owner's computer")
             self._run(["ffmpeg", "-y", "-v", "error", "-i", str(src), str(dst)])
         elif ext_from in doc and ext_to in doc:
-            self._run(["pandoc", str(src), "-o", str(dst)])
+            self._run([_pandoc(), *([] if self.trusted else ["--sandbox"]), str(src), "-o", str(dst)])
         elif ext_from in office and ext_to in ("pdf", "docx", "xlsx", "pptx", "csv", "odt", "ods", "odp", "html", "txt"):
+            if not self.trusted:
+                raise FileError("office conversion runs only on the owner's computer")
             self._run(["soffice", "--headless", "--convert-to", ext_to, "--outdir", str(src.parent), str(src)], timeout=180)
         else:
             raise FileError(f"no conversion from {ext_from or '?'} to {ext_to}")

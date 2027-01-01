@@ -7,7 +7,8 @@ import { liveEndpoint } from "@/lib/modelEndpoints";
 import { isRetiredUrl } from "@/lib/retiredHosts";
 
 export type QalamHealth = { reachable: boolean; phase: "idle" | "loading" | "ready" | "busy" | "error" | "down"; loaded: boolean; step: number | null; sha: string | null; error: string | null; via: string };
-export type QalamAnswer = { ok: true; call?: { name: string; args: Record<string, unknown> }; stream?: number[]; reply: string; step: number | null; sha: string; why: string | null; promptTokens: number; newTokens: number; loadMs: number; genMs: number; totalMs: number }
+export type QalamFile = { name: string; b64: string };
+export type QalamAnswer = { ok: true; files?: QalamFile[]; call?: { name: string; args: Record<string, unknown> }; stream?: number[]; reply: string; step: number | null; sha: string; why: string | null; promptTokens: number; newTokens: number; loadMs: number; genMs: number; totalMs: number }
   | { ok: false; status: number; error: string; phase?: string };
 
 export const qalamKey = (env: Record<string, string | undefined> = process.env): string => {
@@ -61,7 +62,7 @@ export async function qalamChat(text: string, o: { image?: string; audio?: strin
     try {
       const r = await f(`${base}/chat`, { method: "POST", cache: "no-store", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ text, max_new: o.maxNew ?? 80, temperature: o.temperature ?? 0.7, top_p: o.topP ?? 0.9, ...(o.history?.length ? { history: o.history.slice(-6) } : {}), ...(o.tools?.length ? { tools: o.tools } : {}), ...(o.resume ? { resume: o.resume } : {}), ...(o.image ? { image: o.image } : {}), ...(o.audio ? { audio: o.audio } : {}), ...(o.user ? { user: o.user } : {}), ...(o.owner ? { owner: true } : {}) }), signal: AbortSignal.timeout(timeoutMs) });
       const d = await j(r);
-      if (r.ok && d?.ok) return { ok: true, ...(d.call?.name && Array.isArray(d.stream) ? { call: { name: String(d.call.name), args: (d.call.args || {}) as Record<string, unknown> }, stream: d.stream as number[] } : {}), reply: String(d.reply ?? ""), step: typeof d.step === "number" ? d.step : null, sha: String(d.sha || ""), why: d.why ?? null, promptTokens: Number(d.prompt_tokens) || 0, newTokens: Number(d.new_tokens) || 0, loadMs: Number(d.load_ms) || 0, genMs: Number(d.gen_ms) || 0, totalMs: Number(d.total_ms) || 0 };
+      if (r.ok && d?.ok) return { ok: true, ...(d.call?.name && Array.isArray(d.stream) ? { call: { name: String(d.call.name), args: (d.call.args || {}) as Record<string, unknown> }, stream: d.stream as number[] } : {}), reply: String(d.reply ?? ""), ...(Array.isArray(d.files) && d.files.length ? { files: (d.files as QalamFile[]).filter((f) => f?.name && f?.b64).slice(0, 3) } : {}), step: typeof d.step === "number" ? d.step : null, sha: String(d.sha || ""), why: d.why ?? null, promptTokens: Number(d.prompt_tokens) || 0, newTokens: Number(d.new_tokens) || 0, loadMs: Number(d.load_ms) || 0, genMs: Number(d.gen_ms) || 0, totalMs: Number(d.total_ms) || 0 };
       last = { ok: false, status: r.status, error: String(d?.error || `HTTP ${r.status}`), phase: d?.phase };
       if (r.status === 429 || r.status === 401) return last;         // reached the host: another address would say the same
     } catch (e) {

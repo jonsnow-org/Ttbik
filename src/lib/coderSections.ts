@@ -425,6 +425,7 @@ async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number,
   later(async () => {
     const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db, ...media });
     await send(bot, chatId, r.text);
+    if (r.files) await Q.qalamSendFiles(bot, chatId, r.files);
   });
   return true;
 }

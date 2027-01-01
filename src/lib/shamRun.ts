@@ -502,6 +502,7 @@ async function ownAgentRun(opts: Parameters<typeof shamAgentRun>[0]): Promise<Sh
     onHandoff: (h) => opts.onEvent?.("screen", handoffEvent(opts.ctx.modelId, h, "chat")),
     move: async (body, t) => (await shamSham1Move(body, t)) as Sham1Move | null,
     exec: (call) => shamRunTool(call, opts.ctx),
+    sendFile: opts.ctx.sendFile ? async (name, bytes) => { await opts.ctx.sendFile!(name, bytes); } : undefined,
   });
 }
 

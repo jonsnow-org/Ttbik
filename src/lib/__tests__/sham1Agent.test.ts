@@ -26,7 +26,7 @@ describe("Sham 1's own agent", () => {
     const py = readFileSync(join(__dirname, "../../../ai-system/colab/sham_small/sham_one_agent.py"), "utf8");
     const listed = [...py.slice(py.indexOf("CORE_TOOLS = ("), py.indexOf(")", py.indexOf("CORE_TOOLS = ("))).matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
     expect(listed.sort()).toEqual([...SHAM1_CORE_TOOLS].sort());
-    const defined = shamVariant.run("v1", () => shamToolDefs(true)).map((t) => t.function.name);
+    const defined = shamVariant.run("v1", () => shamToolDefs(true, true)).map((t) => t.function.name);
     for (const name of listed) expect(defined).toContain(name);
   });
 
