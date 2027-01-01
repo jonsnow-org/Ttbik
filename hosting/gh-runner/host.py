@@ -668,6 +668,10 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             for f in ("image_tokenizer.pt", "audio_tokenizer.pt"):      # a media tokenizer the line did not publish still comes from the merged head's dataset
                 if not (assets / f).exists():
                     sh(f"kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -f {f} -p {assets} --unzip -q", check=False, env=env)
+        # its own picture upscaler (sham_upscaler.py), once one measured better than a plain enlargement
+        sh(f"kaggle datasets download -d jonsnowjonsnow/sham-image-upscaler -f image_upscaler.pt -p {assets} --unzip -q", check=False, env=env)
+        if (assets / "image_upscaler.pt").exists():
+            env["SHAM_UPSCALER"] = str(assets / "image_upscaler.pt")
         extra = dict(SHAM_MS_MODEL="sham-v1-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="0", SHAM_GGUF_V2="0")
     else:  # shampro
         env["SHAM_LOCAL_MODEL_DIR"] = str(assets)

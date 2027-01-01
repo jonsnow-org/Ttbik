@@ -78,11 +78,19 @@ def _scale() -> float:
         return 2.0
 
 
+def _enlarged(frames: torch.Tensor) -> torch.Tensor:
+    """Twice the pixels through Sham's own upscaler when one is published (sham_upscaler.py); long clips stay as they are (the host's time)."""
+    from sham_upscaler import enlarge
+    return enlarge(frames) if int(frames.shape[0]) <= 240 else frames
+
+
 def _png(image_tokenizer, raw_tokens: torch.Tensor, shape: tuple[int, int] | None = None) -> bytes:
     from PIL import Image
     grid_size = image_tokenizer.cfg.latent_grid_size
     with torch.no_grad():
-        decoded = image_tokenizer.decode(raw_tokens.reshape(1, *(shape or (grid_size, grid_size))))[0]
+        decoded = image_tokenizer.decode(raw_tokens.reshape(1, *(shape or (grid_size, grid_size))))
+    from sham_upscaler import enlarge
+    decoded = enlarge(decoded)[0]
     pixels = ((decoded.clamp(-1, 1) + 1) * 127.5).byte().permute(1, 2, 0).numpy()
     buf = io.BytesIO()
     Image.fromarray(pixels, mode="RGB").save(buf, format="PNG")
@@ -265,7 +273,7 @@ def _video_result(model, image_tokenizer, motion_tokenizer, cond_prefix, uncond_
         frames = decode_clip(image_tokenizer, motion_tokenizer, seq, num_frames, shape=shape)[0]
     else:
         frames = _long_video_frames(model, image_tokenizer, motion_tokenizer, cond_prefix, uncond_prefix, num_frames, _scale())
-    return {"type": "video", "mime": "video/mp4", "b64": base64.b64encode(_mp4(frames, fps=8)).decode(), "frames": int(frames.shape[0])}
+    return {"type": "video", "mime": "video/mp4", "b64": base64.b64encode(_mp4(_enlarged(frames), fps=8)).decode(), "frames": int(frames.shape[0])}
 
 
 def _shape(image_tokenizer, caption: str) -> tuple[int, int] | None:

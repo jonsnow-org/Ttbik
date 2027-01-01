@@ -244,6 +244,20 @@ def _join(cfg, domains: dict, name: str, train: list, held: list) -> None:
     say(f"{name}: {len(train)} rows, {len(held)} held out")
 
 
+def publish_refiner() -> None:
+    """The picture refiner trained in its own notebook joins the published state once it measures above a plain enlargement."""
+    src = os.environ.get("QALAM_REFINER_DIR", "").strip()
+    if not src:
+        return
+    import refiner_codec  # noqa: PLC0415
+    if refiner_codec.better(Path(src)):
+        blob = torch.load(Path(src) / "codec.pt", map_location="cpu", weights_only=True)
+        torch.save({"model": blob["model"], "args": blob["args"], "step": blob["step"]}, STATE / "image_refiner.pt")
+        say(f"picture refiner published (step {blob['step']})")
+    else:
+        say("picture refiner: none better than a plain enlargement yet")
+
+
 def add_media(tok, cfg, domains: dict, step: int) -> None:
     """Hearing, speaking and moving a picture (media_rows.py), each from the round its codec is good enough; a failure costs the round that path only."""
     if SIZE == "tiny" or os.environ.get("QALAM_MEDIA", "1").strip() == "0":
@@ -666,6 +680,7 @@ def main() -> int:
     slices, guards = make_slices(domains)
     add_vision(tok, cfg, domains, step)
     add_media(tok, cfg, domains, step)
+    publish_refiner()
     add_lessons(tok, cfg, domains)
     live, step, parent = adopt_tpu(live, domains, cfg, step, parent, tok_sha)
     practise_round(live, cfg, tok, domains, step)

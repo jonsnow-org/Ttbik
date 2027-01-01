@@ -66,7 +66,10 @@ def shaped_rows(cfg, encode, eye, captions: dict, images: list, limit: int) -> d
         top, left = (tall - h * 16) // 2, (wide - w * 16) // 2
         codes = eye.encode(t[:, top:top + h * 16, left:left + w * 16].float().unsqueeze(0) / 127.5 - 1.0)[0]
         asked = f"ارسم صورة {ar}: " if n % 2 == 0 else f"Draw a {en} picture: "
-        ex = _example(cfg, encode, encode(asked + captions[row["id"]]), image_layout(cfg, codes).ids.tolist())
+        answer = image_layout(cfg, codes).ids.tolist()
+        if n % 5 == 4:                                   # a video asked in words: draw the first picture, then call for the movement
+            asked, answer = ("اصنع فيديو: " if n % 2 == 0 else "Make a video: "), answer + [cfg.special_id("MOT_BEGIN")]
+        ex = _example(cfg, encode, encode(asked + captions[row["id"]]), answer)
         if len(ex[0]) <= limit:
             out["held" if held(row["id"]) else "train"].append(ex)
     return out

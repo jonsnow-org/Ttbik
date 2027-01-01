@@ -27,11 +27,15 @@ def tokens(cfg, kinds) -> frozenset[int]:
 
 def segment(cfg, written: list[int]) -> tuple[str, list[int]] | None:
     """The first whole media stream in what was written."""
+    sp = cfg.special_id
     for kind, begin, end in KINDS:
         b, e = cfg.special_id(begin), cfg.special_id(end)
         if b in written and e in written[written.index(b):]:
             i = written.index(b)
-            return kind, written[i:written.index(e, i) + 1]
+            j = written.index(e, i) + 1
+            if kind == "image" and written[j:j + 1] == [sp("MOT_BEGIN")] and sp("MOT_END") not in written[j:]:
+                return "clip", written[i:j]          # a video asked in words: it drew the first picture and calls for the movement
+            return kind, written[i:j]
     return None
 
 
@@ -70,13 +74,18 @@ def mp4(frames: list[torch.Tensor], fps: int = FPS) -> bytes | None:
         return out.read_bytes() if done.returncode == 0 and out.exists() else None
 
 
-def render(cfg, kind: str, ids: list[int], codec, first_codes: torch.Tensor | None = None) -> tuple[str, bytes] | None:
+def sharpen(frames: list[torch.Tensor], refiner) -> list[torch.Tensor]:
+    """Twice the pixels through the refiner, when one has been published."""
+    return [refiner(f.unsqueeze(0))[0] for f in frames] if refiner is not None else frames
+
+
+def render(cfg, kind: str, ids: list[int], codec, first_codes: torch.Tensor | None = None, refiner=None) -> tuple[str, bytes] | None:
     """`codec(name)` -> Qalam's pinned image / audio / motion codec. A video moves a picture: `first_codes` is that picture's code grid."""
     try:
         buf = io.BytesIO()
         with torch.no_grad():
             if kind == "image":
-                _png(codec("image").decode(parse_image(cfg, torch.tensor(ids)).unsqueeze(0))[0]).save(buf, "PNG")
+                _png(sharpen([codec("image").decode(parse_image(cfg, torch.tensor(ids)).unsqueeze(0))[0]], refiner)[0]).save(buf, "PNG")
                 return "qalam.png", buf.getvalue()
             if kind == "audio":
                 books = cfg.audio_books
@@ -91,7 +100,7 @@ def render(cfg, kind: str, ids: list[int], codec, first_codes: torch.Tensor | No
             if first_codes is None:
                 return None
             frames = moved(cfg, ids, codec, codec("image").decode(first_codes.unsqueeze(0))[0])
-            video = mp4(frames)
+            video = mp4(sharpen(frames, refiner))
             return ("qalam.mp4", video) if video else None
     except (ValueError, IndexError, RuntimeError):
         return None

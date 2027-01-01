@@ -249,6 +249,9 @@ if __name__ == "__main__":
         _selftest()
     elif sys.argv[1] == "survey":
         survey(sys.argv[2])
+    elif sys.argv[1] == "upscale":
+        from sham_upscaler import run
+        print(run(float(sys.argv[2])))
     else:
         result = refine(sys.argv[1], float(sys.argv[2]))
         print(result)

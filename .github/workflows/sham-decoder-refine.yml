@@ -28,7 +28,7 @@ jobs:
     strategy:
       max-parallel: 1          # both kinds publish to the same dataset: one after the other
       matrix:
-        kind: [image, audio]
+        kind: [image, audio, upscale]
     steps:
       - uses: actions/checkout@v7
         with:
