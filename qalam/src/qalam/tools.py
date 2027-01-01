@@ -122,7 +122,7 @@ _ALL += _t("memory", "write", "memory_note memory_save", "text:str, tags?:list")
 _ALL += _t("memory", "destructive", "memory_forget", "id:str")
 # ------------------------------------------------------------------ schedules and connectors
 _ALL += _t("schedule", "read", "schedule_list", "")
-_ALL += _t("schedule", "write", "schedule_create", "when:str, task:str, repeat?:str")
+_ALL += _t("schedule", "write", "schedule_create", "when:str, task:str, repeat?:str", "do a task later: when is YYYY-MM-DD HH:MM or HH:MM; repeat=daily for every day")
 _ALL += _t("schedule", "destructive", "schedule_delete", "id:str")
 _ALL += _t("connectors", "read", "mcp_list_tools", "server:str")
 _ALL += _t("connectors", "external", "mcp_call connector_api", "server:str, tool:str, arguments?:json, method?:str, path?:str", "a connected service")
