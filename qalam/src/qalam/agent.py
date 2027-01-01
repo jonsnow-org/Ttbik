@@ -1,7 +1,9 @@
 """The agent contract: generated text is DATA. This module only decides whether a call is allowed; it never executes anything."""
 from __future__ import annotations
 
+import ast
 import re
+import textwrap
 from dataclasses import dataclass
 
 from . import tools
@@ -47,6 +49,21 @@ def check_command(line: str) -> Decision:
 from typing import Callable  # noqa: E402
 
 from .config import ModelConfig  # noqa: E402
+
+
+# An answer is checked by something that is not the model (owner 2027-01-01, best attempt at answer time): Python that cannot even be read is written again.
+# Compiled only, never run; the extra attempts are spent only when the first one fails.
+ANSWER_ATTEMPTS = 3
+_PY_BLOCK = re.compile(r"```(?:python|py)[ \t]*\n(.*?)```", re.S)
+
+
+def broken_python(text: str) -> bool:
+    for code in _PY_BLOCK.findall(text or ""):
+        try:
+            ast.parse(textwrap.dedent(code))
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return True
+    return False
 
 
 @dataclass
@@ -99,6 +116,12 @@ def run_agent(cfg: ModelConfig, generate: Callable[[list[int], int], list[int]],
                     body = decode(inner)
                 kind, new = name, new[:j + 1]
                 break
+        if kind is None and broken_python(decode([t for t in new if t < cfg.text_vocab])):
+            for _ in range(ANSWER_ATTEMPTS - 1):
+                other = generate(stream, max_new)
+                if not any(sp(b) in other for b in ("THINK_BEGIN", "CMD_BEGIN", "TOOL_BEGIN")) and not broken_python(decode([t for t in other if t < cfg.text_vocab])):
+                    new = other
+                    break                                                      # none passes: the first answer stands
         stream += new
         if kind is None:
             steps.append(Step("answer", decode([t for t in new if t < cfg.text_vocab])))

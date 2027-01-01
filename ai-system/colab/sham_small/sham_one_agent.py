@@ -8,7 +8,9 @@ and what happens when the call is unreadable or repeats one that just failed.
 """
 from __future__ import annotations
 
+import ast
 import json
+import textwrap
 import re
 
 from sham_toolcall import CLOSE_TAG, OPEN_TAG, repair_call
@@ -49,6 +51,19 @@ def read_move(text: str, offered) -> dict:
     return {"type": "call", "name": name, "arguments": args}
 
 
+# An answer is checked by something that is not the model: Python that cannot even be read is written again (compiled only, never run).
+_PY_BLOCK = re.compile(r"```(?:python|py)[ \t]*\n(.*?)```", re.S)
+
+
+def broken_python(text: str) -> bool:
+    for code in _PY_BLOCK.findall(text or ""):
+        try:
+            ast.parse(textwrap.dedent(code))
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return True
+    return False
+
+
 def _repeats_a_failure(move: dict, steps: list) -> bool:
     return any(s["name"] == move["name"] and (s.get("arguments") or {}) == move["arguments"] and str(s.get("result", "")).lstrip().lower().startswith("error")
                for s in steps)
@@ -78,15 +93,18 @@ def step(model_write, encode, user: str, steps: list, offered=None, attempts: in
     import datetime
     from sham_chat import date_context_line
     ids = prompt_ids(encode, user, steps, offered, date_context_line(datetime.date.today()))       # what "latest" means is today, whenever it runs
-    why = ""
+    why, unreadable_code = "", None
     for i in range(max(1, attempts)):
         move = read_move(model_write(ids, 0.2 + 0.35 * i), offered_now)
         if move["type"] == "final":
+            if broken_python(move["text"]):              # try again; if none reads, the first answer stands
+                unreadable_code = unreadable_code or move
+                continue
             return move
         if move["type"] == "call" and not _repeats_a_failure(move, steps):
             return move
         why = move.get("reason") or "it repeats a call that failed"
-    return {"type": "stuck", "text": why}
+    return unreadable_code or {"type": "stuck", "text": why}
 
 
 def delegate(arguments: dict, child_write, encode, limit: int = 3) -> str:
