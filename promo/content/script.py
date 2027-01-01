@@ -8,6 +8,7 @@ YouTube asks of channels in its Partner Programme.
 from __future__ import annotations
 
 import json
+import random
 import re
 import urllib.parse
 import urllib.request
@@ -106,12 +107,14 @@ Structure ({s0} to {s1} scenes, {w0} to {w1} Arabic words of narration in total,
 1) a hook question or surprising fact in the first scene (under 12 words),
 2) the explanation in clear steps or facts, one idea per scene, each adding something new: why it happens, a concrete example, what it means for the viewer,
 3) a short memorable conclusion,
-4) the last scene ends with a light call to follow the channel (e.g. «تابع شام إيه آي ليصلك جديد كل يوم»).
+4) the last scene ends with the takeaway (the call to follow is added for you).
 Language: correct, natural Modern Standard Arabic; every word must be a real word; no formulas, symbols, equations or Latin abbreviations.
 Truth rules: use ONLY facts found in the reference text below or common general knowledge; never invent numbers, dates, studies or quotes;
 if the reference does not support a claim, leave the claim out. The video must directly answer its title's question from start to end:
 the reference is background only, and if it is about a side subject (for example leap seconds for «what if Earth stopped spinning»),
 use only what fits and answer the real question from well-known science. Never drift to another subject. No medical, legal, religious-ruling or financial-investment advice. No promises of money.
+Advertiser friendly: suitable for all ages; no profanity, no graphic violence or disasters shown for shock, no weapons, drugs, gambling or adult themes, no politics or current conflicts, no insults to any group, and never address children directly.
+Original value: this is our own explanation, not a list read from an encyclopedia. Connect the facts into one story, give a comparison or everyday example of your own, and end the explanation with a short takeaway saying why it matters. Do not open every video the same way.
 For every scene give:
 - "say": the narration in clean, correct Arabic WITHOUT diacritics (a neural voice reads it; wrong diacritics make it sound broken), complete sentences ending with a full stop or question mark; write numbers as digits (e.g. 384,400 كيلومتر), never spelled out; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); end the last scene with exactly «تابع شام إيه آي ليصلك جديد كل يوم.»
 - "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
@@ -126,6 +129,15 @@ Also give: "subject_footage" (2 to 3 English words: the main filmable subject of
 
 def system_prompt() -> str:
     return SYSTEM_T.format(kind=FMT["kind"], s0=FMT["scenes"][0], s1=FMT["scenes"][1], w0=FMT["words"][0], w1=FMT["words"][1], secs=FMT["secs"])
+
+
+# the closing call, picked by the title (stable between the draft and the review); each keeps «تابع», which the picture picker looks for
+OUTROS = (
+    "تابع شام إيه آي ليصلك جديد كل يوم.",
+    "إن أفادك هذا، تابع شام إيه آي.",
+    "تابع شام إيه آي، فغداً سؤال جديد.",
+    "للمزيد من هذه الأسئلة، تابع شام إيه آي.",
+)
 
 
 def _validate(obj: Any) -> None:
@@ -155,7 +167,7 @@ def _validate(obj: Any) -> None:
     # the call to follow is always the same, correctly written sentence (a model once wrote the channel's name wrong)
     last = scenes[-1]
     parts = [x for x in re.split(r"(?<=[.؟!])\s+", str(last["say"]).strip()) if x and "تابع" not in x]
-    last["say"] = " ".join(parts + ["تابع شام إيه آي ليصلك جديد كل يوم."])
+    last["say"] = " ".join(parts + [OUTROS[len(str(obj.get("title", ""))) % len(OUTROS)]])
     label = re.compile(r"\s*(تابعنا|تابع|اشترك|خاتمة|الخاتمة|النهاية|ختام|سؤال|السؤال|النتيجة|مقدمة|الخلاصة|خلاصة|نصيحة|نصائح|ملاحظة|معلومة|حقيقة|تذكير)\s*[.!؟]?\s*")
     for k, s in enumerate(scenes):
         if label.fullmatch(str(s.get("headline", ""))):
@@ -217,10 +229,23 @@ def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
     return obj
 
 
+# how a video is told: one is drawn per video so the channel does not read as one template filled with new nouns
+ANGLES = (
+    "a myth many people believe, then what is actually true",
+    "a small everyday scene that raises the question, then the explanation",
+    "a chain of questions, each answer raising the next",
+    "a comparison between two things the viewer knows, used to explain the subject",
+    "the story of how people came to find this out",
+    "three surprising points, from the simplest to the most surprising, and how they connect",
+    "start from the result, then go back to the cause step by step",
+)
+
+
 def write_script(topic: dict[str, Any], fmt: str = "short") -> dict[str, Any]:
     use_format(fmt)
     ref = wikipedia_context(topic.get("wiki", ""), topic["topic"])
     user = (
+        f"Tell it as: {random.choice(ANGLES)}.\n"
         f"Topic: {topic['topic']}\nWhy people search it: {topic.get('why', '')}\nPillar: {topic.get('categoryAr', '')}\n\n"
         f"Reference text ({ref['lang'] or 'none found'}: {ref['title']}):\n{ref['text'] or '(no reference found: stay with well-known general knowledge and avoid exact numbers)'}\n\n"
         'Return JSON: {"subject_footage": "...", "title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '

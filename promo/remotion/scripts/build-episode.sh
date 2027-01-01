@@ -6,11 +6,16 @@ ep() { python3 -c "import json,sys;print(json.load(open('episode.json')).get(sys
 SITE=$(ep site)
 P=$(ep path)
 IN=$(ep input)
-# «say» = the narration with full tashkeel and no Latin letters (a plain script makes the voice guess the vowels and stumble)
+# «say» = the narration with no Latin letters. Arabic goes to the voice WITHOUT diacritics, read by Hamed: the owner compared five samples
+# and found this the cleanest (2027-01-01); hand- or model-written tashkeel is what made the speech stumble.
 TXT=$(ep say)
 [ -n "$TXT" ] || TXT=$(ep script)
 VOICE=$(ep voice)
 LANGV=$(ep lang ar)
+if [ "$LANGV" = ar ]; then
+  VOICE=ar-SA-HamedNeural
+  TXT=$(printf '%s' "$TXT" | python3 -c "import re,sys;sys.stdout.write(re.sub('[\u064B-\u0652\u0670\u0640]','',sys.stdin.read()))")
+fi
 HOMEV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get('home') is False else '1')")
 RECV=$(python3 -c "import json;print('1' if json.load(open('episode.json')).get('rec') else '0')")
 INTV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get('interact') is False else '1')")

@@ -98,7 +98,7 @@ async function build(browser, p) {
   let voiceFile = "";
   if (p.id !== "athar") {
     voiceFile = path.join(dir, "voice.mp3");
-    const voice = projectLanguage(p) === "en" ? "en-US-AriaNeural" : "ar-SA-ZariyahNeural";
+    const voice = projectLanguage(p) === "en" ? "en-US-AriaNeural" : "ar-SA-HamedNeural";
     execFileSync(process.env.PYTHON || "python3", ["scripts/promo/tts.py", "--text", narrationText(p), "--voice", voice, "--out", voiceFile], { stdio: "inherit" });
     const voiceSeconds = Number(execFileSync(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", voiceFile], { encoding: "utf8" }).trim());
     if (!Number.isFinite(voiceSeconds) || voiceSeconds <= 0) throw new Error(`[${p.id}] narration has no measurable duration`);
