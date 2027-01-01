@@ -92,6 +92,13 @@ jobs:
           set -a; . /tmp/site.env; set +a
           python scripts/ops/fetch_model_reading.py qalam /tmp/qalam_reading
 
+      - name: A slice of what the project's crawlers collected (raw web text; absent = a round without it)
+        continue-on-error: true
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: python scripts/ops/fetch_crawl_text.py /tmp/qalam_reading
+
       - name: One round (copy, take apart, repair, merge)
         working-directory: qalam
         env:

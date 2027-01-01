@@ -56,6 +56,9 @@ def _step_of(path: Path) -> int:
 
 MAIN_LINE = (("sham-chat-checkpoint", "final_chat.pt"), ("sham-multimodal-checkpoint", "final_multimodal.pt"), ("sham-crawl-checkpoint", "final.pt"),
              ("sham-grown-checkpoint", "final_grown.pt"))
+# The ONE line that is served (sham_one_line, owner 2026-12-09). Until 01-01 this job did not know it and merged onto a retired lineage tens of thousands of steps behind, so what it
+# published could only reach the line as a few donor pieces. When the line is there it IS the base; the list above is the fallback.
+SERVED_LINE = ("sham-one-checkpoint", "final_merged.pt")
 HYSTERESIS = 1.05      # the recorded base stays unless another main-line checkpoint is better by more than 5%
 
 
@@ -81,10 +84,14 @@ def pick_base(fetch, own_name: str = OWN, probe=None, log=print):
                 progress = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
                 pass
-    if not cands:
+    line = fetch(SERVED_LINE[0])
+    line_hits = sorted(line.rglob(SERVED_LINE[1])) if line else []
+    line_toks = sorted(line.rglob("sham_small_tokenizer.json")) if line else []
+    served = (line_hits[0], line_hits[0].parent, SERVED_LINE[0], None) if line_hits and line_toks else None
+    if not cands and not served:
         raise FileNotFoundError("لا توجد نقطة حفظ للمحادثة ولا للمرحلة الثانية.")
-    main = cands[0]
-    if probe is not None and len(cands) > 1:
+    main = served or cands[0]
+    if served is None and probe is not None and len(cands) > 1:
         from sham_base_select import choose_base
         edge = {}
         try:
