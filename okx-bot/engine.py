@@ -1435,6 +1435,23 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
         raise exchange_error
 
 
+async def _lookup_entry_order(uid: int, pending: dict) -> dict:
+    """The entry order on the exchange. A maker-first entry carries its own client ID, so both IDs are checked."""
+    maker_id = pending.get("maker_cl_ord_id")
+    try:
+        details = await okx.order_details(uid, pending["inst"], cl_ord_id=pending["cl_ord_id"])
+        if not maker_id or not _order_missing(details=details):
+            return details
+    except Exception as exc:
+        if not maker_id or not _order_missing(exc):
+            raise
+    details = await okx.order_details(uid, pending["inst"], cl_ord_id=maker_id)
+    state = str((details or {}).get("state") or "").lower() if isinstance(details, dict) else ""
+    if state in ("canceled", "cancelled") and float(details.get("accFillSz") or 0.0) <= 0:
+        return {}      # the passive try is over; the market fallback may still appear, so the usual grace period applies
+    return details
+
+
 def _save_pending_entry(store, uid: int, order_data: dict, reason: str) -> None:
     store.meta_set(f"pending_order:{uid}", json.dumps(order_data, separators=(",", ":")))
     store.meta_set(f"trade_halt:{uid}", f"{order_data.get('inst')}:pending_order_reconciliation")
@@ -1452,7 +1469,7 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         pending = json.loads(raw)
         age = time.time() - float(pending.get("created_ts") or 0)
         if details is None:
-            details = await okx.order_details(uid, pending["inst"], cl_ord_id=pending["cl_ord_id"])
+            details = await _lookup_entry_order(uid, pending)
         if not isinstance(details, dict):
             return False
     except Exception as exc:
@@ -2028,6 +2045,12 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             "created_ts": int(time.time()),
             "created_ts_ms": int(time.time() * 1000),
         }
+        maker_limit = 0.0
+        if hasattr(okx, "place_maker_first"):
+            snap = ws_feed.snapshot(sig.inst) or {}
+            maker_limit = float(snap.get("bid" if sig.side == "long" else "ask") or 0.0)
+            if maker_limit > 0:
+                pending_data["maker_cl_ord_id"] = okx_client.maker_cl_ord_id(client_order_id)
         # Persist the deterministic order identity BEFORE the network request. A process
         # crash after OKX accepts the order can therefore be recovered on the next tick.
         store.meta_set(f"pending_order:{uid}", json.dumps(pending_data, separators=(",", ":")))
@@ -2040,18 +2063,9 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         )
         order_snapshot: dict | None = None
         try:
-            _use_maker = (hasattr(okx, "place_maker_first")
-                          and str(execution_reference_source or "").startswith("top_of_book")
-                          and execution_reference is not None and execution_reference > 0)
-            if _use_maker:
-                _snap = ws_feed.snapshot(sig.inst) or {}
-                _limit_px = float(_snap.get("bid") or 0.0) if sig.side == "long" else float(_snap.get("ask") or 0.0)
-                if _limit_px > 0:
-                    result = await okx.place_maker_first(uid, sig.inst, sig.side, contracts, _limit_px, sig.stop,
-                                                         sig.tp, info["tickSz"], mode, cl_ord_id=client_order_id)
-                else:
-                    result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
-                                                    info["tickSz"], mode, cl_ord_id=client_order_id)
+            if maker_limit > 0 and str(execution_reference_source or "").startswith("top_of_book"):
+                result = await okx.place_maker_first(uid, sig.inst, sig.side, contracts, maker_limit, sig.stop,
+                                                     sig.tp, info["tickSz"], mode, cl_ord_id=client_order_id)
             else:
                 result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
                                                 info["tickSz"], mode, cl_ord_id=client_order_id)
@@ -2060,7 +2074,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             # Read the deterministic client ID; never submit the order a second time.
             rejected = (exchanges.is_rejected(exc) or bool(_EXCHANGE_REJECTION.search(str(exc)))) and not okx_client.is_transient(exc)
             try:
-                order_snapshot = await okx.order_details(uid, sig.inst, cl_ord_id=client_order_id)
+                order_snapshot = await _lookup_entry_order(uid, pending_data)
                 result = order_snapshot
                 rejected = rejected and _order_missing(details=order_snapshot)
             except Exception as lookup_exc:
