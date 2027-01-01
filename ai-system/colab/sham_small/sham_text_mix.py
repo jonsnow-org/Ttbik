@@ -31,6 +31,8 @@ import threading
 import time
 from pathlib import Path
 
+import sham_clean
+
 def _ensure_hf_token() -> None:
     """Unauthenticated Hugging Face requests are rate-limited hard (HTTP 429 «Rate limited. Waiting 111s» in the 2026-10-10 runs;
     Kaggle's shared addresses hit the limit even sooner). A free read token raises it. Taken from the environment (HF_TOKEN) or,
@@ -142,6 +144,19 @@ except ValueError:
 if 0 < _OTHER_SCALE < 1:
     SOURCES = _scaled(SOURCES, _OTHER_SCALE)
 
+# 2027-01-01 (owner: broad CLEAN data in every field, less open-web noise): human-written, openly licensed, quality-filtered sets (common-pile:
+# public domain / CC BY / CC BY-SA only). The shares are renormalised, so the raw web takes correspondingly less. MEASURE_SOURCES is the list as it
+# was before them: every fixed sample (gate, audits, probes) keeps reading it, unfiltered, so its numbers stay comparable.
+MEASURE_SOURCES = list(SOURCES)
+CLEAN_EXTRA = [
+    ("open-textbooks", "common-pile/libretexts_filtered", None, "text", 4, 8000),
+    ("science-papers", "common-pile/arxiv_papers_filtered", None, "text", 3, 8000),
+    ("medicine", "common-pile/pubmed_filtered", None, "text", 3, 8000),
+    ("questions-answers", "common-pile/stackexchange_filtered", None, "text", 3, 6000),
+    ("en-wikisource", "wikimedia/wikisource", "20231201.en", "text", 1, 6000),
+]
+SOURCES = SOURCES + CLEAN_EXTRA
+
 MAX_PARALLEL = 4   # sources read at the same time (each HF stream holds ~1-2 GB: 6 reached 10 GB peak)
 MIN_CHARS = 200  # a stub is not worth a training window
 
@@ -165,7 +180,7 @@ def plan(total: int) -> dict[str, int]:
     return {s[0]: max(1, round(total * s[4] / weight)) for s in SOURCES}
 
 
-def _read_source(src, quota, seed, sink, lock, report, make_stream=None):
+def _read_source(src, quota, seed, sink, lock, report, make_stream=None, filtered=False):
     label, name, config, field, _w, cap = src
     got = 0
     try:
@@ -183,6 +198,10 @@ def _read_source(src, quota, seed, sink, lock, report, make_stream=None):
             text = (ex.get(field) or "").strip()
             if len(text) < MIN_CHARS:
                 continue
+            if filtered:
+                text = sham_clean.clean(text[:cap], sham_clean.kind_of(label))
+                if text is None or len(text) < MIN_CHARS:
+                    continue
             with lock:
                 sink.append(text[:cap])
             got += 1
@@ -196,11 +215,12 @@ def _read_source(src, quota, seed, sink, lock, report, make_stream=None):
 
 def stream_mix(output_dir: str, max_documents: int = 50_000, documents_per_file: int = 5_000,
                seed: int | None = None, progress_path: str | None = None,
-               sources=None, make_stream=None) -> list[str]:
+               sources=None, make_stream=None, clean: bool | None = None) -> list[str]:
     """Writes shard_*.txt (one document per line block) like stream_hf_text_corpus and
     returns the file list. Random seed per call → every session sees different documents."""
     seed = int(time.time()) % 1_000_000 if seed is None else seed
     chosen = list(sources or SOURCES)
+    filtered = (sources is None and make_stream is None) if clean is None else clean     # a measurement passes its own list, or clean=False
     weight = sum(s[4] for s in chosen)
     quotas = {s[0]: max(1, round(max_documents * s[4] / weight)) for s in chosen}
     docs: list[str] = []
@@ -210,7 +230,7 @@ def stream_mix(output_dir: str, max_documents: int = 50_000, documents_per_file:
 
     def run(s):
         with gate:
-            _read_source(s, quotas[s[0]], seed, docs, lock, report, make_stream)
+            _read_source(s, quotas[s[0]], seed, docs, lock, report, make_stream, filtered)
 
     threads = [threading.Thread(target=run, args=(s,), daemon=True) for s in chosen]
     for t in threads:

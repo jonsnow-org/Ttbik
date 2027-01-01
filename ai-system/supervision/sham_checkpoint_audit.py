@@ -104,7 +104,7 @@ def main() -> int:
     import sham_text_mix
 
     WORK.mkdir(parents=True, exist_ok=True)
-    files = sham_text_mix.stream_mix(str(WORK / "text"), max_documents=140, seed=4242, documents_per_file=70)
+    files = sham_text_mix.stream_mix(str(WORK / "text"), max_documents=140, seed=4242, documents_per_file=70, sources=sham_text_mix.MEASURE_SOURCES, clean=False)
     docs = [d for f in files if f.endswith(".txt") for d in Path(f).read_text(encoding="utf-8").split("\n\n") if len(d) > 200]
     ar = "\n".join(d for d in docs if arabic_ratio(d) > 0.6)
     other = "\n".join(d for d in docs if arabic_ratio(d) <= 0.6)

@@ -191,6 +191,18 @@
    "license": "CC-BY-SA-4.0 / public domain"
   },
   {
+   "category": "english_textbooks",
+   "domain": "en",
+   "weight": 0.05,
+   "dataset": "common-pile/libretexts_filtered",
+   "config": "default",
+   "split": "train",
+   "fields": [
+    "text"
+   ],
+   "license": "openly licensed documents only (Common Pile; per-document license in metadata)"
+  },
+  {
    "category": "english_science",
    "domain": "en",
    "weight": 0.04,

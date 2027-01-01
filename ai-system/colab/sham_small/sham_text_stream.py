@@ -33,6 +33,7 @@ import threading
 import time
 from pathlib import Path
 
+import sham_clean
 import torch
 
 SPEC_NAME = "sham_pipeline.json"
@@ -195,7 +196,10 @@ def _reader_main(sources, slots, chunk_docs, seed, out_q, stop_ev, mem_limit, fa
                 text = (ex.get(field) or "").strip()
                 if len(text) < mix.MIN_CHARS:
                     continue
-                if not put((label, text[:cap])):
+                text = text[:cap] if fake else sham_clean.clean(text[:cap], sham_clean.kind_of(label))
+                if text is None:
+                    continue
+                if not put((label, text)):
                     break
                 got += 1
                 with lock:
@@ -341,9 +345,12 @@ class Stream:
                 text = (ex.get(field) or "").strip()
                 if len(text) < mix.MIN_CHARS:
                     continue
+                text = text[:cap] if self.make_stream or self.fake else sham_clean.clean(text[:cap], sham_clean.kind_of(label))
+                if text is None:
+                    continue
                 while not self.stop.is_set():
                     try:
-                        self.docs[label].put(text[:cap], timeout=0.5)
+                        self.docs[label].put(text, timeout=0.5)
                         break
                     except queue.Full:
                         continue

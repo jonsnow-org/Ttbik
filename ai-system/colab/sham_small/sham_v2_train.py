@@ -544,7 +544,7 @@ def heldout_text(documents: int = 60) -> str:
     """A FIXED Arabic/mixed text sample (seed 4242, never trained on) for the gate; an offline built-in sample when the text mix cannot be streamed."""
     try:
         import sham_text_mix
-        files = sham_text_mix.stream_mix("/tmp/sham_v2_heldout", max_documents=documents, seed=4242, documents_per_file=documents)
+        files = sham_text_mix.stream_mix("/tmp/sham_v2_heldout", max_documents=documents, seed=4242, documents_per_file=documents, sources=sham_text_mix.MEASURE_SOURCES, clean=False)
         text = "\n".join(Path(f).read_text(encoding="utf-8") for f in files if f.endswith(".txt"))
         if len(text) > 2000:
             return text

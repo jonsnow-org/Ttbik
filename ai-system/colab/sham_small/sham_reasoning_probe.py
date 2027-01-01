@@ -82,7 +82,7 @@ def probe(model, tokenizer, device: str = "cpu", minutes: float | None = None, w
         print(f"🔬 المسبار قبل: خسارة الحلول {before['reason_loss']:.3f} | نص {before['text_loss']:.3f} | إصابة {before['exact']:.0%}")
 
         # training mixture: worked solutions + replay text (a DIFFERENT text sample from the gate's)
-        files2 = sham_text_mix.stream_mix(str(Path(workdir) / "replay_text"), max_documents=200, seed=777, documents_per_file=100)
+        files2 = sham_text_mix.stream_mix(str(Path(workdir) / "replay_text"), max_documents=200, seed=777, documents_per_file=100, sources=sham_text_mix.MEASURE_SOURCES, clean=False)
         ids2 = tokenizer.encode("\n".join(Path(f).read_text(encoding="utf-8") for f in files2 if str(f).endswith(".txt")))
         replay = [ids2[i:i + L] for i in range(0, len(ids2) - L + 1, L)]
         random.Random(1).shuffle(replay)
