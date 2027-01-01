@@ -153,6 +153,23 @@ export default function BusinessServicesPage() {
         </p>
       </section>
 
+      <section className="mt-6 rounded-2xl border border-sky-200 bg-sky-50 p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-3xl">
+            <h2 className="text-lg font-extrabold text-slate-900">هل تقدم إحدى هذه الخدمات؟ انضم كمقدم خدمة</h2>
+            <p className="mt-2 text-sm leading-7 text-slate-700">
+              أنشئ ملفاً مهنياً في بوت فرص العمل والمتجر، واختر تخصصك ووصف خبرتك ووسيلة التواصل. ستظهر طلبات التخصص المطابقة لك عندما تُنشر؛ ولا نضمن وجود طلبات أو عميل في كل وقت.
+            </p>
+            <p className="mt-2 text-xs leading-6 text-slate-600">
+              خطوات التسجيل: افتح البوت ← «ملفي الشخصي» ← «تعديل الملف الشخصي» ← اختر «مهني مقدّم خدمة» ← حدّد تخصصك واحفظ الملف.
+            </p>
+          </div>
+          <a href={JOBS_BOT} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 justify-center rounded-xl bg-sky-700 px-5 py-3 text-sm font-extrabold text-white hover:bg-sky-800">
+            سجّل ملفك المهني
+          </a>
+        </div>
+      </section>
+
       <section className="mt-10">
         <SectionHeading
           eyebrow="متاح الآن عبر طلبات العروض"
@@ -191,6 +208,20 @@ export default function BusinessServicesPage() {
           <a href={JOBS_BOT} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white">
             ابدأ طلبك في البوت
           </a>
+        </div>
+      </section>
+
+      <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-3xl">
+            <h2 className="text-lg font-extrabold text-slate-900">تريد الوصول إلى زوار شام AI؟ احجز مساحة بنر إعلانية</h2>
+            <p className="mt-2 text-sm leading-7 text-slate-700">
+              يظهر البنر في صفحات الموقع. اختر 7 أيام بـ15$، أو 15 يوماً بـ25$، أو 30 يوماً بـ40$، وراجع تصميم الإعلان وشروط النشر وطرق الدفع قبل تأكيد الطلب.
+            </p>
+          </div>
+          <Link href="/advertise/banner" className="inline-flex shrink-0 justify-center rounded-xl bg-amber-700 px-5 py-3 text-sm font-extrabold text-white hover:bg-amber-800">
+            أسعار البنرات والحجز
+          </Link>
         </div>
       </section>
 
