@@ -14,7 +14,8 @@ export type Sham1Result =
   | { kind: "text"; text: string; used: string[]; steps: number }
   | { kind: "ask"; question: string; used: string[]; steps: number }
   | { kind: "more"; messages: CoderMessage[]; used: string[]; steps: number }
-  | { kind: "stopped"; used: string[]; steps: number };
+  | { kind: "stopped"; used: string[]; steps: number }
+  | { kind: "confirm"; call: CoderToolCall; used: string[]; steps: number }; // a write outside the chat: the user is asked before it runs
 
 export const SHAM1_STUCK_LINE = "لم أستطع إتمام هذا الطلب بالأدوات الآن. أعد إرساله بعد قليل، أو اذكر تفاصيل أكثر.";
 const RESULT_MAX = 1500; // the training examples cut a result too (build_tool_example, max_result_tokens)
@@ -47,6 +48,7 @@ export async function sham1AgentRun(opts: {
   resume?: CoderMessage[];
   continuable?: boolean;
   sendFile?: (name: string, bytes: Buffer) => Promise<void>;
+  needsOk?: (call: CoderToolCall) => boolean;
   takeNotes?: () => Promise<string[]>;
   shouldStop?: () => Promise<boolean>;
   onStep?: (e: { type: "think" } | { type: "tool_start"; name: string; args: string } | { type: "tool_end"; name: string; ok: boolean }) => void;
@@ -91,6 +93,7 @@ export async function sham1AgentRun(opts: {
     }
     if (move.name === "ask_user") return { kind: "ask", question: String(move.arguments.question || "").trim() || SHAM1_STUCK_LINE, used: used(), steps: steps.length };
     const call = { id: `s1_${steps.length}`, type: "function", function: { name: move.name, arguments: JSON.stringify(move.arguments) } } as CoderToolCall;
+    if (opts.needsOk?.(call)) return { kind: "confirm", call, used: used(), steps: steps.length };
     opts.onStep?.({ type: "tool_start", name: move.name, args: call.function.arguments });
     const result = await opts.exec(call).catch((e) => `error: ${String((e as Error)?.message || e).slice(0, 200)}`);
     opts.onStep?.({ type: "tool_end", name: move.name, ok: !/^\s*error/i.test(result) });
