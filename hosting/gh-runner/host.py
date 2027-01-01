@@ -1408,7 +1408,7 @@ def main() -> int:
             phase = "ready"        # the hub reports its own status shape, no phase field
         if phase == "ready":
             ready_since = ready_since or time.time()
-            shown = {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step", "fast_decode", "fast_decode_tuning", "prefill", "int8_body", "video", "tldm_mesh")}
+            shown = {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step", "fast_decode", "fast_decode_tuning", "prefill", "int8_body", "video", "tldm_mesh", "exam")}
             if MODEL == "sham1":       # which published step of the line this host serves (2026-12-28: it could not be told from outside)
                 try:
                     shown["line_step"] = int((WORK / "assets" / "LINE_STEP").read_text().strip())

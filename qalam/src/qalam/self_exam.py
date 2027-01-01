@@ -45,7 +45,8 @@ def sight(model, encode, decode, see) -> dict:
 def _write(model, ids: list[int], n: int, allowed=None) -> list[int]:
     sp = model.cfg.special_id
     x = torch.tensor([ids[-(model.cfg.max_seq - n - 1):]], dtype=torch.long)
-    return model.generate(x, n, temperature=0.0, allowed=allowed, stop_id={sp("EOS")}).reshape(-1).tolist()
+    # the model takes a list of ids: a set indexed the logits and crashed the drawing exam (live 2027-01-01: «IndexError … got frozenset»)
+    return model.generate(x, n, temperature=0.0, allowed=None if allowed is None else sorted(allowed), stop_id={sp("EOS")}).reshape(-1).tolist()
 
 
 def _same_words(a: str, b: str) -> bool:
