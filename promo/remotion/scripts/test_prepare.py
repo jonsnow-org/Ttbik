@@ -170,7 +170,8 @@ class EpisodeQueueTests(unittest.TestCase):
         upload_fixture = (repo_root / "public/og/cover.jpg")
         self.assertTrue(upload_fixture.is_file(), "the recorder's public image fixture must exist")
 
-        done = set(range(1, 27))
+        # The two commercial campaigns are intentionally ahead of the historical tool refill queue.
+        done = set(range(1, 27)) | {52, 53}
         ready_after_26 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
         self.assertEqual([int(item["id"]) for item in ready_after_26][:3], [27, 28, 29])  # later episodes (30+) may follow
         self.assertEqual(select_episode(episodes, done)["id"], 27)
@@ -207,7 +208,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(by_id[33]["action"], "اختصر الرابط")
         self.assertIn("روابط خاصة", by_id[33]["note"])
 
-        done = set(range(1, 31))
+        done = set(range(1, 31)) | {52, 53}
         selected = []
         for _ in range(3):
             item = select_episode(episodes, done)
@@ -242,7 +243,7 @@ class EpisodeQueueTests(unittest.TestCase):
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         episodes = catalog["episodes"]
         by_id = {int(item["id"]): item for item in episodes}
-        done = set(range(1, 35))
+        done = set(range(1, 35)) | {52, 53}
         ready = [item for item in episodes if int(item["id"]) not in done and int(item["id"]) <= 48 and is_ready(item)]
 
         self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45, 46, 47, 48])
@@ -308,11 +309,25 @@ class EpisodeQueueTests(unittest.TestCase):
         catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
         episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
         ready = [item for item in episodes if int(item["id"]) > 47 and is_ready(item)]
-        self.assertEqual([item["path"] for item in ready[:3]], ["/free-tools/talking-photo", "/channel-audit", "/khatma"])
+        self.assertEqual([int(item["id"]) for item in ready[:3]], [52, 53, 48])
+        self.assertEqual([item["path"] for item in ready[2:5]], ["/free-tools/talking-photo", "/channel-audit", "/khatma"])
         self.assertIn("/bashar", [item["path"] for item in ready])
         app = Path(__file__).resolve().parents[3] / "src/app"
         for item in ready:
             self.assertTrue((app / item["path"].lstrip("/") / "page.tsx").is_file())
+
+    def test_advertiser_and_business_services_are_first_in_the_unpublished_queue(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
+        done = set(range(1, 52))
+        first = select_episode(episodes, done)
+        self.assertEqual(first["id"], 52)
+        done.add(52)
+        second = select_episode(episodes, done)
+        self.assertEqual(second["id"], 53)
+        self.assertEqual(first["path"], "/advertise/banner")
+        self.assertEqual(second["path"], "/business-services")
+        self.assertNotEqual(first["path"], second["path"])
 
     def test_new_arabic_episodes_have_a_vowelized_narration_without_latin_letters(self):
         catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
@@ -428,7 +443,8 @@ class EpisodeQueueTests(unittest.TestCase):
         done = set(range(1, 49))
         ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
 
-        self.assertEqual([int(item["id"]) for item in ready[:3]], [49, 50, 51])
+        self.assertEqual([int(item["id"]) for item in ready[:3]], [52, 53, 49])
+        self.assertEqual(len({item["path"] for item in ready[:3]}), 3)
         self.assertEqual(len({item["path"] for item in ready[:3]}), 3)
 
         bashar = next(item for item in ready if int(item["id"]) == 51)
