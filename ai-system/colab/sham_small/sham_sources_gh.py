@@ -30,6 +30,8 @@ Each source is a function `fn(rng) -> list[Item]`; a failure returns [] (the Spi
 
 from __future__ import annotations
 
+import datetime
+
 import csv
 import io
 import json
@@ -117,7 +119,11 @@ def src_ia_books(rng):
         ident = d["identifier"]
         if not new_url("ia_book", ident):
             continue
-        raw = http_get(f"https://archive.org/download/{ident}/{ident}_djvu.txt", timeout=80, max_bytes=8_000_000)
+        files = (get_json(f"https://archive.org/metadata/{ident}/files") or {}).get("result", [])
+        name = next((f["name"] for f in files if str(f.get("name", "")).endswith("_djvu.txt")), None)      # often NOT <identifier>_djvu.txt (141 misses a run)
+        if not name:
+            continue
+        raw = http_get(f"https://archive.org/download/{ident}/{urllib.parse.quote(name)}", timeout=80, max_bytes=8_000_000)
         if not raw:
             continue
         text = raw.decode("utf-8", "ignore")
@@ -135,7 +141,8 @@ ARXIV_CATS = ["physics.gen-ph", "astro-ph.GA", "astro-ph.EP", "cond-mat.mtrl-sci
 
 def src_arxiv(rng):
     cat = rng.choice(ARXIV_CATS)
-    raw = http_get("https://export.arxiv.org/api/query", {"search_query": f"cat:{cat}", "start": rng.randint(0, 6000),
+    month = f"{rng.randint(2008, datetime.date.today().year - 1)}{rng.randint(1, 12):02d}"     # a different month each call: later runs do not re-read the same pages
+    raw = http_get("https://export.arxiv.org/api/query", {"search_query": f"cat:{cat} AND submittedDate:[{month}010000 TO {month}282359]", "start": rng.randint(0, 40),
                                                           "max_results": 20, "sortBy": "submittedDate"}, timeout=40)
     out = []
     if not raw:
@@ -164,11 +171,13 @@ _EPMC_NEXT: dict[str, str] = {}          # Europe PMC has no page numbers: it ha
 
 def src_europepmc(rng):
     term = rng.choice(EPMC_TERMS)
+    year = rng.randint(1995, datetime.date.today().year)          # without it every run started again at the same first pages, all already read
+    key = f"{term} {year}"
     j = get_json("https://www.ebi.ac.uk/europepmc/webservices/rest/search",
-                 {"query": f"({term}) AND OPEN_ACCESS:y AND HAS_ABSTRACT:y", "format": "json",
-                  "pageSize": 25, "resultType": "core", "cursorMark": _EPMC_NEXT.get(term, "*")}, timeout=40)
+                 {"query": f"({term}) AND OPEN_ACCESS:y AND HAS_ABSTRACT:y AND PUB_YEAR:{year}", "format": "json",
+                  "pageSize": 25, "resultType": "core", "cursorMark": _EPMC_NEXT.get(key, "*")}, timeout=40)
     if (j or {}).get("nextCursorMark"):
-        _EPMC_NEXT[term] = j["nextCursorMark"]
+        _EPMC_NEXT[key] = j["nextCursorMark"]
     out = []
     for r in ((j or {}).get("resultList", {}) or {}).get("result", []):
         ab = clean(r.get("abstractText", ""))
