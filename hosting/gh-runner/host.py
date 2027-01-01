@@ -94,6 +94,26 @@ def sh(cmd: str, check: bool = True, **kw) -> subprocess.CompletedProcess:
 
 
 # ---------------------------------------------------------------- assets + launch per model
+def ensure_ffmpeg(env: dict) -> None:
+    """The models' computers edit sound and video with ffmpeg. The hosts run without root, so when the machine has none, the ready-made binary that
+    comes with imageio-ffmpeg is put in our own folder and added to the computers' PATH (live 2027-01-01: «ffmpeg: command not found» on both)."""
+    if shutil.which("ffmpeg"):
+        return
+    try:
+        sh(f"{sys.executable} -m pip install -q imageio-ffmpeg", check=False)
+        exe = subprocess.run([sys.executable, "-c", "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"], capture_output=True, text=True, timeout=60).stdout.strip()
+        bin_dir = WORK.parent / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        link = bin_dir / "ffmpeg"
+        if exe and Path(exe).exists():
+            link.unlink(missing_ok=True)
+            link.symlink_to(exe)
+            env["SHAM_TOOLS_BIN"] = str(bin_dir)
+            env["PATH"] = f"{env.get('PATH', os.environ.get('PATH', ''))}:{bin_dir}"
+    except Exception as exc:  # noqa: BLE001 - a missing helper program never stops a host
+        log(f"ffmpeg not added: {type(exc).__name__}")
+
+
 def stage_sham_runtime() -> Path:
     pkg = ROOT / "ai-system/modelscope-sham/sham_small"
     pkg.mkdir(parents=True, exist_ok=True)
@@ -640,6 +660,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     sh("pip install -q --index-url https://download.pytorch.org/whl/cpu torch")
     sh(f"grep -v '^torch$' {ROOT}/ai-system/modelscope-sham/requirements-lightning.txt > /tmp/req-sham.txt && pip install -q -r /tmp/req-sham.txt")
     env = dict(os.environ)
+    ensure_ffmpeg(env)
     prewarm_browser(env)
     rt_path = ""
     if model == "sham1":
@@ -797,6 +818,7 @@ def launch_computer(port: str = "7880") -> None:
         except OSError as exc:
             log(f"computer hub: Chromium link skipped ({exc})")
     env = dict(os.environ)
+    ensure_ffmpeg(env)
     env.update(PORT=port, BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA", "HOST_TOKEN_COMPUTER", "ASSET_KEY"):
         env.pop(k, None)

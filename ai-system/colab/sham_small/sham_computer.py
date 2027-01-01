@@ -244,7 +244,7 @@ class Computer:
         return ["bash", "-c", command]               # no namespaces on this host: still runs (env is empty and the server is non-dumpable)
 
     def _env(self) -> dict:
-        return {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(self.home), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "TZ": clock_tz()}
+        return {"PATH": ":".join(filter(None, ["/usr/local/bin:/usr/bin:/bin", os.environ.get("SHAM_TOOLS_BIN", "")])), "HOME": str(self.home), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "TZ": clock_tz()}
 
     def run(self, command: str, cwd: str | None = None, timeout: float = 30) -> str:
         refused = egress_gate()

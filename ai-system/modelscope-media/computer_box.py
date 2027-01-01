@@ -128,7 +128,7 @@ def prepare_ubuntu_apt_sources(sources_root: str | Path | None = None, architect
 def apt_environment() -> dict[str, str]:
     """Minimal system package-manager environment; never use a model session's HOME/TMPDIR."""
     env = {
-        "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "PATH": ":".join(filter(None, ["/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", os.environ.get("SHAM_TOOLS_BIN", "")])),
         "HOME": "/root" if is_root() else os.environ.get("HOME", "/tmp"),
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
@@ -377,7 +377,7 @@ def clean_env(session: str) -> dict:
     """Only what a shell needs. The Studio's own environment (tokens, secrets, API keys) never reaches a command."""
     home = str(session_home(session))
     env = {
-        "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "PATH": ":".join(filter(None, ["/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", os.environ.get("SHAM_TOOLS_BIN", "")])),
         "HOME": home, "USER": "model", "LOGNAME": "model", "SHELL": "/bin/bash",
         "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TERM": "xterm", "TMPDIR": home + "/.tmp",
         "PYTHONUNBUFFERED": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_INPUT": "1", "npm_config_cache": home + "/.npm",
