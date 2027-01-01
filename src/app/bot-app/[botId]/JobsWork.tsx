@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Chips, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, money, useApp } from "./ui";
 import { ago, useInit } from "./JobsMiniApp";
 import { ShowcaseList, useShowcase } from "./Showcase";
-import { isBusinessRemoteCategory } from "@/lib/businessServices";
+import { businessServiceIntakeHint, isBusinessRemoteCategory } from "@/lib/businessServices";
 import { trackEvent } from "@/lib/trackEvent";
 
 function Report({ kind, target }: { kind: string; target: string }) {
@@ -147,6 +147,7 @@ function JobPostForm({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState<any>({ title: "", keywords: "", workersCount: "1", governorate: p?.governorate || "", city: p?.city || "", description: "", contactMethod: p?.contactMethod || "TELEGRAM", contactValue: p?.contactValue || "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const intakeHint = f.kind === "SERVICE" ? businessServiceIntakeHint(f.category) : null;
   const set = (k: string, v: any) => { setF((x: any) => ({ ...x, [k]: v })); setDirty(true); };
   const input = (k: string, label: string, ph = "", mode?: "numeric") => <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} inputMode={mode} onChange={(e) => set(k, e.target.value)} /></Field>;
   const save = async () => {
@@ -295,6 +296,7 @@ function TenderForm({ onDone }: { onDone: () => void }) {
         {f.kind === "SERVICE" && <p className="px-3 pb-2 text-[11.5px]" style={{ color: "var(--app-hint)" }}>🌍 أعمال عن بُعد (تصميم، برمجة، ترجمة…): يصل طلبك للمستقلين من كل المناطق، لا لمنطقتك فقط.</p>}
         {f.kind && other && <Field label={f.kind === "PRODUCT" ? "اسم المنتج باختصار" : "اسم الخدمة"}><input className={inputCls} style={inputStyle} value={f.category} maxLength={60} onChange={(e) => set("category", e.target.value)} /></Field>}
         <Field label="التفاصيل (10–800 حرف)"><textarea className={inputCls} style={inputStyle} rows={4} value={f.details} maxLength={800} onChange={(e) => set("details", e.target.value)} placeholder="الكمية، المواصفات، الموعد، المكان…" /></Field>
+        {intakeHint && <p className="px-3 pb-2 text-[11.5px] leading-6" style={{ color: "var(--app-hint)" }}>💡 لتحصل على عروض أدق: {intakeHint}</p>}
         <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", toWesternDigits(e.target.value))} /></Field>
       </Section>
       <Section title="مدة استقبال العروض">
