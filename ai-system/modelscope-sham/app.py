@@ -1021,12 +1021,104 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
 AGENT_STEP_MAX_S = 200    # longer than any time the site waits for one step (180 s): an answer nobody will read frees its slot
 
 
+# ---- what the loaded weights can already do (sham_one_exam.py): examined in the background when they change; each ability opens by itself, no switch needed
+_EXAM = {"running": False, "result": {}}
+_EXAM_FILE = Path(os.environ.get("SHAM_MEMORY_DIR", "/tmp/sham_memory")) / "sham1_exam.json"
+
+
+def _weights_id() -> str:
+    return f"{STATE.get('revision') or ''}:{STATE.get('step') or 0}" if STATE.get("revision") or STATE.get("step") else f"loaded:{STATE.get('loaded_at')}"
+
+
+def _sham1_can(ability: str) -> bool:
+    if ability == "agent" and os.environ.get("SHAM1_AGENT") == "1":
+        return True
+    import sham_one_exam
+    if not _EXAM["result"]:
+        try:
+            _EXAM["result"] = json.loads(_EXAM_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+    current = _EXAM["result"].get("weights") == _weights_id()
+    if not current and STATE["phase"] == "ready" and not _EXAM["running"] and os.environ.get("SHAM_SELF_EXAM", "1") != "0":
+        _EXAM["running"] = True
+        threading.Thread(target=_sham1_examine, args=(_weights_id(),), daemon=True).start()
+    ok = current and sham_one_exam.passed(_EXAM["result"].get(ability))
+    memory = _memory()
+    if memory is not None:
+        memory.HISTORY_PASSED = current and sham_one_exam.passed(_EXAM["result"].get("history"))
+    return bool(ok)
+
+
+def _sham1_examine(weights: str) -> None:
+    result: dict = {"weights": weights}
+    try:
+        import serve
+        import torch
+        import sham_embedded_tools
+        import sham_one_agent
+        import sham_one_exam
+        from generate import generate_tokens_iter
+        from model import SpecialTokens
+        from sham_toolcall import CLOSE_TAG
+        tok = serve._state["text_tokenizer"]
+
+        def slot(work):
+            for _ in range(600):                                   # people go first: wait for a free slot
+                with _SLOTS.take() as (model, _primary):
+                    if model is not None:
+                        return work(model)
+                time.sleep(2)
+            raise RuntimeError("no free slot")
+
+        def write(ids: list[int], temperature: float = 0.0) -> str:
+            def work(model):
+                out: list[int] = []
+                for t in generate_tokens_iter(model, torch.tensor([ids[-(model.cfg.max_seq_len - 256):]], dtype=torch.long), 160,
+                                              temperature=temperature, top_k=40, eos_id=SpecialTokens.EOS):
+                    if t == SpecialTokens.EOS:
+                        break
+                    out.append(t)
+                    if len(out) % 4 == 0 and CLOSE_TAG in tok.decode(out):
+                        break
+                return tok.decode(out)
+            return slot(work)
+
+        def read(session: str, path: str) -> str:
+            try:
+                return sham_embedded_tools.computer_for(session)._path(path).read_text(encoding="utf-8")
+            except (OSError, ValueError):
+                return ""
+
+        result["agent"] = sham_one_exam.agent(
+            lambda q, steps: sham_one_agent.step(write, tok.encode, q, steps, sham_one_exam.TOOLS),
+            lambda session, name, args: sham_embedded_tools.run_call({"name": name, "arguments": args}, session), read)
+        memory = _memory()
+        if memory is not None:
+            result["history"] = sham_one_exam.history(lambda q, turns: slot(lambda model: str(memory.memory_answer(
+                model, tok, "self-exam", q, 40, history=turns, greedy=True, record=False, use_history=True).get("text", ""))))
+        _EXAM["result"] = result
+        _EXAM_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _EXAM_FILE.write_text(json.dumps(result), encoding="utf-8")
+        print("sham1 self exam:", json.dumps(result), flush=True)
+    except Exception as exc:  # noqa: BLE001 - an exam never takes the host down
+        print(f"sham1 self exam failed: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        _EXAM["result"] = result
+    finally:
+        _EXAM["running"] = False
+
+
 def sham1_agent(body_json: str) -> str:
     """Sham 1's own agent, one move at a time (sham_one_agent.py decides; the caller only runs the tool it asks for with the user's permissions)."""
     if _V2:
         return json.dumps({"type": "error", "text": "this is Sham 1's agent"}, ensure_ascii=False)
     if STATE["phase"] != "ready":
         return _json_notice("(شام يتهيأ بعد: " + STATE["phase"] + ")")
+    try:
+        if json.loads(body_json or "{}").get("ready_check"):           # the site asks before it uses the agent: the host's own exam answers
+            return json.dumps({"type": "text", "text": "ready" if _sham1_can("agent") else "training"})
+    except (ValueError, AttributeError):
+        pass
     try:
         body = json.loads(body_json or "{}")
         user, steps = str(body["user"])[:4000], [x for x in body.get("steps") or [] if isinstance(x, dict) and x.get("name")]
@@ -1607,6 +1699,8 @@ def chat_memory(prompt: str, max_new_tokens: float = 60, user_id: str = "", hist
         except ValueError:
             return default
 
+    if not _V2:
+        _sham1_can("history")                 # starts this host's exam of new weights and applies its verdict, with or without a site in front
     import serve
     turns = None
     if (history or "").strip():

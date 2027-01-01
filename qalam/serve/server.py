@@ -109,6 +109,13 @@ class Engine:
         self.tasks: dict[str, dict] = {}                 # user -> the task a paused answer belongs to
         self.tok = None
         self.side: dict = {}
+        self.exam: dict = {}
+        self.examines = False                     # main() turns it on: a served process examines itself
+        self.examining = False
+        try:
+            self.exam = json.loads((STATE / "exam.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
         self.loaded_at = 0.0
         self.last_used = 0.0
         self.last_check = 0.0
@@ -201,10 +208,10 @@ class Engine:
             finally:
                 self.lock.release()
 
-    def see(self, cfg, image_b64: str) -> list[int]:
+    def see(self, cfg, image_b64: str, examining: bool = False) -> list[int]:
         """A user's picture as Qalam's own picture codes, laid out as its vision training shows them (short side 176, centre 128x128, the pinned codec).
-        Off until QALAM_VISION=1: an untrained eye would only invent what it sees."""
-        if os.environ.get("QALAM_VISION") != "1":
+        Off until its own exam of these weights passes (or QALAM_VISION=1): an untrained eye would only invent what it sees."""
+        if not examining and os.environ.get("QALAM_VISION") != "1" and not self.can("sight"):
             raise ValueError(NO_SIGHT)
         import base64, io  # noqa: PLC0415, E401
         import torch  # noqa: PLC0415
@@ -260,7 +267,7 @@ class Engine:
     # ---- the agent: the model's own loop (agent.run_agent), its parent / child delegation (team.make_delegate), on the batched decoder of this one server
     def _agent(self, model, tok, ids: list[int], max_new: int, temperature: float, top_p: float, seed: int | None, offered: frozenset = frozenset(),
                resume: dict | None = None, failed: list | None = None,
-               workspace: Path | None = None, notes: Path | None = None, made: list | None = None) -> tuple[str, int, list[str], dict | None]:
+               workspace: Path | None = None, notes: Path | None = None, made: list | None = None, full: bool = True) -> tuple[str, int, list[str], dict | None]:
         """The question goes in the layout the model was trained on (USER text ASSISTANT). When it writes a tool call, the call runs here and the model goes on; `delegate`
         starts a child agent with a narrower tool set. This is a public host: only tools that read or think are offered, and nothing that runs a command on the machine."""
         import tempfile  # noqa: PLC0415
@@ -279,7 +286,7 @@ class Engine:
         offered = offered - mine
         noted = (MEMORY_TOOLS - offered - mine) if notes else frozenset()      # a caller that keeps no memory of its own leaves it to the model
         home = workspace or (notes / "files" if notes else None)           # where this person's files live
-        files = (frozenset(n for n, s in tools.REGISTRY.items() if s.group == "files") - PROGRAM_TOOLS | BUILD_TOOLS) - offered if home else frozenset()
+        files = (frozenset(n for n, s in tools.REGISTRY.items() if s.group == "files") - PROGRAM_TOOLS | BUILD_TOOLS) - offered if home and full else frozenset()
         allowed = team.agent_tokens(cfg, SAFE_TOOLS | mine | noted | offered | files)
 
         def gen(stream: list[int], n: int, *_allowed) -> list[int]:
@@ -423,11 +430,13 @@ class Engine:
                 ids = self.hear(model.cfg, audio) + ids
             ids = with_history(model.cfg, tok.encode, history or self.memory.history(user), ids, min(2048, model.cfg.max_seq - max_new - 3))
             t1 = time.time()
-            names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS
+            able = self.can("agent")                  # tools it was offered open only for weights that passed its agent exam
+            self.examine_if_new()
+            names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS if able or resume else frozenset()
             back = checked_resume(model.cfg, resume)
             open_task = self._open_task(user, text, back, resume)
             made: list = []
-            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner), self._user_dir("users", user) if user else None, made)
+            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner), self._user_dir("users", user) if user else None, made, able or bool(resume))
             open_task["used"] += used
             if not paused:
                 self.memory.keep_task(user, open_task["request"], open_task["used"], open_task["failed"], bool(reply.strip()))
@@ -446,11 +455,65 @@ class Engine:
                 self.active -= 1
             self.slots.release()
 
+    # ---- what these weights can already do (qalam/self_exam.py): each ability opens by itself when they pass, no switch and no site needed
+    def can(self, ability: str) -> bool:
+        from qalam import self_exam  # noqa: PLC0415
+        if ability == "agent" and os.environ.get("QALAM_AGENT") == "1":
+            return True
+        return self.exam.get("sha") == self.side.get("sha256") and self_exam.passed(self.exam.get(ability))
+
+    def examine_if_new(self) -> None:
+        """Loaded weights not examined yet are examined in the background, one exam at a time, giving way to people's messages."""
+        if not self.examines or self.model is None or self.exam.get("sha") == self.side.get("sha256"):
+            return
+        with self.lock:
+            if self.examining:
+                return
+            self.examining = True
+        threading.Thread(target=self._examine, args=(self.model, self.tok, self.side.get("sha256")), daemon=True).start()
+
+    def _examine(self, model, tok, sha) -> None:
+        from qalam import self_exam  # noqa: PLC0415
+        result: dict = {"sha": sha}
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
+            import agent_exam  # noqa: PLC0415
+            import torch  # noqa: PLC0415
+            sp = model.cfg.special_id
+
+            def generate(stream: list[int], n: int) -> list[int]:
+                while self.active:
+                    time.sleep(2)
+                return model.generate(torch.tensor([stream[-(model.cfg.max_seq - n - 1):]], dtype=torch.long), n, temperature=0.0,
+                                      allowed=self._agent_ids(model), stop_id={sp("EOS"), sp("CMD_END"), sp("TOOL_END")}).reshape(-1).tolist()
+
+            result["agent"] = agent_exam.run(model, tok.encode, tok.decode, generate=generate, need=self_exam.NEED)
+            try:
+                result["sight"] = self_exam.sight(model, tok.encode, tok.decode, lambda cfg, image: self.see(cfg, image, examining=True))
+            except Exception as exc:  # noqa: BLE001 - no picture codec here: sight stays closed
+                result["sight_error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
+            self.exam = result
+            STATE.mkdir(parents=True, exist_ok=True)
+            (STATE / "exam.json").write_text(json.dumps(result), encoding="utf-8")
+            print("self exam:", json.dumps(result), flush=True)
+        except Exception as exc:  # noqa: BLE001 - an exam never takes the server down
+            print(f"self exam failed: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+            self.exam = result
+        finally:
+            self.examining = False
+
+    def _agent_ids(self, model):
+        import agent_exam  # noqa: PLC0415
+        from qalam import team  # noqa: PLC0415
+        return team.agent_tokens(model.cfg, agent_exam.OFFERED)
+
     def health(self) -> dict:
+        self.examine_if_new()
         loaded = self.model is not None
         return {"ok": True, "model": "qalam", "phase": "busy" if self.active >= SLOTS and self.phase != "loading" else self.phase, "loaded": loaded, "step": self.side.get("step") if loaded else None,
                 "sha": str(self.side.get("sha256", ""))[:12] if loaded else None, "error": self.error or None, "idle_unload_s": IDLE_S, "key_set": bool(expected_key()),
                 # several answers in ONE pass: max_together shows whether requests really met on this server
+                "can": {a: self.can(a) for a in ("agent", "sight")} if loaded else None, "exam": self.exam or None,
                 "batch": dict(self.batcher.stats) if self.batcher else None, "threads": THREADS, "cpus": os.cpu_count()}
 
 
@@ -565,6 +628,7 @@ class _ReuseThreadingHTTPServer(ThreadingHTTPServer):
    allow_reuse_address = True
   
 def main() -> int:
+    ENGINE.examines = os.environ.get("QALAM_SELF_EXAM", "1") != "0"
     threading.Thread(target=_janitor, daemon=True).start()
     srv = _ReuseThreadingHTTPServer(("0.0.0.0", PORT), H)
     print(f"qalam-serve on :{PORT} (lazy; state {STATE})", flush=True)

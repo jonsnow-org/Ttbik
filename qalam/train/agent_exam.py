@@ -38,7 +38,7 @@ def tasks(rng: random.Random):
     yield ("delegate", {f: text}, f"كلّف وكيلًا فرعيًا بقراءة {f} ثم أخبرني بالعدد الذي فيه.", lambda root, ans: str(a) in ans)
 
 
-def run(model, encode, decode, seed: int = 0, per: int = 2, generate=None) -> dict:
+def run(model, encode, decode, seed: int = 0, per: int = 2, generate=None, need: float = 0.0) -> dict:
     """{"passed", "total", "by": {task: passed}}. `generate(stream, n)` replaces the model in tests."""
     cfg = model.cfg
     sp = cfg.special_id
@@ -53,8 +53,11 @@ def run(model, encode, decode, seed: int = 0, per: int = 2, generate=None) -> di
     rng = random.Random(seed)
     by: dict[str, int] = {}
     total = 0
+    expected = per * len(list(tasks(random.Random(0))))
     for _ in range(per):
         for name, setup, request, check in tasks(rng):
+            if need and total - sum(by.values()) > (1 - need) * expected:     # it can no longer reach `need`: stop spending the host's time
+                return {"passed": sum(by.values()), "total": expected, "by": by}
             total += 1
             by.setdefault(name, 0)
             with tempfile.TemporaryDirectory() as td:

@@ -4,8 +4,8 @@ import { qalamChat, type QalamAnswer } from "@/lib/qalamHost";
 import { qalamToSite } from "@/lib/mediaEdit";
 import { cleanHandoff, handoffChatText, type Handoff } from "@/lib/computerHandoff";
 
-/** Off until Qalam passes its exam: its answers are not sensible yet (QALAM_TOOLS=1 turns it on). */
-export const qalamToolsOn = (): boolean => process.env.QALAM_TOOLS === "1";
+/** The site always offers the tools; Qalam's own host opens them only for weights that passed its agent exam (qalam/serve/server.py). QALAM_TOOLS=0 turns the offer off. */
+export const qalamToolsOn = (): boolean => process.env.QALAM_TOOLS !== "0";
 
 /** The same names the server knows (EXTERNAL_TOOLS). */
 export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file", "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit",

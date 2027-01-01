@@ -15,9 +15,9 @@ import { shamVisibleOutput } from "@/lib/shamOutput";
 import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
 import { handoffEvent } from "@/lib/computerHandoff";
 import { SHAM1_STUCK_LINE, sham1AgentRun, type Sham1Move } from "@/lib/sham1Agent";
-import { SHAM1_CORE_TOOLS, sham1AgentOn } from "@/lib/shamTools";
+import { SHAM1_CORE_TOOLS } from "@/lib/shamTools";
 import { historyWithFacts, type loadMemory } from "@/lib/shamMemory";
-import { shamLastFailure, shamReplyTokens, shamSham1Move, shamStudioEnabled } from "@/lib/shamStudio";
+import { shamLastFailure, shamReplyTokens, sham1AgentReady, shamSham1Move, shamStudioEnabled } from "@/lib/shamStudio";
 import { loadChatMemory } from "@/lib/shamThreads";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 
@@ -270,7 +270,7 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
         let streamed = false;
         const onDelta = (t: string) => { streamed = true; void ev(runId, "text", t); };
         const onReplace = (t: string) => { streamed = true; void ev(runId, "replace", t); };
-        if (variant === "v1" && !sham1AgentOn()) {
+        if (variant === "v1" && !(await sham1AgentReady())) {
           // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
           stage = "generate with Sham 1 (direct path)";
           await ev(runId, "info", "جاري التوليد عبر استوديو شام فقط.");
@@ -705,7 +705,7 @@ export async function shamChatTurn(s: ShamSurface, chatId: number, text: string,
     const mem = await loadChatMemory(chatId, text);
     const variant = shamVariant.getStore() || "v1";
     s.trace(`sham-text variant=${variant}`);
-    if (variant === "v2" || sham1AgentOn()) {
+    if (variant === "v2" || (await sham1AgentReady())) {
       s.trace("agent-on path (durable task)");
       if (!(await claim())) return;                          // Telegram re-delivered this very message (same update id): it is already being handled
       await shamResumeLost(chatId);                          // a task cut off by a server restart goes on first; this message then joins it

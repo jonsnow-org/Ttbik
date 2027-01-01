@@ -5,9 +5,12 @@ import { QALAM_EXTERNAL_TOOLS, qalamToolsOn, qalamWithHands } from "@/lib/qalamH
 const base = { ok: true as const, reply: "", step: 1, sha: "", why: null, promptTokens: 1, newTokens: 1, loadMs: 0, genMs: 0, totalMs: 1 };
 
 describe("Qalam's hand", () => {
-  it("is off unless switched on", () => {
+  it("offers the tools unless switched off: Qalam's own host decides whether they open", () => {
     delete process.env.QALAM_TOOLS;
+    expect(qalamToolsOn()).toBe(true);
+    process.env.QALAM_TOOLS = "0";
     expect(qalamToolsOn()).toBe(false);
+    delete process.env.QALAM_TOOLS;
   });
 
   it("knows the same external tools as Qalam's server", () => {
