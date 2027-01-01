@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     // ⭐ opens in Telegram; the site bot confirms the payment and the ad goes to review automatically
     const r = await siteAdStarsInvoice(ad);
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
-    await recordSiteAdConversion("banner_payment_started");
+    await recordSiteAdConversion("site_ad_payment_started");
     return NextResponse.json({ invoiceUrl: r.link, stars: r.stars, code });
   }
   if (method === "usdt") {
@@ -33,10 +33,10 @@ export async function POST(req: NextRequest) {
     const chain = (availableChains() as string[]).includes(wanted) ? (wanted as Chain) : "USDT_TRC20";
     const q = await siteAdUsdtQuote(ad, chain).catch(() => null);
     if (q?.ok) {
-      await recordSiteAdConversion("banner_payment_instructions_shown");
+      await recordSiteAdConversion("site_ad_payment_instructions_shown");
       return NextResponse.json({ auto: true, method: "usdt", amount: q.amount, usd: q.usd, usdt: q.address, network: q.network, asset: q.asset, chain: q.chain, expiresInMin: q.expiresInMin, code });
     }
-    await recordSiteAdConversion("banner_payment_instructions_shown");
+    await recordSiteAdConversion("site_ad_payment_instructions_shown");
     return NextResponse.json({
       manual: true,
       method: "usdt",
@@ -60,6 +60,6 @@ export async function POST(req: NextRequest) {
     cancelUrl: `${base}/advertise?code=${code}`,
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 502 });
-  await recordSiteAdConversion("banner_payment_started");
+  await recordSiteAdConversion("site_ad_payment_started");
   return NextResponse.json({ invoiceUrl: result.invoiceUrl, code });
 }
