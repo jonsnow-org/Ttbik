@@ -301,6 +301,7 @@ def main():
         print("MiniCPM cache cleanup: "+json.dumps(LEGACY_CACHE_CLEANUP),flush=True)
     threading.Thread(target=_cleanup,daemon=True,name="legacy-cache-cleanup").start()
     threading.Thread(target=_bootstrap_core,daemon=True,name="computer-core-bootstrap").start()
+    api_browser_bootstrap()          # the browser is warmed at start: the first page asked after a restart got «the browser is installing» instead of the page (live 2027-01-01)
     import gradio as gr
     with gr.Blocks() as demo:
         gr.Markdown("Dedicated 16 GB Linux computer hub — full developer toolchain, isolated user+model workspaces, terminal, persistent files, Chromium and graphical desktop.")
