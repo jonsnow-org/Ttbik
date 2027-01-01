@@ -3,6 +3,7 @@ import Link from "next/link";
 import AdSlot from "@/components/AdSlot";
 import { SITE_URL } from "@/lib/siteUrl";
 import { BUSINESS_REMOTE_CATEGORIES } from "@/lib/jobs/core";
+import BusinessServicesTrackedLink from "@/components/BusinessServicesTrackedLink";
 
 export const revalidate = 300;
 
@@ -141,12 +142,12 @@ export default function BusinessServicesPage() {
           نعرض حالة كل خدمة بوضوح: متاح لطلب العروض، أو قيد تجهيز الشركاء، أو مؤجل لحين استكمال المتطلبات.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <a href={JOBS_BOT} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-emerald-400 px-5 py-3 text-sm font-extrabold text-slate-950 hover:bg-emerald-300">
+          <BusinessServicesTrackedLink href={JOBS_BOT} target="_blank" rel="noopener noreferrer" eventName="business_service_request" className="rounded-xl bg-emerald-400 px-5 py-3 text-sm font-extrabold text-slate-950 hover:bg-emerald-300">
             افتح بوت فرص العمل واطلب خدمة
-          </a>
-          <Link href="/shop" className="rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-bold text-white hover:bg-white/15">
+          </BusinessServicesTrackedLink>
+          <BusinessServicesTrackedLink href="/shop" eventName="business_services_shop" className="rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-bold text-white hover:bg-white/15">
             تصفّح متاجر البائعين
-          </Link>
+          </BusinessServicesTrackedLink>
         </div>
         <p className="mt-4 text-[11px] leading-6 text-slate-300">
           طريقة الطلب: افتح تطبيق فرص العمل داخل البوت، انتقل إلى «اطلب وهم يتنافسون»، اضغط «طلب جديد»، اختر «خدمة (يصل للمهنيين)»، ثم حدّد التخصص واكتب التفاصيل واختر مدة استقبال العروض. الميزانية اختيارية؛ بعد النشر قارن العروض السرية واختر الأنسب.
@@ -164,9 +165,9 @@ export default function BusinessServicesPage() {
               خطوات التسجيل: افتح البوت ← «ملفي الشخصي» ← «تعديل الملف الشخصي» ← اختر «مهني مقدّم خدمة» ← حدّد تخصصك واحفظ الملف.
             </p>
           </div>
-          <a href={JOBS_BOT} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 justify-center rounded-xl bg-sky-700 px-5 py-3 text-sm font-extrabold text-white hover:bg-sky-800">
+          <BusinessServicesTrackedLink href={JOBS_BOT} target="_blank" rel="noopener noreferrer" eventName="business_services_provider" className="inline-flex shrink-0 justify-center rounded-xl bg-sky-700 px-5 py-3 text-sm font-extrabold text-white hover:bg-sky-800">
             سجّل ملفك المهني
-          </a>
+          </BusinessServicesTrackedLink>
         </div>
       </section>
 
@@ -205,9 +206,9 @@ export default function BusinessServicesPage() {
           <p className="mt-1 text-xs leading-6 text-emerald-900">
             يرسل المختص عرضه دون الاطلاع على أسعار المنافسين، وتقارن العروض ثم تختار. بعد اختيار العرض يُتاح التواصل بين الطرفين؛ طلبات الخدمات لا تحوّل أموالاً ولا تحتفظ بها المنصة.
           </p>
-          <a href={JOBS_BOT} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white">
+          <BusinessServicesTrackedLink href={JOBS_BOT} target="_blank" rel="noopener noreferrer" eventName="business_service_request" className="mt-3 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white">
             ابدأ طلبك في البوت
-          </a>
+          </BusinessServicesTrackedLink>
         </div>
       </section>
 
@@ -219,9 +220,9 @@ export default function BusinessServicesPage() {
               يظهر البنر في صفحات الموقع. اختر 7 أيام بـ15$، أو 15 يوماً بـ25$، أو 30 يوماً بـ40$، وراجع تصميم الإعلان وشروط النشر وطرق الدفع قبل تأكيد الطلب.
             </p>
           </div>
-          <Link href="/advertise/banner" className="inline-flex shrink-0 justify-center rounded-xl bg-amber-700 px-5 py-3 text-sm font-extrabold text-white hover:bg-amber-800">
+          <BusinessServicesTrackedLink href="/advertise/banner" eventName="business_services_banner" className="inline-flex shrink-0 justify-center rounded-xl bg-amber-700 px-5 py-3 text-sm font-extrabold text-white hover:bg-amber-800">
             أسعار البنرات والحجز
-          </Link>
+          </BusinessServicesTrackedLink>
         </div>
       </section>
 
