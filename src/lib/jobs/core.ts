@@ -17,9 +17,20 @@ import { promotedIds } from "@/lib/promote";
 export const RESULTS_PAGE_SIZE = 5;
 export const MAX_PHOTOS = 5;
 export const MAX_PRICE = 10_000_000;
+/** New B2B service specialties routed through the existing sealed-bid service tender flow. */
+export const BUSINESS_REMOTE_CATEGORIES = [
+  "إدارة متاجر واتساب وإنستغرام",
+  "تنظيف بيانات وأتمتة أعمال",
+  "بحث موردين في تركيا",
+  "تنسيق شحنات الاستيراد",
+  "ترجمة تجارية عربي–تركي",
+  "تدريب مهارات تطبيقية",
+] as const;
+
 export const REMOTE_CATEGORIES = [
   "مصمم جرافيك", "مبرمج ومطوّر مواقع وتطبيقات", "مترجم", "كاتب ومحرر محتوى", "مونتاج فيديو", "مسوّق إلكتروني وإدارة صفحات",
   "مدرّس خصوصي أونلاين", "إدخال بيانات ومساعد افتراضي",
+  ...BUSINESS_REMOTE_CATEGORIES,
 ] as const;
 /** True when a trade is done online, so area does not matter (matches loosely, like the rest of the jobs bot). */
 export function isRemoteCategory(category: string | null | undefined): boolean {
