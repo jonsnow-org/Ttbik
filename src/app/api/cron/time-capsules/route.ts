@@ -1,3 +1,4 @@
+import { isCronAuthorized } from "@/lib/cronAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -12,9 +13,7 @@ function fmt(d: Date): string {
 }
 
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization");
-  const isAuthorized = !!process.env.CRON_SECRET && (!!process.env.CRON_SECRET && (auth === `Bearer ${process.env.CRON_SECRET}`));
-  if (!isAuthorized) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!isCronAuthorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   // only active bots: capsules of a stopped bot used to stay at the head of the queue and take the whole batch
   const bots = await prisma.bot.findMany({ where: { template: "CAPSULE_BOT", isActive: true }, select: { id: true, token: true } });
