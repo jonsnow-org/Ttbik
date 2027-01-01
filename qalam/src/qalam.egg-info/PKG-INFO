@@ -1,0 +1,21 @@
+Metadata-Version: 2.4
+Name: qalam
+Version: 0.1.0
+Summary: Qalam: a from-scratch native model (MoE + recurrent depth + native T-LDM)
+Requires-Python: >=3.10
+Requires-Dist: torch>=2.5
+Requires-Dist: numpy>=1.26
+Requires-Dist: pyyaml>=6
+Requires-Dist: tokenizers<1,>=0.19
+Provides-Extra: files
+Requires-Dist: openpyxl; extra == "files"
+Requires-Dist: python-docx; extra == "files"
+Requires-Dist: python-pptx; extra == "files"
+Requires-Dist: pillow; extra == "files"
+Requires-Dist: pypdf; extra == "files"
+Requires-Dist: reportlab; extra == "files"
+Provides-Extra: test
+Requires-Dist: pytest; extra == "test"
+Provides-Extra: arabic
+Requires-Dist: arabic-reshaper; extra == "arabic"
+Requires-Dist: python-bidi; extra == "arabic"
