@@ -1108,6 +1108,16 @@ def _sham1_examine(weights: str) -> None:
         _EXAM["running"] = False
 
 
+def _exam_worker() -> None:
+    """New weights are examined without waiting for a message, so what passes is open when the first one comes."""
+    while True:
+        time.sleep(60)
+        try:
+            _sham1_can("agent")
+        except Exception as exc:  # noqa: BLE001
+            print(f"sham1 exam not started: {type(exc).__name__}", flush=True)
+
+
 def sham1_agent(body_json: str) -> str:
     """Sham 1's own agent, one move at a time (sham_one_agent.py decides; the caller only runs the tool it asks for with the user's permissions)."""
     if _V2:
@@ -1866,6 +1876,8 @@ if __name__ == "__main__":
         launch_kwargs["auth_dependency"] = _lightning_auth_dependency
     threading.Thread(target=_worker, daemon=True).start()
     threading.Thread(target=_bank_worker, daemon=True).start()
+    if not _V2:
+        threading.Thread(target=_exam_worker, daemon=True).start()
     build_ui().queue().launch(
         server_name="0.0.0.0",
         server_port=int(os.environ.get("PORT", 7860)),
