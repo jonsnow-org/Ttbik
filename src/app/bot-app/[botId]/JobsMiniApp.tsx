@@ -369,7 +369,7 @@ export function ProfileForm({ first }: { first?: boolean }) {
     if (!r.ok) { setErr(r.error || ""); toast(r.error || "", "err"); return; }
     setDirty(false);
     if (f.roleType === "PROFESSIONAL" && isBusinessRemoteCategory(f.professionalCategory)) {
-      trackEvent("business_service_provider_profile_saved");
+      trackEvent("business_services_provider_profile_saved");
     }
     toast("✅ تم حفظ ملفك الشخصي.");
     await reload();
