@@ -49,4 +49,20 @@ describe("remote trades in the jobs bot", () => {
     expect(isRemoteCategory("سباك")).toBe(false);
     expect(isRemoteCategory("فني كمبيوتر وموبايل")).toBe(false);
   });
+
+  it("exposes the six new B2B specialties in the same remote tender/professional flow", () => {
+    const business = [
+      "إدارة متاجر واتساب وإنستغرام",
+      "تنظيف بيانات وأتمتة أعمال",
+      "بحث موردين في تركيا",
+      "تنسيق شحنات الاستيراد",
+      "ترجمة العقود والمستندات التجارية عربي–تركي",
+      "تدريب مهارات تطبيقية",
+    ];
+    for (const category of business) {
+      expect(REMOTE_CATEGORIES).toContain(category);
+      expect(PROFESSIONAL_CATEGORIES).toContain(category);
+      expect(isRemoteCategory(category)).toBe(true);
+    }
+  });
 });

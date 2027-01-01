@@ -38,10 +38,13 @@ describe("site bot services entry point", () => {
       "https://t.me/Slaselbot?start=contest",
       "https://t.me/Slaselbot?start=khatma",
     ]);
-    // the only site page left is the site bot's own «📣 أعلن على الموقع» (its site Mini App); the free channel audit is gone
-    const urls = buttons.filter((b: any) => b.web_app).map((b: any) => b.web_app.url);
-    expect(urls).toHaveLength(1);
-    expect(urls[0]).toMatch(/^https:\/\/.+\/advertise\?src=tg$/);
+    // The site bot's own ad booking and business-services landing are both website Mini App routes.
+    const urls = buttons.filter((b: any) => b.web_app).map((b: any) => b.web_app.url).sort();
+    expect(urls).toHaveLength(2);
+    expect(urls).toEqual([
+      expect.stringMatching(/^https:\/\/.+\/advertise\?src=tg$/),
+      expect.stringMatching(/^https:\/\/.+\/business-services\?src=tg$/),
+    ]);
     expect(JSON.stringify(buttons)).not.toMatch(/channel-audit|فحص قناة|\/remit\?|\/channels\?|\/khatma\?|\/contests\?|\/shop\?/);
     expect(JSON.stringify(buttons)).not.toContain(GETBOT_BUTTON);
     expect(buttons[0].url).toBe("https://t.me/Sham_test0_bot?start=remit");
@@ -52,7 +55,7 @@ describe("site bot services entry point", () => {
     const [help, services] = sent();
     expect(help.text).toContain(SERVICES_BUTTON);
     expect(help.reply_markup.keyboard.flat().map((b: any) => b.text)).toContain(SERVICES_BUTTON);
-    expect(services.reply_markup.inline_keyboard.flat().length).toBe(SERVICE_LINKS.length - 1); // no channel audit
+    expect(services.reply_markup.inline_keyboard.flat().length).toBe(SERVICE_LINKS.length - 1); // channel audit excluded; business services added
   });
   it("any other text keeps the reply keyboard (now with the button) and names it", async () => {
     await hook("مرحبا");

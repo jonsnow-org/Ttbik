@@ -57,6 +57,7 @@ describe("site bot (@Admen10bot) services keyboard — phase 5", () => {
     expect(flat.map((b: any) => b.url || b.web_app.url)).toEqual([
       "https://t.me/Sham_test0_bot?start=remit", "https://t.me/Sham_test0_bot?start=exchange", "https://s/advertise?src=tg",
       "https://t.me/Slaselbot?start=khatma", "https://t.me/Slaselbot?start=contest", "https://t.me/Saragptbotbot?start=shops",
+      "https://s/business-services?src=tg",
     ]);
     expect(kb.inline_keyboard.filter((r: any[]) => r.length).every((r: any[]) => r.length <= 2)).toBe(true);
   });
