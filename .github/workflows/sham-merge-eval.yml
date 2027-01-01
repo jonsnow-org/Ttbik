@@ -21,7 +21,7 @@ jobs:
     # مفتاح إيقاف طارئ: متغير مستودع SHAM_PAUSE_ALL أو SHAM_PAUSE_MERGE_EVAL = 1 يتخطّى المهمة
     if: ${{ vars.SHAM_PAUSE_ALL != '1' && vars.SHAM_PAUSE_MERGE_EVAL != '1' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350        # measured 01-01: 278 min of merging and probes plus a 7 min soak; at 300 an earlier run was cancelled
     steps:
       - uses: actions/checkout@v7
         with:

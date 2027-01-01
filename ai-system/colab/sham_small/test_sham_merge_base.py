@@ -29,3 +29,17 @@ class Base(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewerCopy(unittest.TestCase):
+    def test_ours_replaces_a_newer_copy_only_when_no_skill_is_worse(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = folder(Path(td), "own", "final_merged.pt")
+            theirs = {"text": 4.2, "chat": 3.2}
+            with mock.patch("checkpoint.load_checkpoint", return_value=("m", 1, None)):
+                ok, _ = sham_ci_merge.no_worse_than_current(root, lambda m: theirs, {"text": 4.1, "chat": 3.2}, 0.002)
+                bad, said = sham_ci_merge.no_worse_than_current(root, lambda m: theirs, {"text": 4.1, "chat": 3.4}, 0.002)
+            self.assertTrue(ok)
+            self.assertFalse(bad)
+            self.assertIn("chat 3.200→3.400", said)
+            self.assertFalse(sham_ci_merge.no_worse_than_current(None, lambda m: theirs, theirs, 0.002)[0])

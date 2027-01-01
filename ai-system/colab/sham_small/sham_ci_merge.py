@@ -130,6 +130,20 @@ def _live_stamp() -> str:
     return ""
 
 
+def no_worse_than_current(current_root, score, after: dict, max_regress: float, device: str = "cpu") -> tuple[bool, str]:
+    """Another writer published here while this merge ran. Until 01-01 this run's work was then thrown away, every time (the self-update writes every 3 h, this job takes
+    4.6 h). Now both are measured on the same held-out sets: ours replaces it only when no skill is worse than the newer one's."""
+    from checkpoint import load_checkpoint
+    hits = sorted(current_root.rglob("final_merged.pt")) if current_root else []
+    if not hits:
+        return False, "النسخة الأحدث لم تُقرأ"
+    other, _step, _ = load_checkpoint(hits[0], map_location=device)
+    theirs = score(other)
+    worse = {k: (theirs[k], after[k]) for k in after if after[k] > theirs.get(k, 0.0) * (1 + max_regress)}
+    said = ", ".join(f"{k} {theirs.get(k, 0):.3f}→{v:.3f}" for k, v in after.items())
+    return not worse, said
+
+
 def default_gate(model, tokenizer, base_dir: Path, device: str, build_media: bool = True):
     """Held-out batches per skill (text / chat / media). Never trained on by this job."""
     from sham_chat import _chat_plan, batch_examples, build_chat_example, load_arabic_dialogues, split_holdout
@@ -363,7 +377,17 @@ def run(fetch=None, publish=None, gate_builder=default_gate, sources=None, devic
         from sham_media_edge import plan_switch
         media_plan = plan_switch(base_dir, log=report.append)
     published = None
-    if publish_on_change and stamp_at_start and _live_stamp() not in ("", stamp_at_start):
+    moved = publish_on_change and stamp_at_start and _live_stamp() not in ("", stamp_at_start)
+    if moved:
+        try:
+            newer = fetch(OWN, fresh=True) if fetch is fetch_dataset else fetch(OWN)
+            better, said = no_worse_than_current(newer, score, after, max_regress, device)
+        except Exception as exc:  # noqa: BLE001 - unreadable: keep what is there
+            better, said = False, f"{type(exc).__name__}: {str(exc)[:80]}"
+        report.append(f"⚖ كُتبت نسخة أحدث أثناء الدمج؛ مقارنتها بنسختنا على الميزان: {said} ⇒ {'تُنشر نسختنا' if better else 'تبقى الأحدث'}")
+        print(report[-1], flush=True)
+        moved = not better
+    if moved:
         report.append("لم يُنشر: الخط الحي تغيّر أثناء الدمج (تطبيق من التطوير الذاتي)؛ نشر هذه النسخة كان سيمحوه. الدورة القادمة تدمج على الخط الجديد.")
         print("SKIP PUBLISH: the live line moved while this merge ran; the next cycle merges onto the new line", flush=True)
         publish_on_change = False
