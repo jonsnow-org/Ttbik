@@ -1211,7 +1211,9 @@ function ChatsTab({ api, say, hasProfile, goAnon, onCompliment, athar, onOpenCha
 // 👤 Profile, criteria, privacy, and ⭐ upgrades (the bot's own paid system)
 function MeTab({ api, say, me, reload, onInfo }: { api: any; say: any; me: any; reload: () => Promise<any>; onInfo?: (c: Card) => void }) {
   const [section, setSection] = useState<"upgrades" | "profile" | "pref" | "privacy">(me?.profile ? "upgrades" : "profile");
-  const [profile, setProfile] = useState<Record<string, any>>(blank(me?.profile, emptyProfile));
+  const [profile, setProfile] = useState<Record<string, any>>(() => me?.profile ? blank(me.profile, emptyProfile)
+    // a new member starts with what Telegram already told us: less typing before the first profile
+    : { ...emptyProfile, name: me?.firstName || "", contactValue: me?.username ? "@" + me.username : "" });
   const [pref, setPref] = useState<Record<string, any>>(blank(me?.preference, emptyPref));
   const busy = useRef(false);
 

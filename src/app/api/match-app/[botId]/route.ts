@@ -111,6 +111,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     const ok = await verifyByTelegram(tg.id, { username: tg.username, isPremium: tg.isPremium }).catch(() => false);
     return NextResponse.json(ok ? { ok: true } : { ok: false, error: "حسابك بلا اسم مستخدم (@username) ولا اشتراك Premium. أضف اسم مستخدم في إعدادات تيليجرام ثم أعد المحاولة، أو شارك رقمك من البوت." });
   }
+  // a @username or Premium account is what «verify by Telegram» already accepts: no extra tap for it (most members stopped at this step)
+  if (!user.phoneVerified && (await verifyByTelegram(tg.id, { username: tg.username, isPremium: tg.isPremium }).catch(() => false))) user.phoneVerified = true;
   if (!user.phoneVerified) return NextResponse.json({ ok: true, registered: false, reason: "phone", canTgVerify: !!(tg.username || tg.isPremium), ...adminInfo });
   if (user.mutedUntil && user.mutedUntil > new Date() && body.action !== "me") return err("حسابك مقيّد مؤقتاً", 403);
   void prisma.matchUser.update({ where: { id: tg.id }, data: { lastActiveAt: new Date() } }).catch(() => null);
@@ -140,6 +142,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         ...adminInfo,
         realtime: realtimeConfig(),
         firstName: tg.firstName ?? null,
+        username: tg.username ?? null,
         profile: p && {
           gender: p.gender, name: p.name, age: p.age, country: p.country, job: p.job, education: p.education,
           attributes: p.attributes, city: p.city, maritalStatus: p.maritalStatus, statusLine: p.statusLine, contactMethod: p.contactMethod,
