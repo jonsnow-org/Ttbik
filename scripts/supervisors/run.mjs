@@ -30,7 +30,7 @@ export const SECTIONS = {
     errorWords: /bot|telegram|webhook|stars|match|jobs|confession|mini ?app/i, botsHealth: true,
   },
   "site-content": {
-    site: [["home", "/", "gate", ok200], ["free tools", "/free-tools", "gate", ok200], ["channels", "/channels", "gate", ok200], ["channel audit", "/channel-audit", "gate", ok200], ["khatma", "/khatma", "gate", ok200], ["contests", "/contests", "gate", ok200], ["shop", "/shop", "gate", ok200], ["remit", "/remit", "gate", ok200], ["markets", "/markets", "gate", ok200], ["news", "/news", "gate", ok200], ["articles", "/articles", "gate", ok200], ["events", "/events", "gate", ok200], ["health API", "/api/health", "gate", json((j) => j.ok === true)], ["prices", "/prices", "gate", ok200],
+    site: [["home", "/", "gate", ok200], ["free tools", "/free-tools", "gate", ok200], ["channels", "/channels", "gate", ok200], ["channel audit", "/channel-audit", "gate", ok200], ["khatma", "/khatma", "gate", ok200], ["contests", "/contests", "gate", ok200], ["shop", "/shop", "gate", ok200], ["business services", "/business-services", "gate", ok200], ["advertiser centre", "/advertise", "gate", ok200], ["banner booking", "/advertise/banner", "gate", ok200], ["remit", "/remit", "gate", ok200], ["markets", "/markets", "gate", ok200], ["news", "/news", "gate", ok200], ["articles", "/articles", "gate", ok200], ["events", "/events", "gate", ok200], ["health API", "/api/health", "gate", json((j) => j.ok === true)], ["prices", "/prices", "gate", ok200],
       ["English desk", "/en", "gate", ok200], ["markets API", "/api/markets", "gate", hasDigits], ["markets API (English)", "/api/markets-en", "gate", hasDigits, true],
       ["sitemap", "/sitemap.xml", "gate", (t) => t.includes("<urlset") && t.includes("/free-tools/")], ["llms.txt", "/llms.txt", "gate", ok200, true]],
     workflows: [["ci.yml", "CI (typecheck + tests)", 72]],
@@ -54,12 +54,29 @@ export function decideRerun() {
   return { ok: false, why: "automatic workflow reruns are disabled" };
 }
 const hours = (iso, now) => (now - Date.parse(iso)) / 3600_000;
+// A cooldown skip is evidence of a previously confirmed send, but the precise message time
+// is not exposed by the publisher. Add the full cooldown window for a conservative upper bound.
+const confirmedPostAgeHours = (run, now) =>
+  hours(run.updated_at, now) + (run.postOutcome === "recent-post" ? Math.max(0, Number(run.postProofWindowHours) || 0) : 0);
 
-export function classifyPostLog(log) {
+export function classifyPostLog(log, cooldownHours = 0) {
   if (typeof log !== "string") return { postOutcome: "unknown" };
   if (log.includes("POST_CONFIRMED")) return { postOutcome: "posted" };
   const skipped = log.match(/POST_SKIPPED:\s*([^\r\n]+)/);
-  if (skipped) return { postOutcome: "skipped", postReason: skipped[1].trim().slice(0, 80) };
+  if (skipped) {
+    const reason = skipped[1].trim().slice(0, 80);
+    // The publishers write lastPostAt only after Telegram confirms sendMessage/sendVideo.
+    // "too-soon" therefore proves a previous successful send inside that publisher's cooldown;
+    // it is not equivalent to quiet-hours, a dry-run or an empty content queue.
+    if (reason === "too-soon") {
+      return {
+        postOutcome: "recent-post",
+        postReason: "publisher cooldown confirms a previous successful Telegram send",
+        postProofWindowHours: Math.max(0, Number(cooldownHours) || 0),
+      };
+    }
+    return { postOutcome: "skipped", postReason: reason };
+  }
   if (log.includes("DRY_RUN_ONLY")) return { postOutcome: "dry-run", postReason: "dry-run" };
   return { postOutcome: "unknown" };
 }
@@ -86,16 +103,17 @@ export function evaluate(d, now = Date.now(), currentRunId = null) {
     );
     // For channel workflows, a green Actions conclusion is not proof of a Telegram post:
     // quiet-hours and dry-run responses are successful HTTP responses but publish nothing.
-    const good = completed.find((r) => r.conclusion === "success" && (!postAware || r.postOutcome === "posted"));
+    const good = completed.find((r) => r.conclusion === "success" && (!postAware || r.postOutcome === "posted" || r.postOutcome === "recent-post"));
     const active = runs.find((r) => r.status === "in_progress" || r.status === "queued" || r.status === "waiting" || r.status === "requested" || r.status === "pending");
     if (active) {
       const startedAt = active.run_started_at || active.created_at || active.updated_at;
       const activeAge = startedAt ? hours(startedAt, now) : Infinity;
       const elapsed = Number.isFinite(activeAge) ? Math.max(0, Math.round(activeAge * 10) / 10) + "h" : "an unknown time";
       if (postAware) {
-        const postAge = good ? hours(good.updated_at, now) : Infinity;
+        const postAge = good ? confirmedPostAgeHours(good, now) : Infinity;
+        const proof = good?.postOutcome === "recent-post" ? " (recent send inferred conservatively from the publisher cooldown)" : "";
         add(`Workflow: ${name}`, postAge > maxH ? "fail" : "ok",
-          `run ${active.status} for ${elapsed}; last confirmed Telegram post ${good ? Math.round(postAge) + "h ago" : "unknown"}: ${good?.html_url || active.html_url || "GitHub Actions"}`);
+          `run ${active.status} for ${elapsed}; last confirmed Telegram post ${good ? Math.round(postAge) + "h ago" : "unknown"}${proof}: ${good?.html_url || active.html_url || "GitHub Actions"}`);
       } else {
         add(`Workflow: ${name}`, activeAge > maxH ? "warn" : "ok", `run ${active.status} for ${elapsed}: ${active.html_url || "GitHub Actions"}`);
       }
@@ -109,11 +127,15 @@ export function evaluate(d, now = Date.now(), currentRunId = null) {
       add(`Workflow: ${name}`, "fail", `${reason}; no confirmed post within ${maxH}h. Last run: ${last.html_url || "GitHub Actions"}`);
       continue;
     }
-    const age = good ? hours(good.updated_at, now) : Infinity;
+    const age = good ? confirmedPostAgeHours(good, now) : Infinity;
     if (age > maxH) add(`Workflow: ${name}`, "fail", `no ${postAware ? "confirmed post" : "successful run"} for ${good ? Math.round(age) + "h" : "ever"} (limit ${maxH}h). Last: ${last.conclusion} ${last.html_url}`);
     else if (postAware && last.conclusion === "success" && last.postOutcome !== "posted" && Date.parse(last.updated_at) > Date.parse(good.updated_at)) add(`Workflow: ${name}`, "warn", `latest successful run did not publish (${last.postReason || last.postOutcome || "unconfirmed"}); last confirmed post ${Math.round(age)}h ago: ${good.html_url}`);
     else if (last.conclusion !== "success" && Date.parse(last.updated_at) > Date.parse(good.updated_at)) add(`Workflow: ${name}`, "warn", `latest run ${last.conclusion}: ${last.html_url} (last confirmed post ${Math.round(age)}h ago)`);
-    else add(`Workflow: ${name}`, "ok", postAware ? `last confirmed Telegram post ${Math.round(age)}h ago: ${good.html_url}` : `last success ${Math.round(age)}h ago`);
+    else add(`Workflow: ${name}`, "ok", postAware
+      ? (good.postOutcome === "recent-post"
+        ? `publisher cooldown confirms a prior successful Telegram send; conservative maximum age ${Math.ceil(age)}h: ${good.html_url}`
+        : `last confirmed Telegram post ${Math.round(age)}h ago: ${good.html_url}`)
+      : `last success ${Math.round(age)}h ago`);
   }
   if (d.promoArtifacts) {
     const a = d.promoArtifacts;
@@ -228,7 +250,8 @@ async function main() {
           const job = jobs.status === 200 ? (jobs.body?.jobs || []).find((item) => item.name === "post") : null;
           if (!job) { run.postOutcome = "unknown"; continue; }
           const logs = await ghText(`/repos/${repo}/actions/jobs/${job.id}/logs`);
-          Object.assign(run, classifyPostLog(logs.status === 200 ? logs.text : ""));
+          const cooldownHours = def[1] === "Coins channel posts" ? 3 : 1.5;
+          Object.assign(run, classifyPostLog(logs.status === 200 ? logs.text : "", cooldownHours));
           if (run.postOutcome === "posted") break;
         }
       }
