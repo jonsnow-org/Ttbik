@@ -150,6 +150,15 @@ def _session():
     return s
 
 
+FAILS: dict[str, int] = {}          # "host reason" -> times: a source that stays silent says why in the report (01-01: six of nine rested with no word of why)
+
+
+def _failed(host: str, why: str) -> None:
+    key = f"{host} {why}"
+    if key in FAILS or len(FAILS) < 200:
+        FAILS[key] = FAILS.get(key, 0) + 1
+
+
 def http_get(url: str, params: dict | None = None, timeout: float = 20, max_bytes: int | None = None,
              tries: int = 3, headers: dict | None = None) -> bytes | None:
     host = urllib.parse.urlparse(url).netloc
@@ -163,8 +172,10 @@ def http_get(url: str, params: dict | None = None, timeout: float = 20, max_byte
                     retry = r.headers.get("retry-after")
                     wait = float(retry) if retry and retry.replace(".", "").isdigit() else 2.0
                     PACER.penalize(host, min(wait * (2 ** attempt), 120))
+                    _failed(host, str(r.status_code))
                     continue
                 if r.status_code != 200:
+                    _failed(host, str(r.status_code))
                     return None
                 if max_bytes is None:
                     return r.content
@@ -174,7 +185,8 @@ def http_get(url: str, params: dict | None = None, timeout: float = 20, max_byte
                     if buf.tell() > max_bytes:
                         return None  # too big for a training sample
                 return buf.getvalue()
-        except Exception:
+        except Exception as exc:
+            _failed(host, type(exc).__name__)
             PACER.penalize(host, 1.0 * (attempt + 1))
     return None
 
@@ -695,7 +707,8 @@ class Spider:
         dup_txt = ", ".join(f"{s.name}:{s.dups:,}" for s in dup_rows) or "—"
         return (f"🕸 الشبكة: " + " | ".join(f"{k} {v:,}" for k, v in self.emitted.items())
                 + f" | مكرر مُستبعد {self.dups:,}\n   المصادر: " + ", ".join(parts)
-                + f"\n   أكثر المصادر تكراراً: {dup_txt}")
+                + f"\n   أكثر المصادر تكراراً: {dup_txt}"
+                + "\n   أخطاء الشبكة: " + (", ".join(f"{k}×{v}" for k, v in sorted(FAILS.items(), key=lambda kv: -kv[1])[:10]) or "—"))
 
 
 if __name__ == "__main__":

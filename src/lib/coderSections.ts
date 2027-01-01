@@ -612,7 +612,8 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
       await saveState(chatId, st, db);
       await bot.api.answerCallbackQuery(cq.id, { text: st.mode === "coder" ? "💻 قسم Nova AI" : "🧪 قسم شام" }).catch(() => null);
       await bot.api.editMessageReplyMarkup(chatId, cq.message.message_id, { reply_markup: modeKeyboard(st.mode) }).catch(() => null);
-      await send(bot, chatId, st.mode === "coder" ? "💻 أنت الآن في قسم Nova AI. اكتب طلبك." : "🧪 أنت الآن في قسم شام (للتجربة). /mode للرجوع إلى Nova AI.");
+      const { LEARNING_NOTICE } = await import("@/lib/modelReading");
+      await send(bot, chatId, st.mode === "coder" ? "💻 أنت الآن في قسم Nova AI. اكتب طلبك." : `🧪 أنت الآن في قسم شام (للتجربة). /mode للرجوع إلى Nova AI.\n${LEARNING_NOTICE.ar}`);
       return true;
     }
     if (data.startsWith("cperm|")) {
