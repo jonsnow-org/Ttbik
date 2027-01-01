@@ -152,10 +152,9 @@ export async function desktopDo(
   const base = target.base;
   const clean = cleanDesktopArgs(args);
   if (!clean) return { ok: false, error: "invalid graphical desktop action or arguments" };
-  // Sham 2's own Studio viewer API accepts "state" for a screen read; "frame"
-  // is the Nova hub's action name. Translate only this viewer fallback, never
-  // the model's learned desktop tool or any other model's computer path.
-  const studioArgs = modelId === "sham_v2" && target.own && clean.action === "frame"
+  // A Sham's own host takes "state" for a screen read; "frame" is the shared hub's action name (live 2027-01-01: Sham 1 answered
+  // «unknown desktop action 'frame'»). Translate only this viewer fallback, never the model's learned desktop tool or the hub's path.
+  const studioArgs = (modelId === "sham" || modelId === "sham_v2") && target.own && clean.action === "frame"
     ? { ...clean, action: "state" }
     : clean;
   try {
