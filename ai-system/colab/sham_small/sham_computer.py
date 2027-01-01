@@ -37,6 +37,7 @@ import signal
 import subprocess
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 TOOL_NAMES = ("computer_run", "computer_write", "computer_read", "computer_edit", "computer_search", "computer_job", "computer_repo", "computer_patch", "computer_test", "computer_bank", "computer_apps", "computer_batch")
@@ -174,6 +175,28 @@ def nearby_lines(text: str, old: str) -> str:
     best = max(range(len(lines)), key=lambda i: difflib.SequenceMatcher(None, lines[i].strip(), want).ratio())
     first = max(0, best - 4)
     return f"The closest lines in the file (from line {first + 1}); copy `old` exactly from them:\n" + "\n".join(lines[first:best + 8])
+
+
+def loose_edit(text: str, old: str, new: str) -> str | None:
+    """A small model rarely quotes a file byte for byte. When the exact text is absent, the ONE run of lines that differs only in indentation, trailing spaces or look-alike
+    characters is replaced, the new lines shifted to the file's indentation. None when there is no such run, or more than one."""
+    def plain(line: str) -> str:
+        line = unicodedata.normalize("NFKC", line).translate(str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014\u00a0", "''\"\"-- "))
+        return " ".join(line.split())
+
+    want = [plain(x) for x in old.strip("\n").split("\n")]
+    have = text.split("\n")
+    seen = [plain(x) for x in have]
+    if not any(want):
+        return None
+    at = [i for i in range(len(have) - len(want) + 1) if seen[i:i + len(want)] == want]
+    if len(at) != 1:
+        return None
+    first = next(j for j, x in enumerate(want) if x)
+    old_line = old.strip("\n").split("\n")[first]
+    here, there = (x[:len(x) - len(x.lstrip())] for x in (have[at[0] + first], old_line))
+    fresh = [here + x[len(there):] if x.startswith(there) and x.strip() else x for x in new.strip("\n").split("\n")]
+    return "\n".join(have[:at[0]] + fresh + have[at[0] + len(want):])
 
 
 class Computer:
@@ -316,7 +339,11 @@ class Computer:
                     return "error: empty 'old' text"
                 c = text.count(o)
                 if c == 0:
-                    return f"error: text not found in {path}; nothing was changed. {nearby_lines(text, o)}"
+                    near = loose_edit(text, o, n)
+                    if near is None:
+                        return f"error: text not found in {path}; nothing was changed. {nearby_lines(text, o)}"
+                    text, total = near, total + 1
+                    continue
                 if c > 1 and not replace_all and not edits:
                     return f"error: the text occurs {c} times; give more context or replace_all"
                 text = text.replace(o, n) if (replace_all or c == 1) else text.replace(o, n, 1)
