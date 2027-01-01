@@ -32,4 +32,5 @@ def test_delegation_episodes_carry_what_the_child_really_returned():
     from qalam import toolcorpus
 
     eps = [e for e in toolcorpus.verified_episodes(small_config(), lambda t: list(t.encode())[:60], per_scenario=2, seed=3) if e["tool"] == "delegate"]
-    assert len(eps) == 2 and all("compute" in e["args"]["task"] for e in eps)
+    assert len(eps) == 4 and all("compute" in e["args"]["task"] for e in eps)          # per scenario: one sub-agent, and two at the same time
+    assert sum(1 for e in eps if e["args"].get("also")) == 2

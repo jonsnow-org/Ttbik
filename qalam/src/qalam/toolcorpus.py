@@ -245,6 +245,11 @@ def _delegation(rng: random.Random):
            q(f"كلّف وكيلاً فرعيًا بحساب {a} × {b} على الحاسوب وأخبرني بما أرجع", f"Hand the computing of {a} * {b} to a sub-agent and tell me what it returns"),
            lambda res, rt: str(a * b) in res.split(),
            lambda res: q(f"أرجع الوكيل الفرعي أن الناتج {a * b}.", f"The sub-agent reports {a * b}."))
+    c, d = rng.randint(2, 90), rng.randint(2, 90)          # two independent parts: two sub-agents at the same time, one call
+    yield ("delegate", {"task": f"compute {a}*{b} with computer_run and report the number", "also": [f"compute {c}*{d} with computer_run and report the number"], "tools": ["computer_run"]}, [],
+           q(f"احسب {a} × {b} و {c} × {d}، كلٌّ بوكيل فرعي في الوقت نفسه", f"Compute {a} * {b} and {c} * {d}, each with its own sub-agent at the same time"),
+           lambda res, rt: str(a * b) in res.split() and str(c * d) in res.split(),
+           lambda res: q(f"أرجع الوكيلان: {a * b} و {c * d}.", f"The two sub-agents report {a * b} and {c * d}."))
 
 
 def _child(rt):
