@@ -7,6 +7,7 @@ import { EXCHANGE_BUTTON, isExchangeRequest } from "@/lib/botApp/buttons";
 import { isPlatformServiceAction } from "@/lib/botApp/platformServices";
 import { topicOf } from "@/lib/channels/directory";
 import { PROFESSIONAL_CATEGORIES, REMOTE_CATEGORIES, isRemoteCategory } from "@/lib/jobs/core";
+import { BUSINESS_REMOTE_CATEGORIES, isBusinessRemoteCategory } from "@/lib/businessServices";
 
 const SRC = path.join(__dirname, "..", "..");
 const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf8");
@@ -50,19 +51,34 @@ describe("remote trades in the jobs bot", () => {
     expect(isRemoteCategory("فني كمبيوتر وموبايل")).toBe(false);
   });
 
-  it("exposes the six new B2B specialties in the same remote tender/professional flow", () => {
-    const business = [
+  it("exposes the six shared B2B specialties in professional profiles and remote tender matching", () => {
+    expect(BUSINESS_REMOTE_CATEGORIES).toEqual([
       "إدارة متاجر واتساب وإنستغرام",
       "تنظيف بيانات وأتمتة أعمال",
       "بحث موردين في تركيا",
       "تنسيق شحنات الاستيراد",
       "ترجمة العقود والمستندات التجارية عربي–تركي",
       "تدريب مهارات تطبيقية",
-    ];
-    for (const category of business) {
+    ]);
+    for (const category of BUSINESS_REMOTE_CATEGORIES) {
+      expect(isBusinessRemoteCategory(category)).toBe(true);
       expect(REMOTE_CATEGORIES).toContain(category);
       expect(PROFESSIONAL_CATEGORIES).toContain(category);
       expect(isRemoteCategory(category)).toBe(true);
     }
+  });
+
+  it("records actual service request, bid, award and provider-registration events", () => {
+    const work = read("app/bot-app/[botId]/JobsWork.tsx");
+    const mini = read("app/bot-app/[botId]/JobsMiniApp.tsx");
+    const dashboard = read("app/admin/analytics/AnalyticsDashboard.tsx");
+    for (const event of [
+      "business_service_tender_posted",
+      "business_service_bid_submitted",
+      "business_service_awarded",
+    ]) expect(work).toContain(`trackEvent("${event}")`);
+    expect(mini).toContain('trackEvent("business_services_provider_profile_saved")');
+    expect(dashboard).toContain('business_services_provider_profile_saved');
+    expect(dashboard).toContain('business_service_awarded');
   });
 });

@@ -77,6 +77,14 @@ Telegram site bot `@Admen10bot` exposes the hub from its existing `خدمات و
 
 No conversion, earnings, provider count or audience figure should be published until it is measured from an identifiable source. Use the existing site analytics and bot event model where possible, but do not add new PII collection for marketing convenience.
 
+## Conversion measurement
+
+- The existing public page-view tracker writes conversion events as `evt:<event-name>:<page-path>` into the existing `page_views` table.
+- The business hub uses these page-CTA events: `business_service_request`, `business_services_provider`, `business_services_banner`, and `business_services_shop`.
+- The Jobs & Store Mini App records deeper funnel milestones after the server confirms success: `business_services_provider_profile_saved`, `business_service_tender_posted`, `business_service_bid_submitted`, and `business_service_awarded`.
+- The owner-only analytics dashboard renders Arabic labels for those events in its existing 30-day conversions report. A click measures interest only; a posted tender, submitted bid or award is still not proof that work was completed, money settled, a banner was paid or revenue recognized.
+- The tracker keeps its existing bot/automation filter and stores no account identity or raw IP. The current admin analytics endpoint remains the only place that aggregates these records.
+
 ## Acceptance gates for the next engineering phase
 
 - A test provider can register one of the new specialties and receive a matching service tender.

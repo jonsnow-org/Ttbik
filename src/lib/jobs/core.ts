@@ -13,20 +13,12 @@ import { autoCheckJobPosting, autoCheckListing } from "@/lib/autoApprove/jobsAut
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { promotedIds } from "@/lib/promote";
+import { BUSINESS_REMOTE_CATEGORIES } from "@/lib/businessServices";
+export { BUSINESS_REMOTE_CATEGORIES } from "@/lib/businessServices";
 
 export const RESULTS_PAGE_SIZE = 5;
 export const MAX_PHOTOS = 5;
 export const MAX_PRICE = 10_000_000;
-/** New B2B service specialties routed through the existing sealed-bid service tender flow. */
-export const BUSINESS_REMOTE_CATEGORIES = [
-  "إدارة متاجر واتساب وإنستغرام",
-  "تنظيف بيانات وأتمتة أعمال",
-  "بحث موردين في تركيا",
-  "تنسيق شحنات الاستيراد",
-  "ترجمة العقود والمستندات التجارية عربي–تركي",
-  "تدريب مهارات تطبيقية",
-] as const;
-
 export const REMOTE_CATEGORIES = [
   "مصمم جرافيك", "مبرمج ومطوّر مواقع وتطبيقات", "مترجم", "كاتب ومحرر محتوى", "مونتاج فيديو", "مسوّق إلكتروني وإدارة صفحات",
   "مدرّس خصوصي أونلاين", "إدخال بيانات ومساعد افتراضي",

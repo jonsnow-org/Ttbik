@@ -22,6 +22,24 @@ export type ChangelogEntry = {
 
 export const CHANNEL_CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2027-01-01-banner-inventory",
+    date: "2027-01-01",
+    title: "📣 احجز بنر إعلاني على شام AI",
+    body:
+      "اختر مدة الإعلان: 7 أيام بـ15$، أو 15 يوماً بـ25$، أو 30 يوماً بـ40$.\\n" +
+      "راجع التصميم وشروط النشر وطرق الدفع قبل تأكيد الحجز، وتابع المشاهدات والنقرات من تقرير الحملة. لا نضمن عدداً معيناً من النتائج.",
+    url: "https://ttbik-gate.jonsnowx1r.workers.dev/advertise/banner",
+  },
+  {
+    id: "2027-01-01-business-services",
+    date: "2027-01-01",
+    title: "🏢 مركز خدمات الأعمال في شام AI",
+    body:
+      "انشر طلباً لإدارة متجر، أو تنظيف بيانات شركة، أو البحث عن موردين في تركيا، أو تنسيق شحنة، أو ترجمة تجارية، أو تدريب عملي.\\n" +
+      "قارن العروض السرية واختر المناسب؛ توفر مقدم خدمة نشط يختلف حسب التخصص.",
+    url: "https://ttbik-gate.jonsnowx1r.workers.dev/business-services",
+  },
+  {
     id: "2026-09-24-guess-word",
     date: "2026-09-24",
     title: "🎯 لعبة جديدة: خمّن الكلمة",
@@ -82,4 +100,5 @@ export const CHANNEL_CHANGELOG: ChangelogEntry[] = [
       "آخر أربع أدوات فتحتها تبقى محفوظة في متصفحك.",
     url: "https://ttbik-gate.jonsnowx1r.workers.dev/tools",
   },
+
 ];
