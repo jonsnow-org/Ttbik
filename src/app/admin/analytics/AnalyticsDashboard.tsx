@@ -26,6 +26,22 @@ const DEVICE_LABELS: Record<string, string> = {
   unknown: "غير معروف",
 };
 
+const CONVERSION_LABELS: Record<string, string> = {
+  business_service_request: "فتح طلب خدمة",
+  business_services_provider: "فتح التسجيل كمقدم خدمة",
+  business_services_provider_profile_saved: "حفظ ملف مقدم خدمة",
+  business_service_tender_posted: "نشر طلب خدمة",
+  business_service_bid_submitted: "تقديم عرض خدمة",
+  business_service_awarded: "اختيار مقدم خدمة",
+  business_services_banner: "فتح حجز البنر الإعلاني",
+  business_services_shop: "فتح متاجر البائعين",
+};
+
+function conversionDisplay(event: string): string {
+  const [name, page] = event.split(" · ");
+  return `${CONVERSION_LABELS[name] || name} · ${page || "/"}`;
+}
+
 function StatCard({ label, views, unique }: { label: string; views: number; unique: number }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -110,7 +126,7 @@ export default function AnalyticsDashboard() {
               <div className="space-y-2">
                 {data!.conversions!.map((c) => (
                   <div key={c.event} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="truncate font-mono text-slate-600" dir="ltr">{c.event}</span>
+                    <span className="truncate text-slate-600">{conversionDisplay(c.event)}</span>
                     <span className="shrink-0 font-bold text-slate-900">{c.count}</span>
                   </div>
                 ))}
