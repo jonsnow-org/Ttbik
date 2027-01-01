@@ -6,6 +6,7 @@ from __future__ import annotations
 import sham_one_agent
 
 NEED = 0.7
+VERSION = 2          # raise it when the exams change: weights already examined are then examined again
 COMPUTER = ["computer_run", "computer_read", "computer_write", "computer_edit"]
 TOOLS = COMPUTER + ["web_search", "fetch_page", "github_read_file", "delegate", "ask_user"]
 
