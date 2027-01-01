@@ -27,7 +27,7 @@ export async function qalamWithHands(
   const done = <T extends object>(x: T) => (made.size ? { ...x, files: [...made].map(([name, b64]) => ({ name, b64 })) } : x);
   let r = await ask(text, { history: o.history, tools, user: o.user, ...(o.resume ? { resume: o.resume } : {}) }, globalThis.fetch); // resume: after the user's tap
   const failed = new Set<string>(); // a call that failed is not run again
-  for (let i = 0; i < 8 && r.ok && r.call && r.stream; i++) {
+  for (let i = 0; i < 16 && r.ok && r.call && r.stream; i++) {
     const { name, args } = r.call;
     if (!(tools as string[]).includes(name)) break;
     if (name === "ask_user") return done({ ...r, call: undefined, reply: String(args.question || "") });

@@ -19,15 +19,19 @@ from sham_tools_data import build_tool_example
 # the tools Sham 1 is shown at run time; the training distractors are drawn over every tool, so any subset in this layout is familiar
 CORE_TOOLS = ("web_search", "fetch_page", "computer_run", "computer_read", "computer_write", "computer_edit", "github_list_files", "github_read_file",
               "memory_save", "ask_user", "skill_list", "skill_save", "self_review", "delegate", "computer_handoff", "view_image", "browser", "image_edit", "av_edit", "generate_media", "connector_api", "mcp_list_tools", "mcp_call", "send_file")
-MAX_STEPS = 8
-MAX_STEPS_HARD = 12        # effort follows difficulty: a task where something failed gets more moves
+MAX_STEPS = 16
+MAX_STEPS_HARD = 24        # effort follows difficulty: a task where something failed gets more moves
+FULL_RESULTS = 6          # the latest results are read whole, earlier ones by their first lines
+OLD_RESULT = 160
 GIVE_UP_AFTER = 3          # failures in a row: answer in words from what it has instead of circling
 _CALL = re.compile(re.escape(OPEN_TAG) + r"(.*?)" + re.escape(CLOSE_TAG), re.S)
 
 
 def prompt_ids(encode, user: str, steps: list, offered: list, date_line: str | None = None) -> list[int]:
     """What the model reads before it writes its next move: the training layout itself (build_tool_example with no answer yet)."""
-    triples = [(s["name"], s.get("arguments") or {}, str(s.get("result", ""))) for s in steps]
+    # a long task must not push the request and the tool list out of what the model reads: older results are kept short
+    old = max(0, len(steps) - FULL_RESULTS)
+    triples = [(s["name"], s.get("arguments") or {}, str(s.get("result", ""))[: OLD_RESULT if i < old else None]) for i, s in enumerate(steps)]
     return build_tool_example(encode, user, triples, "", offered=list(offered) or None, date_line=date_line)[0]
 
 

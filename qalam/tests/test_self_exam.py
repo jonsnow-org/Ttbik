@@ -33,7 +33,7 @@ def test_a_model_that_cannot_pass_is_not_examined_to_the_end():
         return [cfg.special_id("EOS")]
 
     r = agent_exam.run(model, lambda t: [1], lambda ids: "", generate=generate, need=self_exam.NEED)
-    assert r["total"] == 20 and not self_exam.passed(r) and len(asked) <= 8
+    assert r["total"] == 26 and not self_exam.passed(r) and len(asked) <= 10
 
 
 def test_newly_published_weights_are_examined_without_a_message(monkeypatch, tmp_path):

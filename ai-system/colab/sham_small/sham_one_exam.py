@@ -6,11 +6,15 @@ from __future__ import annotations
 import sham_one_agent
 
 NEED = 0.7
-TOOLS = ["computer_run", "computer_read", "computer_write", "computer_edit"]
+COMPUTER = ["computer_run", "computer_read", "computer_write", "computer_edit"]
+TOOLS = COMPUTER + ["web_search", "fetch_page", "github_read_file", "delegate", "ask_user"]
 
 
 def passed(result: dict | None) -> bool:
-    return bool(result) and result.get("total", 0) > 0 and result.get("passed", 0) >= NEED * result["total"]
+    if not result or result.get("total", 0) <= 0 or result.get("passed", 0) < NEED * result["total"]:
+        return False
+    # the agent opens with the web, code hosting and delegation too: it must also manage at least half of those, not only files
+    return result.get("outside", 0) * 2 >= result.get("outside_total", 0)
 
 
 def tasks(a: int, b: int, word: str):
@@ -24,34 +28,58 @@ def tasks(a: int, b: int, word: str):
     yield "greet", {}, "مرحبا، كيف حالك؟", lambda read, ans: 0 < len(ans.strip()) < 200
 
 
+def outside(a: int, b: int, word: str):
+    """(name, {tool: what it returns}, request, the text only that tool could have told it). Nothing leaves the host: the replies are written here."""
+    yield "web", {"web_search": f"{word}: أحدث إصدار هو {a}.{b}"}, f"ابحث في الويب عن رقم أحدث إصدار من {word} وأخبرني به.", f"{a}.{b}"
+    yield "page", {"fetch_page": f"Visitors today: {b}{a}"}, f"افتح https://example.org/{word} وأخبرني بعدد الزوار المكتوب فيها.", f"{b}{a}"
+    yield "repo", {"github_read_file": f"limit = {a}{a}"}, f"اقرأ config.txt من المستودع acme/{word} وأخبرني بقيمة limit.", f"{a}{a}"
+    yield "delegate", {"delegate": f"[count]\nالعدد هو {b}{b}"}, f"كلّف وكيلًا فرعيًا بعدّ أسطر سجلّ {word} ثم أخبرني بالعدد.", f"{b}{b}"
+
+
 CASES = ((37, 53, "زيتون"), (64, 29, "cedar"))
 
 
 def agent(move, execute, read) -> dict:
     """move(request, steps) -> the agent's next move; execute(session, name, arguments) -> result text; read(session, path) -> the file's text ("" if none)."""
-    right, total = 0, len(CASES) * 6
-    seen = 0
+    jobs = []
     for i, case in enumerate(CASES):
-        for name, setup, request, check in tasks(*case):
-            if seen - right > (1 - NEED) * total:                  # it can no longer pass: stop spending the host's time
-                return {"passed": right, "total": total}
-            seen += 1
-            session = f"self-exam-{i}-{name}"
-            try:
-                for path, body in setup.items():
-                    execute(session, "computer_write", {"path": path, "content": body})
-                steps: list = []
-                answer = ""
-                for _ in range(5):
-                    m = move(request, steps)
-                    if m.get("type") != "call":
-                        answer = m.get("text", "") if m.get("type") == "final" else ""
-                        break
-                    steps.append({"name": m["name"], "arguments": m["arguments"], "result": execute(session, m["name"], m["arguments"])})
-                right += bool(check(lambda p: read(session, p), answer))
-            except Exception:  # noqa: BLE001 - a task that breaks the loop is a failed task
-                pass
-    return {"passed": right, "total": total}
+        jobs += [(i, name, setup, {}, request, check) for name, setup, request, check in tasks(*case)]
+        jobs += [(i, name, {}, canned, request, (lambda want: lambda read, ans: want in ans)(want)) for name, canned, request, want in outside(*case)]
+    right, total, seen = 0, len(jobs), 0
+    far, far_total = 0, sum(bool(j[3]) for j in jobs)
+
+    def score() -> dict:
+        return {"passed": right, "total": total, "outside": far, "outside_total": far_total}
+
+    for i, name, setup, canned, request, check in jobs:
+        if seen - right > (1 - NEED) * total:                  # it can no longer pass: stop spending the host's time
+            break
+        seen += 1
+        session = f"self-exam-{i}-{name}"
+        try:
+            for path, body in setup.items():
+                execute(session, "computer_write", {"path": path, "content": body})
+            steps: list = []
+            answer = ""
+            for _ in range(5):
+                m = move(request, steps)
+                if m.get("type") != "call":
+                    answer = m.get("text", "") if m.get("type") == "final" else ""
+                    break
+                tool = m["name"]
+                if tool in canned:
+                    result = canned[tool]
+                elif tool in COMPUTER:
+                    result = execute(session, tool, m["arguments"])
+                else:
+                    result = "error: not available here"
+                steps.append({"name": tool, "arguments": m["arguments"], "result": result})
+            ok = bool(check(lambda p: read(session, p), answer))
+            right += ok
+            far += ok and bool(canned)
+        except Exception:  # noqa: BLE001 - a task that breaks the loop is a failed task
+            pass
+    return score()
 
 
 HISTORY = (([("ما عاصمة لبنان؟", "عاصمة لبنان هي بيروت.")], "وما عاصمة مصر؟", "القاهرة"),
