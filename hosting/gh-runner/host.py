@@ -480,6 +480,25 @@ def _listens_on(proc: Path, inodes: set) -> bool:
     return False
 
 
+def keep_user_data(root: Path, old: dict | None = None) -> dict:
+    """What a person told the model, the files on its computer and what it learned live beside the host's other state, not in /tmp (a reboot emptied them).
+    What the old places still hold is moved over once."""
+    places = {"SHAM_MEMORY_DIR": ("memory", "/tmp/sham_memory"), "SHAM_COMPUTER_HOME": ("computer", "/tmp/sham_computer"),
+              "SHAM_SELF_LEARN_DIR": ("selflearn", str(ROOT / "ai-system/modelscope-sham/selflearn_out"))}
+    env = {}
+    for name, (folder, before) in places.items():
+        target = root / folder
+        before = Path((old or {}).get(name, before))
+        if not target.exists() and before.is_dir():
+            try:
+                shutil.move(str(before), str(target))
+            except OSError as exc:
+                log(f"user data not moved from {before.name} ({type(exc).__name__})")
+        target.mkdir(parents=True, exist_ok=True)
+        env[name] = str(target)
+    return env
+
+
 def free_app_port(model: str) -> None:
     """Oracle, live 2026-12-10 14:50-15:00Z: an app.py of the PREVIOUS host kept port 7860 after a self-update restart, so every new app died on «Cannot find empty port 7860», the host
     restarted every ~3 minutes (5 starts in 30 min = the body guard) while the orphan, running old code, answered. Before launching, stop any app.py of THIS model left behind
@@ -730,6 +749,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK=extra.get("SHAM_BANK", "0"),
                SHAM_LIGHTNING_REQUIRE_AUTH="1", SHAM_API_TOKEN=token, PORT=str(PORT),
                PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small" + (f":{rt_path}" if model != "sham1" and rt_path else ""))
+    env.update(keep_user_data(WORK / "user"))
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "ASSET_KEY"):
         env.pop(k, None)
     for k in [k for k in env if k.startswith(("HOST_TOKEN_", "RELEASE_KEY_"))]:

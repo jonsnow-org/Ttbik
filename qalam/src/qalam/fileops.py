@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import tarfile
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -51,6 +52,28 @@ def capabilities() -> dict[str, bool]:
             return False
     return {"docx": has("docx"), "xlsx": has("openpyxl"), "pptx": has("pptx"), "pdf_edit": has("pypdf"), "pdf_create": has("reportlab"), "image": has("PIL"),
             "yaml": has("yaml"), "pandoc": bool(shutil.which("pandoc")), "libreoffice": bool(shutil.which("soffice")), "ffmpeg": bool(shutil.which("ffmpeg"))}
+
+
+def loose_edit(text: str, old: str, new: str) -> str | None:
+    """A small model rarely quotes a file byte for byte. When the exact text is absent, the ONE run of lines that differs only in indentation, trailing spaces or look-alike
+    characters is replaced, the new lines shifted to the file's indentation. None when there is no such run, or more than one."""
+    def plain(line: str) -> str:
+        line = unicodedata.normalize("NFKC", line).translate(str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014\u00a0", "''\"\"-- "))
+        return " ".join(line.split())
+
+    want = [plain(x) for x in old.strip("\n").split("\n")]
+    have = text.split("\n")
+    seen = [plain(x) for x in have]
+    if not any(want):
+        return None
+    at = [i for i in range(len(have) - len(want) + 1) if seen[i:i + len(want)] == want]
+    if len(at) != 1:
+        return None
+    first = next(j for j, x in enumerate(want) if x)
+    old_line = old.strip("\n").split("\n")[first]
+    here, there = (x[:len(x) - len(x.lstrip())] for x in (have[at[0] + first], old_line))
+    fresh = [here + x[len(there):] if x.startswith(there) and x.strip() else x for x in new.strip("\n").split("\n")]
+    return "\n".join(have[:at[0]] + fresh + have[at[0] + len(want):])
 
 
 class Workspace:
@@ -205,9 +228,13 @@ class Workspace:
         text = p.read_text(encoding="utf-8")
         if len(new) > MAX_BYTES:
             raise FileError("replacement is larger than the editing limit")
-        if text.count(old) != 1:
-            raise FileError(f"old text must occur exactly once (found {text.count(old)})")
-        p.write_text(text.replace(old, new), encoding="utf-8")
+        if text.count(old) == 1:
+            done = text.replace(old, new)
+        else:
+            done = loose_edit(text, old, new) if text.count(old) == 0 else None
+            if done is None:
+                raise FileError(f"old text must occur exactly once (found {text.count(old)})")
+        p.write_text(done, encoding="utf-8")
         return f"edited {rel}"
 
     def data_transform(self, rel: str, op: str, expr: str = "", out: str = "") -> str:
