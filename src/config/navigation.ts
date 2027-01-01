@@ -87,8 +87,8 @@ export function chainsBotLink(id: string, username: string = CHAINS_BOT_USERNAME
 export const REMIT_BOT_USERNAME = "Sham_test0_bot";
 export const IN_REMIT_BOT: Partial<Record<(typeof SERVICE_LINKS)[number]["id"], string>> = { remit: "remit", channels: "exchange" };
 /**
- * The site bot's (@Admen10bot) «🧭 خدمات وأرباح» (owner, phase 5): every entry opens the bot that hosts it; the free channel audit
- * is dropped. «📣 أعلن على الموقع» is the site bot's own service (the site Mini App), so it stays a site page.
+ * The site bot's (@Admen10bot) «🧭 خدمات وأرباح»: every entry opens the bot that hosts it; the free channel audit
+ * is dropped. «📣 أعلن على الموقع» and «🏢 خدمات الأعمال» are site-owned web app pages.
  */
 export const SITE_BOT_SERVICE_IDS = ["remit", "channels", "advertise", "khatma", "contests", "shop", "business-services"] as const;
 /** Deep link into the bot that hosts a service (khatma/contests → chains bot, shops → store bot, remit/channels → platform bot), else null. */
