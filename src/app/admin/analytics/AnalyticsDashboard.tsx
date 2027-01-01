@@ -103,7 +103,7 @@ export default function AnalyticsDashboard() {
 
           <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
             <h2 className="mb-1 font-bold text-slate-900">التحويلات (30 يوماً)</h2>
-            <p className="mb-3 text-xs text-slate-400">ضغطات المشاركة والدعم والبوتات تحت الأدوات المجانية: أي أداة تجلب زوارًا ومالًا.</p>
+            <p className="mb-3 text-xs text-slate-400">تتضمن نقرات مشاركة الأدوات، وطلبات خدمات الأعمال، وانضمام مقدمي الخدمات، وحجوزات البنرات، والدعم وروابط البوتات. استخدم الأعداد لمقارنة مسارات التحويل؛ النقر ليس طلباً مكتملاً أو عملية بيع.</p>
             {(data?.conversions ?? []).length === 0 ? (
               <p className="text-sm text-slate-400">لا ضغطات بعد.</p>
             ) : (
