@@ -468,7 +468,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("15$", " ".join(banner["bullets"]))
         self.assertIn("لا يوجد ضمان", banner["note"])
         self.assertEqual(services["path"], "/business-services")
-        self.assertIn("مقدم خدمة", services["script"])
+        self.assertIn("مقدّم خدمة", services["script"])
         self.assertIn("توافر", services["note"])
         self.assertEqual(banner["channel"], "general")
         self.assertEqual(services["channel"], "general")
