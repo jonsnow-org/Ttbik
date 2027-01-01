@@ -1,3 +1,4 @@
+import { isCronAuthorized } from "@/lib/cronAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { Bot as TelegramBot } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -11,9 +12,7 @@ export const maxDuration = 60;
 const MAX_PER_RUN = 300;
 
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization");
-  const ok = !!process.env.CRON_SECRET && auth === `Bearer ${process.env.CRON_SECRET}`;
-  if (!ok) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!isCronAuthorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   await ensureMatchAppTables().catch(() => null);
   const day = digestDay();
