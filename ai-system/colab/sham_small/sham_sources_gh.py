@@ -495,12 +495,32 @@ def _src_verified_tests(rng):
     return src_verified_tests(rng)
 
 
+def src_news(rng):
+    """Today's headlines and summaries (sham_spider's feeds). Words only: no news photo is taken."""
+    import sham_spider
+    return [i for i in sham_spider.src_rss(rng) if i.kind == "text"]
+
+
+def src_recent(rng):
+    """Encyclopedia articles written or changed today, Arabic and English: what is true now."""
+    lang = rng.choice(("ar", "ar", "en"))
+    j = get_json(f"https://{lang}.wikipedia.org/w/api.php", {"action": "query", "format": "json", "generator": "recentchanges", "grcnamespace": 0,
+                                                           "grctype": "new|edit", "grclimit": 20, "prop": "extracts", "exintro": 1, "explaintext": 1, "exlimit": "max"})
+    out = []
+    for p in ((j or {}).get("query", {}).get("pages", {}) or {}).values():
+        text = clean(p.get("extract", ""), 6000)
+        if len(text) >= 200 and new_url("recent", f"{lang}:{p.get('pageid')}:{len(text)}"):
+            out.append(Item("text", f"{p.get('title', '')}\n{text}", f"wikipedia_recent_{lang}", license="CC BY-SA"))
+    return out
+
+
 def gh_sources(text_only: bool = False):
     s = [SourceState("gutenberg", "text", src_gutenberg), SourceState("ia_books", "text", src_ia_books),
          SourceState("arxiv", "text", src_arxiv), SourceState("europepmc", "text", src_europepmc),
          SourceState("crossref", "text", src_crossref), SourceState("hackernews", "text", src_hackernews),
          SourceState("stackexchange", "text", src_stackexchange), SourceState("github", "text", src_github),
-         SourceState("crawl_corpus", "text", src_crawl_corpus), SourceState("verified_tests", "text", _src_verified_tests)]
+         SourceState("crawl_corpus", "text", src_crawl_corpus), SourceState("verified_tests", "text", _src_verified_tests),
+         SourceState("news", "text", src_news), SourceState("recent", "text", src_recent)]
     if not text_only:
         s += [SourceState("loc", "image", src_loc), SourceState("cleveland", "image", src_cleveland),
               SourceState("ia_images", "image", src_ia_images), SourceState("librivox", "audio", src_librivox),
@@ -518,7 +538,7 @@ if __name__ == "__main__":
     seg = passage(long, rng, 3000)
     assert 1500 < len(seg) <= 3000, len(seg)
     names = [s.name for s in gh_sources()]
-    assert len(names) == len(set(names)) == 16, names
+    assert len(names) == len(set(names)) == 18, names
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         fp = os.path.join(d, "gh_1.txt")

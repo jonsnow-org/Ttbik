@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import json
 import os
+import tempfile
 import re
 import sys
 import threading
@@ -124,6 +125,8 @@ class Engine:
         self.examines = False                     # main() turns it on: a served process examines itself
         self.examining = False
         self.last_published = 0.0
+        self.last_feed = 0.0
+        self._library = None
         try:
             self.exam = json.loads((STATE / "exam.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -280,6 +283,36 @@ class Engine:
             except (OSError, KeyError, RuntimeError):
                 self.codecs["refiner"] = None          # not published yet: asked again after the next restart
         return self.codecs["refiner"]
+
+    def library(self):
+        """Its own growing library (library.py), on this host."""
+        if self._library is None:
+            from qalam.library import Library  # noqa: PLC0415
+            self._library = Library(STATE / "library.db")
+        return self._library
+
+    def find_source(self, question: str) -> tuple[str, str] | None:
+        """The newest first: an encyclopedia page now, then the wider web, then what its library already holds. What is found is kept there and learned from."""
+        from qalam import grounding  # noqa: PLC0415
+        found = grounding.look_up(question)
+        if not found and grounding.relevant(question, question):
+            from qalam import executors  # noqa: PLC0415
+            with tempfile.TemporaryDirectory() as root:
+                ok, out = executors.run_tool(executors.Runtime(root=Path(root)), "web_search", {"query": question[:300], "limit": 4}, {"web"})
+            if ok and grounding.relevant(question, out):
+                found = (out[:grounding.LIMIT], "")
+        if found:
+            self.library().add(found[0], found[1])
+            self.memory.keep_reading("web_search", found[0])
+            return found
+        return self.library().find(question)
+
+    def refresh_library(self) -> int:
+        """A few times a day the newest articles and news are brought in, with no message and no site needed."""
+        if not self.examines or time.time() - self.last_feed < 6 * 3600:
+            return 0
+        self.last_feed = time.time()
+        return self.library().refresh()
 
     def see(self, cfg, image_b64: str, examining: bool = False) -> list[int]:
         """A user's picture as Qalam's own picture codes, laid out as its vision training shows them (short side 176, centre 128x128, the pinned codec).
@@ -502,7 +535,12 @@ class Engine:
                 model, tok, side = self.model, self.tok, self.side
             import torch  # noqa: PLC0415
             line = self.memory.lesson_line(user, text) if not resume and selfmem.LESSON_PREFIX not in text else ""
-            ids = tok.encode(dated(f"{line}\n{text}" if line else text))
+            source = None
+            if not resume and not image and not audio and self.can("grounded"):       # it passed its own exam at answering from a source: look it up first
+                from qalam import grounding  # noqa: PLC0415
+                source = self.find_source(text)
+            asked = grounding.frame(source[0], text) if source else text
+            ids = tok.encode(dated(f"{line}\n{asked}" if line else asked))
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
             if image and not resume:
                 ids = self.see(model.cfg, image) + ids                                  # USER <picture> question ASSISTANT
@@ -525,7 +563,7 @@ class Engine:
                 if user:
                     reply = self.take_results(user) + reply
             self.last_used = time.time()
-            return {"ok": True, **(paused or {}), **({"files": made} if made else {}), "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
+            return {"ok": True, **(paused or {}), **({"files": made} if made else {}), **({"sources": [source[1]]} if source and source[1] else {}), "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
                     "why": (side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": 503, "error": f"{type(exc).__name__}: {str(exc)[:240]}", "phase": self.phase}
@@ -575,7 +613,8 @@ class Engine:
                 import media_rows  # noqa: PLC0415
                 return [x for x in media_rows.spoken(80, 0) if media_rows.held(x[0])][:6]
             # each on its own: a codec that is not published yet keeps only its own ability closed
-            for name, run in (("sight", lambda: self_exam.sight(model, tok.encode, tok.decode, see)),
+            for name, run in (("grounded", lambda: self_exam.grounded(model, tok.encode, tok.decode)),
+                              ("sight", lambda: self_exam.sight(model, tok.encode, tok.decode, see)),
                               ("draw", lambda: self_exam.draw(model, tok.encode, self.codec)),
                               ("video", lambda: self_exam.video(model, tok.encode, self.codec, see) if self_exam.passed(result.get("draw")) else None),
                               ("hearing", lambda: self.codec("audio") and self_exam.hearing(model, tok.encode, tok.decode, recordings(), hear)),
@@ -623,7 +662,8 @@ class Engine:
         return {"ok": True, "model": "qalam", "phase": "busy" if self.active >= SLOTS and self.phase != "loading" else self.phase, "loaded": loaded, "step": self.side.get("step") if loaded else None,
                 "sha": str(self.side.get("sha256", ""))[:12] if loaded else None, "error": self.error or None, "idle_unload_s": IDLE_S, "key_set": bool(expected_key()),
                 # several answers in ONE pass: max_together shows whether requests really met on this server
-                "can": {a: self.can(a) for a in ("agent", "sight", "hearing", "draw", "speech", "video")} if loaded else None, "exam": self.exam or None,
+                "can": {a: self.can(a) for a in ("agent", "grounded", "sight", "hearing", "draw", "speech", "video")} if loaded else None, "exam": self.exam or None,
+                "library": self.library().state() if self.examines else None,
                 "batch": dict(self.batcher.stats) if self.batcher else None, "threads": THREADS, "cpus": os.cpu_count()}
 
 
@@ -729,6 +769,7 @@ def _janitor() -> None:
     while True:                                 # frees the model's memory after a quiet period; examines newly published weights
         time.sleep(60)
         try:
+            ENGINE.refresh_library()
             ENGINE.examine_published()
             ENGINE.run_due()
             ENGINE.drop_if_idle()

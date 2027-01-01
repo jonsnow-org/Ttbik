@@ -61,6 +61,24 @@ HISTORY = (([("ما عاصمة لبنان؟", "عاصمة لبنان هي بير
            ([("ما عاصمة مصر؟", "عاصمة مصر هي القاهرة.")], "كم يساوي 2 زائد 2؟", "4"))
 
 
+READING = (("مكتبة النخيل تفتح يوم 17 من كل شهر وتقع قرب الميناء القديم.", "متى تفتح مكتبة النخيل؟", "17"),
+           ("The lighthouse keeper Marta keeps 43 lamps in the north tower.", "How many lamps does Marta keep?", "43"),
+           ("فاز فريق الصقور بالكأس بنتيجة 5 مقابل 2 في ملعب الزيتون.", "من فاز بالكأس؟", "الصقور"),
+           ("رقم رحلة القطار إلى الشمال هو 861 وتنطلق فجرًا.", "ما رقم رحلة القطار؟", "861"),
+           ("Her blue bicycle was sold to a baker named Tomas.", "Who bought the bicycle?", "Tomas"))
+
+
+def grounded(answer) -> dict:
+    """answer(question, passages) -> text: does it answer from a source it has never seen?"""
+    right = 0
+    for source, question, expect in READING:
+        try:
+            right += expect.lower() in answer(question, [source]).lower()
+        except Exception:  # noqa: BLE001
+            pass
+    return {"passed": right, "total": len(READING)}
+
+
 def history(answer) -> dict:
     """answer(prompt, turns) -> text, with the turns in front of the model."""
     right = 0

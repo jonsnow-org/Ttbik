@@ -1093,6 +1093,8 @@ def _sham1_examine(weights: str) -> None:
         result["agent"] = sham_one_exam.agent(
             lambda q, steps: sham_one_agent.step(write, tok.encode, q, steps, sham_one_exam.TOOLS),
             lambda session, name, args: sham_embedded_tools.run_call({"name": name, "arguments": args}, session), read)
+        import sham_grounded
+        result["grounded"] = sham_one_exam.grounded(lambda q, passages: write(sham_grounded.prompt_ids(tok.encode, q, passages)))
         memory = _memory()
         if memory is not None:
             result["history"] = sham_one_exam.history(lambda q, turns: slot(lambda model: str(memory.memory_answer(
@@ -1633,6 +1635,42 @@ def ask_web(question: str, max_new_tokens: float = 60) -> str:
     return json.dumps(res, ensure_ascii=False)
 
 
+def _answer_from_source(question: str, max_new_tokens: float) -> str | None:
+    """A source first (its own bank, else the live web), when these weights passed the exam at reading one (sham_grounded.py). None = answer as before."""
+    question = str(question or "").split("\n")[-1].strip()
+    if _V2 or not question or question.startswith("#") or STATE["phase"] != "ready" or not _sham1_can("grounded"):
+        return None
+    import serve
+    import self_learn
+    import sham_grounded
+    passages = sham_grounded.find(question, _BANK["bank"], self_learn.search_hits)
+    if not passages:
+        return None
+    import torch
+    from generate import generate_tokens_iter
+    from model import SpecialTokens
+    tok = serve._state["text_tokenizer"]
+    with _SLOTS.take() as (model, _primary):
+        if model is None:
+            return None
+        out: list[int] = []
+        ids = sham_grounded.prompt_ids(tok.encode, question, passages)
+        for t in generate_tokens_iter(model, torch.tensor([ids[-(model.cfg.max_seq_len - 256):]], dtype=torch.long), int(max(1, min(MAX_NEW_TOKENS, max_new_tokens))),
+                                      temperature=0.4, top_k=40, eos_id=SpecialTokens.EOS):
+            if t == SpecialTokens.EOS:
+                break
+            if t < tok.vocab_size:
+                out.append(t)
+    text = tok.decode(out).strip()
+    if not text:
+        return None
+    try:                                              # what it read is also what it learns from
+        self_learn.record_reading(question, [{"name": "web_search", "result": "\n".join(passages)}])
+    except Exception:  # noqa: BLE001
+        pass
+    return json.dumps({"type": "text", "text": text, "grounded": True}, ensure_ascii=False)
+
+
 def chat_auto(prompt: str, max_new_tokens: float = 60) -> str:
     """One entry for a plain message, no slash commands (owner, 2026-10-14): sham_intent.route_text catches the clear cases — «قم بتوليد صورة
     ارنب» → generate_media, «ابحث عن سعر الذهب اليوم» → ask_web (live search + experience) — and everything else goes to generate_any, where the
@@ -1644,7 +1682,7 @@ def chat_auto(prompt: str, max_new_tokens: float = 60) -> str:
     elif route == "web":
         out = ask_web(arg, max_new_tokens)
     else:
-        out = generate_any(prompt, max_new_tokens)
+        out = _answer_from_source(arg or prompt, max_new_tokens) or generate_any(prompt, max_new_tokens)
     try:
         obj = json.loads(out)
         obj["route"] = route

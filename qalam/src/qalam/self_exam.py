@@ -108,3 +108,21 @@ def video(model, encode, codec, see) -> dict:
                                                make_media.tokens(cfg, {"video"}) | {sp("EOS")}))
         right += bool(found and found[0] == "video" and make_media.render(cfg, "video", found[1], codec, parse_image(cfg, torch.tensor(picture))))
     return {"passed": right, "total": 3}
+
+
+def grounded(model, encode, decode) -> dict:
+    """Answers from a source it has never seen, in wording training does not use."""
+    from .grounding import frame
+    cfg = model.cfg
+    sp = cfg.special_id
+    cases = (("مكتبة النخيل تفتح يوم 17 من كل شهر وتقع قرب الميناء القديم.", "متى تفتح مكتبة النخيل؟", "17"),
+             ("The lighthouse keeper Marta keeps 43 lamps in the north tower.", "How many lamps does Marta keep?", "43"),
+             ("فاز فريق الصقور بالكأس بنتيجة 5 مقابل 2 في ملعب الزيتون.", "من فاز بالكأس؟", "الصقور"),
+             ("The museum's oldest map was drawn in Cadiz by a sailor.", "Where was the oldest map drawn?", "Cadiz"),
+             ("رقم رحلة القطار إلى الشمال هو 861 وتنطلق فجرًا.", "ما رقم رحلة القطار؟", "861"),
+             ("Her blue bicycle was sold to a baker named Tomas.", "Who bought the bicycle?", "Tomas"))
+    right = 0
+    for source, question, answer in cases:
+        ids = [sp("USER")] + encode(frame(source, question)) + [sp("ASSISTANT")]
+        right += answer.lower() in decode([t for t in _write(model, ids, 40) if t < cfg.text_vocab]).lower()
+    return {"passed": right, "total": len(cases)}
