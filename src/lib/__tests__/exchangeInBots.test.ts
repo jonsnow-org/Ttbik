@@ -7,7 +7,7 @@ import { EXCHANGE_BUTTON, isExchangeRequest } from "@/lib/botApp/buttons";
 import { isPlatformServiceAction } from "@/lib/botApp/platformServices";
 import { topicOf } from "@/lib/channels/directory";
 import { PROFESSIONAL_CATEGORIES, REMOTE_CATEGORIES, isRemoteCategory } from "@/lib/jobs/core";
-import { BUSINESS_REMOTE_CATEGORIES, isBusinessRemoteCategory } from "@/lib/businessServices";
+import { BUSINESS_REMOTE_CATEGORIES, businessServiceIntakeHint, isBusinessRemoteCategory } from "@/lib/businessServices";
 
 const SRC = path.join(__dirname, "..", "..");
 const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), "utf8");
@@ -66,6 +66,14 @@ describe("remote trades in the jobs bot", () => {
       expect(PROFESSIONAL_CATEGORIES).toContain(category);
       expect(isRemoteCategory(category)).toBe(true);
     }
+  });
+
+  it("shows useful category-specific prompts without collecting sensitive credentials", () => {
+    const hints = BUSINESS_REMOTE_CATEGORIES.map((category) => businessServiceIntakeHint(category));
+    expect(hints.every((hint) => typeof hint === "string" && hint.length > 20)).toBe(true);
+    expect(new Set(hints).size).toBe(BUSINESS_REMOTE_CATEGORIES.length);
+    expect(businessServiceIntakeHint("سباك")).toBeNull();
+    expect(businessServiceIntakeHint("تنظيف بيانات وأتمتة أعمال")).toContain("كلمات مرور");
   });
 
   it("records actual service request, bid, award and provider-registration events", () => {
