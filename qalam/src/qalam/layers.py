@@ -128,7 +128,7 @@ class MoE(nn.Module):
         for e, expert in enumerate(self.experts):
             rows, slot = (top_i == e).nonzero(as_tuple=True)
             if rows.numel():
-                out.index_add_(0, rows, expert(flat[rows]) * top_p[rows, slot].unsqueeze(-1))
+                out.index_add_(0, rows, (expert(flat[rows]) * top_p[rows, slot].unsqueeze(-1)).to(out.dtype))     # bf16 training: the sum's own dtype
         load = F.one_hot(top_i, self.e).sum(dim=1).to(probs.dtype).mean(dim=0) / self.k      # share of assignments per expert (sums to 1)
         self._record(self.e * (load * probs.mean(dim=0)).sum() + 1e-3 * z)
         if self.shared is not None:
