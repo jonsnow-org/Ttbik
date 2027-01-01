@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://based-watson-arm-praise.trycloudflare.com", "t": 1798783623, "started": 1798778407, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798783633, "started": 1798783632, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
