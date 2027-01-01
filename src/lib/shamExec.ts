@@ -538,6 +538,8 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
   const a = parse(call);
   try {
     if (SHAM_NEEDS_OK.has(name) && !approved) return "error: this changes the user's repository: it runs only after the user taps «نفّذ».";
+    // a write on a site the user linked waits for the tap too, whoever asks: a model's hand that calls this runner directly has no loop that asked first
+    if (name === "connector_api" && shamNeedsOk(call) && !approved) return "error: this writes to a service you linked: it runs only after the user taps «نفّذ».";
     if (V2_ALIAS[name]) {
       const [to, args] = V2_ALIAS[name](a);
       return await shamRunToolInner({ ...call, function: { ...call.function, name: to, arguments: JSON.stringify(args) } }, ctx, approved);

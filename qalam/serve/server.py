@@ -14,6 +14,7 @@ Rules it keeps (owner 2026-12-09 / 12-10):
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -54,12 +55,39 @@ SAFE_TOOLS = frozenset({"plan", "think", "delegate", "file_read", "web_search", 
 # Tools that run in the USER's own places (their computer, browser, repositories): never on this host. When Qalam calls one the site offered, this server stops and hands the
 # call back; the site runs it with that user's permissions and sends the result to go on from.
 EXTERNAL_TOOLS = frozenset({"computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "browser", "github_list_files", "github_read_file",
-                            "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit"})
+                            "computer_handoff", "memory_save", "ask_user", "image_edit", "av_edit",
+                            "connector_api", "mcp_list_tools", "mcp_call"})       # the sites the user linked: the caller holds their keys
 # Qalam's OWN hands (owner 2026-12-31: the model works wherever it is hosted, without a bot or a site to run its tools). Only where ONE person owns the whole
 # deployment: a command here runs on this machine, so it is off unless QALAM_OWN_HANDS=1 and the request says it comes from the owner. No write reaches GitHub.
 OWN_HANDS = frozenset({"computer_run", "computer_read", "computer_write", "computer_edit", "computer_search", "github_list_files", "github_read_file", "memory_save"})
 MEMORY_TOOLS = frozenset({"memory_save", "memory_note", "memory_search", "recall"})     # its own notes about one user, in that user's own folder
+# Files, documents, sites and apps (owner 2027-01-01): written in the user's own folder, confined there; no program of the machine runs on a user's content
+# (audio/video tools need the owner's own computer). What it makes goes back with the answer as `files`, so any caller can hand it to the person.
+PROGRAM_TOOLS = frozenset({"av_edit", "av_info", "image_edit"})
+BUILD_TOOLS = frozenset({"project_scaffold", "package_release"})
+USER_QUOTA, FILE_MAX, FILES_MAX = 50_000_000, 4_000_000, 3
 MAX_STATE = 6000          # ids of a paused answer the site may send back
+
+def _listed(root: Path):
+    return (p for p in root.rglob("*") if p.is_file() and not p.is_symlink() and not any(x.startswith(".") for x in p.relative_to(root).parts))
+
+
+def _stamps(root: Path) -> dict:
+    return {str(p): p.stat().st_mtime_ns for p in _listed(root)}
+
+
+def _size(root: Path) -> int:
+    return sum(p.stat().st_size for p in _listed(root))
+
+
+def _collect(root: Path, before: dict, made: list | None) -> None:
+    """The files this turn wrote or changed, newest first, small enough to travel with the answer."""
+    if made is None:
+        return
+    new = [p for p in _listed(root) if before.get(str(p)) != p.stat().st_mtime_ns and p.stat().st_size <= FILE_MAX]
+    for p in sorted(new, key=lambda p: p.stat().st_mtime_ns, reverse=True)[:FILES_MAX]:
+        made.append({"name": p.name, "b64": base64.b64encode(p.read_bytes()).decode()})
+
 
 class _Handed(Exception):
     def __init__(self, name: str, args: dict) -> None:
@@ -232,7 +260,7 @@ class Engine:
     # ---- the agent: the model's own loop (agent.run_agent), its parent / child delegation (team.make_delegate), on the batched decoder of this one server
     def _agent(self, model, tok, ids: list[int], max_new: int, temperature: float, top_p: float, seed: int | None, offered: frozenset = frozenset(),
                resume: dict | None = None, failed: list | None = None,
-               workspace: Path | None = None, notes: Path | None = None) -> tuple[str, int, list[str], dict | None]:
+               workspace: Path | None = None, notes: Path | None = None, made: list | None = None) -> tuple[str, int, list[str], dict | None]:
         """The question goes in the layout the model was trained on (USER text ASSISTANT). When it writes a tool call, the call runs here and the model goes on; `delegate`
         starts a child agent with a narrower tool set. This is a public host: only tools that read or think are offered, and nothing that runs a command on the machine."""
         import tempfile  # noqa: PLC0415
@@ -250,7 +278,9 @@ class Engine:
         mine = OWN_HANDS if workspace else frozenset()                     # these run here; anything else offered is still handed back to the caller
         offered = offered - mine
         noted = (MEMORY_TOOLS - offered - mine) if notes else frozenset()      # a caller that keeps no memory of its own leaves it to the model
-        allowed = team.agent_tokens(cfg, SAFE_TOOLS | mine | noted | offered)
+        home = workspace or (notes / "files" if notes else None)           # where this person's files live
+        files = (frozenset(n for n, s in tools.REGISTRY.items() if s.group == "files") - PROGRAM_TOOLS | BUILD_TOOLS) - offered if home else frozenset()
+        allowed = team.agent_tokens(cfg, SAFE_TOOLS | mine | noted | offered | files)
 
         def gen(stream: list[int], n: int, *_allowed) -> list[int]:
             live[0] = stream
@@ -260,9 +290,11 @@ class Engine:
             return new
 
         with tempfile.TemporaryDirectory(prefix="qalam-agent-") as root:
-            rt = executors.Runtime(root=workspace or Path(root))
+            rt = executors.Runtime(root=home or Path(root))
+            rt.ws.trusted = workspace is not None
+            before = _stamps(rt.ws.root) if home else {}
             rt.delegate = team.make_delegate(model, rt, tok.encode, tok.decode, SAFE_TOOLS, depth=0, generate=gen, max_new=max_new)
-            groups = {tools.REGISTRY[n].group for n in SAFE_TOOLS | mine | noted | offered} - {tools.CORE_GROUP}
+            groups = {tools.REGISTRY[n].group for n in SAFE_TOOLS | mine | noted | offered | files} - {tools.CORE_GROUP}
 
             def execute(kind: str, body: str) -> tuple[bool, str]:
                 parsed = tools.parse_call(body) if kind == "tool" else None
@@ -270,8 +302,10 @@ class Engine:
                     raise _Handed(parsed[0], parsed[1])
                 if parsed and parsed[0] in noted:
                     return executors.run_tool(executors.Runtime(root=notes), parsed[0], parsed[1], {tools.REGISTRY[parsed[0]].group})
-                if parsed is None or parsed[0] not in SAFE_TOOLS | mine:
+                if parsed is None or parsed[0] not in SAFE_TOOLS | mine | files:
                     return False, "this tool is not offered here"
+                if parsed[0] in files - mine and _size(rt.ws.root) > USER_QUOTA:
+                    return False, "this user's folder is full"
                 ok, out = executors.run_tool(rt, parsed[0], parsed[1], groups | {tools.REGISTRY[parsed[0]].group})
                 if ok:
                     self.memory.keep_reading(parsed[0], out)
@@ -285,10 +319,13 @@ class Engine:
                 prompt = list(resume["stream"]) + [sp("RESULT_BEGIN")] + tok.encode(tools.shape_result(resume["result"])) + [sp("OK") if resume["ok"] else sp("FAIL"), sp("RESULT_END")]
             try:
                 steps, _ = agent_mod.run_agent(cfg, gen, tok.decode, tok.encode, prompt, execute,
-                                               lambda kind, body: body.split()[:1] == ["delegate"] or (kind == "tool" and body.split()[0] in offered),
+                                               lambda kind, body: body.split()[:1] == ["delegate"] or (kind == "tool" and body.split()[0] in offered | mine | files),
                                                max_steps=4, max_new=max_new, loaded=set(groups))
             except _Handed as call:
+                _collect(rt.ws.root, before, made) if home else None
                 return "", written[0], [call.name], {"call": {"name": call.name, "args": call.arguments}, "stream": list(live[0])[-MAX_STATE:]}
+            if home:
+                _collect(rt.ws.root, before, made)
         answers = [s.text for s in steps if s.kind == "answer"]
         used = [s.text.split()[0] for s in steps if s.kind == "tool" and s.text.split()]
         reply = answers[-1] if answers else (steps[-2].result if len(steps) > 1 else "")
@@ -389,7 +426,8 @@ class Engine:
             names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS
             back = checked_resume(model.cfg, resume)
             open_task = self._open_task(user, text, back, resume)
-            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner), self._user_dir("users", user) if user else None)
+            made: list = []
+            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner), self._user_dir("users", user) if user else None, made)
             open_task["used"] += used
             if not paused:
                 self.memory.keep_task(user, open_task["request"], open_task["used"], open_task["failed"], bool(reply.strip()))
@@ -398,7 +436,7 @@ class Engine:
                 if user:
                     reply = self.take_results(user) + reply
             self.last_used = time.time()
-            return {"ok": True, **(paused or {}), "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
+            return {"ok": True, **(paused or {}), **({"files": made} if made else {}), "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
                     "why": (side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": 503, "error": f"{type(exc).__name__}: {str(exc)[:240]}", "phase": self.phase}

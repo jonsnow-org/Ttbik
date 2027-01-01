@@ -5,7 +5,7 @@ import type { ShamMessage as CoderMessage, ShamToolCall as CoderToolCall } from 
 
 export type Sham1Move =
   | { type: "call"; name: string; arguments: Record<string, unknown> }
-  | { type: "did"; name: string; arguments: Record<string, unknown>; result: string } // the model's host did it itself (its own sub-agents)
+  | { type: "did"; name: string; arguments: Record<string, unknown>; result: string; file?: { name: string; b64: string } } // the model's host did it itself (its own sub-agents, a file from its own computer)
   | { type: "final"; text: string }
   | { type: "handoff"; arguments: Record<string, unknown>; result: { ok?: boolean; error?: string } } // its screen is the user's now
   | { type: "stuck" | "error" | "notice" | "busy" | "loading"; text: string };
@@ -46,6 +46,7 @@ export async function sham1AgentRun(opts: {
   exec: (call: CoderToolCall) => Promise<string>;
   resume?: CoderMessage[];
   continuable?: boolean;
+  sendFile?: (name: string, bytes: Buffer) => Promise<void>;
   takeNotes?: () => Promise<string[]>;
   shouldStop?: () => Promise<boolean>;
   onStep?: (e: { type: "think" } | { type: "tool_start"; name: string; args: string } | { type: "tool_end"; name: string; ok: boolean }) => void;
@@ -68,6 +69,10 @@ export async function sham1AgentRun(opts: {
     opts.onStep?.({ type: "think" });
     const move = await opts.move({ user, steps, offered: opts.offered, session: opts.session }, Math.min(left, 200000));
     if (move?.type === "did" && steps.length < 12) {
+      if (move.file) {
+        const sent = opts.sendFile ? await opts.sendFile(move.file.name, Buffer.from(move.file.b64, "base64")).then(() => true, () => false) : false;
+        if (!sent) move.result = "error: the file could not be delivered to this chat";
+      }
       steps.push({ name: move.name, arguments: move.arguments, result: String(move.result).slice(0, RESULT_MAX) });
       continue;
     }

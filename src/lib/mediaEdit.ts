@@ -55,6 +55,7 @@ export function mediaEditCommand(name: "image_edit" | "av_edit", args: Record<st
 /** Qalam's own words for a tool (the registry it trains on) → what the site's tools read. */
 export function qalamToSite(name: string, args: Record<string, unknown>): { name: string; args: Record<string, unknown> } {
   const a = { ...args };
+  if (name === "connector_api") return { name, args: { service: a.server ?? a.service, method: a.method, path: a.path ?? a.tool, body: a.arguments ?? a.body } };
   if (name === "computer_read") {
     if (a.start !== undefined) { a.start_line = a.start; delete a.start; }
     if (a.lines !== undefined) { a.max_lines = a.lines; delete a.lines; }

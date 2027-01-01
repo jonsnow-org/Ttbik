@@ -31,7 +31,7 @@ export function qalamFailureText(r: Extract<QalamAnswer, { ok: false }>, ar = tr
 
 export const QALAM_LOADING_NOTICE = "⏳ قلم يحمّل آخر نقطة تدريب…";
 
-export type QalamTurnResult = { text: string; ok: boolean; step: number | null; totalMs: number };
+export type QalamTurnResult = { text: string; ok: boolean; step: number | null; totalMs: number; files?: { name: string; b64: string }[] };
 
 /** Runs Qalam's own server on `text` and records the answer in the run's task rows and in the chat. Never throws. */
 export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: string; threadId: string | null; db?: Db; image?: string; audio?: string; owner?: boolean }): Promise<QalamTurnResult> {
@@ -85,7 +85,15 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
       await T.touchThread(a.chatId, QALAM_VARIANT, thread, a.text, text, sdb(db) as never);
     }
   } catch { /* history is best-effort; the answer is already delivered */ }
-  return { text, ok, step: r.ok ? r.step : null, totalMs: r.ok ? r.totalMs : Date.now() - t0 };
+  return { text, ok, step: r.ok ? r.step : null, totalMs: r.ok ? r.totalMs : Date.now() - t0, ...(r.ok && r.files ? { files: r.files } : {}) };
+}
+
+/** The files Qalam made go to the person's chat (the model made them; this only carries them). */
+export async function qalamSendFiles(bot: { api: unknown }, chatId: number, files: { name: string; b64: string }[] | undefined): Promise<void> {
+  if (!files?.length) return;
+  const { InputFile } = await import("grammy");
+  const api = bot.api as { sendDocument(c: number, f: unknown): Promise<unknown> };
+  for (const f of files) await api.sendDocument(chatId, new InputFile(Buffer.from(f.b64, "base64"), f.name)).catch((e: unknown) => console.warn("qalam file not sent:", String((e as Error)?.message || e).slice(0, 120)));
 }
 
 /** Opens the run row for one Qalam message (Mini App and Telegram alike) and tags it with Qalam's open chat so the chat page can stream it. */

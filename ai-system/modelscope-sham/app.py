@@ -1076,6 +1076,17 @@ def sham1_agent(body_json: str) -> str:
                 self_learn.record_reading(user, steps[-1:])
             except Exception as exc:  # noqa: BLE001 - learning never stops an answer
                 print(f"reading not kept: {type(exc).__name__}", flush=True)
+        if move.get("type") == "call" and move.get("name") == "send_file":           # the file is on its own computer: it travels with the move
+            import base64
+            import sham_embedded_tools
+            name, args = move["name"], move["arguments"]
+            try:
+                path = sham_embedded_tools.computer_for(str(body.get("session") or "default")[:80])._path(str(args.get("path") or ""))
+                if not path.is_file() or path.stat().st_size > 4_000_000:
+                    raise ValueError("no such file, or it is larger than 4 MB")
+                move = {"type": "did", "name": name, "arguments": args, "result": f"sent {path.name}", "file": {"name": path.name, "b64": base64.b64encode(path.read_bytes()).decode()}}
+            except (OSError, ValueError) as exc:
+                move = {"type": "did", "name": name, "arguments": args, "result": f"error: {str(exc)[:200]}"}
         if move.get("type") == "call" and str(move.get("name")) in ("computer_run", "computer_read", "computer_write", "computer_edit", "browser", "image_edit", "av_edit"):
             # its computer and browser are inside this host (sham_embedded_tools.py): the call runs here, in this user's own workspace, and the site is told what happened
             import sham_embedded_tools
