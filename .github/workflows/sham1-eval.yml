@@ -1,6 +1,8 @@
 name: "Sham 1 own-writing eval (read-only, live)"
 # Owner 2026-12-23: Sham 1 passed 200k steps and did not improve. Reads what the model itself writes on fixed prompts by kind (facts, chat, completion, maths, code, English, identity). Writes nothing.
 on:
+  schedule:
+    - cron: "40 5 * * *"        # daily: the served models are measured in production, not once (owner's 2026 report, item 9)
   workflow_dispatch: {}
 permissions:
   contents: read
