@@ -319,6 +319,29 @@ class Engine:
     def _user_dir(self, kind: str, user: str) -> Path:
         return STATE / kind / hashlib.sha256(user.encode()).hexdigest()[:16]
 
+    # ---- what it was asked to do later (qalam/due.py): its own host runs it, no bot or site needed
+    def run_due(self, now=None) -> int:
+        import datetime  # noqa: PLC0415
+        from qalam.due import take_due  # noqa: PLC0415
+        ran = 0
+        for schedule in sorted(STATE.glob("*/*/.qalam/schedule.json")):
+            for task in take_due(schedule, now or datetime.datetime.now()):
+                r = self.chat(task, 200, 0.3, 0.9, None)
+                with (schedule.parent / "due.jsonl").open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"task": task[:300], "reply": str(r.get("reply") or r.get("error") or "")[:1200]}, ensure_ascii=False) + "\n")
+                ran += 1
+        return ran
+
+    def take_results(self, user: str) -> str:
+        """The results of this user's due tasks, said once, above its next answer."""
+        said = []
+        for kind in ("hands", "users"):
+            f = self._user_dir(kind, user) / ".qalam" / "due.jsonl"
+            if f.exists():
+                said += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+                f.unlink()
+        return "".join(f"⏰ موعد مستحق: {r['task']}\n{r['reply']}\n\n" for r in said[-5:])
+
     def remembers(self, user: str) -> dict:
         """What is kept about one user, for that user to see: how many turns and finished tasks, and the notes it wrote."""
         notes = self._user_dir("users", user) / ".qalam" / "notes.jsonl"
@@ -372,6 +395,8 @@ class Engine:
                 self.memory.keep_task(user, open_task["request"], open_task["used"], open_task["failed"], bool(reply.strip()))
                 self.tasks.pop(user, None)
                 self.memory.keep_turn(user, open_task["request"], reply)
+                if user:
+                    reply = self.take_results(user) + reply
             self.last_used = time.time()
             return {"ok": True, **(paused or {}), "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
                     "why": (side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
@@ -491,6 +516,7 @@ def _janitor() -> None:
     while True:                                 # frees the model's memory after a quiet period; it never touches the network
         time.sleep(60)
         try:
+            ENGINE.run_due()
             ENGINE.drop_if_idle()
         except Exception:  # noqa: BLE001
             pass
