@@ -1,3 +1,4 @@
+import { isCronAuthorized } from "@/lib/cronAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkPayments, loadWatch, tons, txLink, daySummary, dayKey } from "@/lib/atharWatch";
@@ -9,9 +10,7 @@ export const maxDuration = 30;
 const OWNER_FALLBACK = (process.env.NEXT_PUBLIC_OWNER_ID || process.env.OWNER_ID || "420066855").split(",")[0].trim();
 
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization");
-  const ok = !!process.env.CRON_SECRET && (auth === `Bearer ${process.env.CRON_SECRET}`);
-  if (!ok) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!isCronAuthorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const res = await checkPayments();
   if (!res.ok) return NextResponse.json({ ok: false, reason: "chain-api-unavailable" });
