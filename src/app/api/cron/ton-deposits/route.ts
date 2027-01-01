@@ -1,13 +1,11 @@
+import { isCronAuthorized } from "@/lib/cronAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { scanTonDeposits, isTonDepositConfigured } from "@/services/ton-service";
 
 // Native TON deposit scanner only. AD_BOT platform net profit is tracked separately
 // in PlatformSettings and direct USDT/TRC20 campaign receipts use the canonical TRON
 // receiver. This cron must never sweep the platform-profit ledger to a TON wallet.
-function isAuthorized(req: NextRequest): boolean {
-  const auth = req.headers.get("authorization");
-  return !!process.env.CRON_SECRET && (auth === `Bearer ${process.env.CRON_SECRET}`);
-}
+function isAuthorized(req: NextRequest): boolean { return isCronAuthorized(req); }
 
 export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
