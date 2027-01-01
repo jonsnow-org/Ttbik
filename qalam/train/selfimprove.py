@@ -203,7 +203,20 @@ def build_domains(tok, cfg) -> dict[str, dict]:
     say(f"tools: {len(seen)} of {len(tools.ORDER)} tools, {len(tr)} training episodes, {len(he)} held-out episodes (shapes {toolcorpus.HELD_SHAPES})")
     out["chat"] = chat_domain(tok, cfg)
     out.update(path_domains(tok, cfg, recs))
+    add_grounded(tok, cfg, out, recs)
     return out
+
+
+def add_grounded(tok, cfg, domains: dict, recs: dict) -> None:
+    """Answering from a source (grounded_data.py): rows on the chat path, their held-out ones measured apart."""
+    import grounded_data  # noqa: PLC0415
+    tiny = SIZE == "tiny"
+
+    def rows(seed: str, n: int, texts: list[str]) -> list:
+        return [chat_example(cfg, tok.encode, "", [("user", q), ("assistant", a)]) for q, a in grounded_data.pairs(random.Random(seed), texts, n)]
+    train = rows(f"grounded-{len(recs['ar'])}", 8 if tiny else 400, [r.text for d in ("ar", "en") for r in recs[d]])
+    held = rows("grounded-held", 4 if tiny else 40, [r.text for d in ("ar", "en") for r in FROZEN.get(d, [])])
+    _join(cfg, domains, "grounded", [x for x in train if len(x[0]) <= SEQ], [x for x in held if len(x[0]) <= SEQ])
 
 
 def add_vision(tok, cfg, domains: dict, step: int) -> None:
@@ -587,7 +600,7 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     after = {d: mean_loss(trained, domains[d]["held"]) for d in before}
     if "vision" in domains:
         say(f"vision held-out loss {mean_loss(live, domains['vision']['held']):.3f} -> {mean_loss(trained, domains['vision']['held']):.3f}")
-    for name in ("draw", "shapes", "hearing", "speech", "motion"):              # reported beside the gate: they are new paths, their first rounds must not refuse the others
+    for name in ("grounded", "draw", "shapes", "hearing", "speech", "motion"):              # reported beside the gate: they are new paths, their first rounds must not refuse the others
         if name in domains:
             say(f"{name} held-out loss {mean_loss(live, domains[name]['held']):.3f} -> {mean_loss(trained, domains[name]['held']):.3f}")
     worse = grown(before, after)

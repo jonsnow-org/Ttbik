@@ -1,0 +1,49 @@
+"""Sham 1 reads a source before it answers (owner 2027-01-01: information that stays current). Its own knowledge bank (rebuilt daily from what the crawlers collect)
+first, the live web when the bank has nothing about the question; put in front of the model in EXACTLY the layout its reading rows train (sham_rag_data.py). Used only
+once the loaded weights pass their own exam at answering from a source (sham_one_exam.grounded)."""
+from __future__ import annotations
+
+import re
+
+_WORD = re.compile(r"[^\W\d_]{3,}|\d+")
+_COMMON = set("the and for are was what who when where how why which does did can you this that with from about هذا هذه ذلك التي الذي كيف لماذا متى أين ماذا كانت يكون عند على إلى حول هل".split())
+EVIDENCE_TOKENS, RESULTS = 110, 3
+
+
+def _words(text: str) -> set[str]:
+    return {w.lower().removeprefix("ال") for w in _WORD.findall(text or "") if w.lower() not in _COMMON}
+
+
+def relevant(question: str, passage: str) -> bool:
+    """The passage shares most of what the question is about: small talk finds nothing worth reading."""
+    want = _words(question)
+    return bool(want) and len(want & _words(passage)) * 2 >= len(want) and (len(want) >= 2 or len(max(want, key=len)) >= 4)
+
+
+def find(question: str, bank=None, search=None) -> list[str]:
+    """Up to three passages about the question: from the bank, else from `search(question)` -> hits with .title and .body."""
+    got: list[str] = []
+    if bank is not None:
+        try:
+            got = [r["text"] for r in bank.search(question[:600], 8) if relevant(question, r["text"])][:RESULTS]
+        except Exception:  # noqa: BLE001 - a bank that cannot be read is no source, never a failed answer
+            got = []
+    if not got and search is not None and len(_words(question)) >= 2:
+        try:
+            got = [f"{h.title}: {h.body}" for h in search(question) if relevant(question, f"{h.title} {h.body}")][:RESULTS]
+        except Exception:  # noqa: BLE001
+            got = []
+    return got
+
+
+def prompt_ids(encode, question: str, passages: list[str]) -> list[int]:
+    """BOS USER question SHAM SEARCH(question) RESULT(passages) -> the model writes the answer next."""
+    from model import SpecialTokens
+    from sham_decoding import SHAM_TURN, USER_TURN
+
+    asked = encode(question)[-160:]
+    evidence: list[int] = []
+    for p in passages:
+        evidence += encode(p)[:EVIDENCE_TOKENS]
+    return ([SpecialTokens.BOS, USER_TURN] + asked + [SHAM_TURN] + [SpecialTokens.SEARCH_START] + encode(question[:140]) + [SpecialTokens.SEARCH_END]
+            + [SpecialTokens.RESULT_START] + evidence + [SpecialTokens.RESULT_END])
