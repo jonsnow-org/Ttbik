@@ -592,6 +592,7 @@ class SourceState:
     dups: int = 0       # items it returned that were already known (so the owner sees WHO wastes effort)
     streak: int = 0
     rest_until: float = 0.0
+    busy: int = 0       # workers asking it right now
     recent: deque = field(default_factory=lambda: deque(maxlen=20))  # (items, seconds)
 
     def score(self) -> float:
@@ -619,6 +620,11 @@ def default_sources(workdir: Path, ledgers: dict, mirrors: bool = True, video: b
     return s
 
 
+# At most this many workers ask one source at once. Its host is paced anyway, and when the others rested, all 14 workers piled onto one source:
+# one bad second counted as a dozen empty answers and put it to sleep for an hour (2027-01-01: a 5-hour run ended 98% two sources).
+MAX_BUSY = 2
+
+
 class Spider:
     """Worker threads that keep `out` (a Queue of Item) full."""
 
@@ -633,7 +639,7 @@ class Spider:
 
     def _pick(self, rng):
         now = time.time()
-        live = [s for s in self.sources if s.rest_until <= now]
+        live = [s for s in self.sources if s.rest_until <= now and s.busy < MAX_BUSY]
         if not live:
             return None
         total = sum(self.emitted.values()) or 1
@@ -653,10 +659,20 @@ class Spider:
                 time.sleep(1.0)
 
     def _step(self, rng):
-        src = self._pick(rng)
+        with self._lock:
+            src = self._pick(rng)
+            if src is not None:
+                src.busy += 1
         if src is None:
             time.sleep(1.0)
             return
+        try:
+            self._ask(src, rng)
+        finally:
+            with self._lock:
+                src.busy -= 1
+
+    def _ask(self, src, rng):
         t0 = time.time()
         try:
             items = src.fn(rng) or []
