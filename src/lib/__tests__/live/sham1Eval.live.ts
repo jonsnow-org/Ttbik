@@ -85,3 +85,17 @@ it("Sham 1 writes", async () => {
     }
   });
 });
+
+// Owner 01-01: several requests on the ONE server at once, not a queue. Both models: the same three one after another, then together.
+it("several at once on both servers", async () => {
+  await syncEndpointEnv();
+  const qs = ["اكتب جملة عن البحر", "اكتب جملة عن الجبل", "اكتب جملة عن المطر"];
+  const measure = async (name: string, one: (q: string) => Promise<string>) => {
+    let t0 = Date.now(); const serial: string[] = []; for (const q of qs) serial.push(await one(q));
+    const a = Date.now() - t0;
+    t0 = Date.now(); const together = await Promise.all(qs.map(one));
+    console.log(`S1EVAL | conc | ${name} | one after another ${a}ms (${serial.join(",")}) | together ${Date.now() - t0}ms (${together.join(",")})`);
+  };
+  await measure("qalam", async (q) => { const r = await qalamChat(q, { maxNew: 60, temperature: 0.3 }); return r.ok ? `${r.newTokens}tok` : `error${r.status}`; });
+  await shamVariant.run("v1", () => measure("sham1", async (q) => { const r = await shamGenerateAny(`[[sham temp=0.30 text=1]]\n${q}`, 60, 90_000, {}).catch(() => null); return String((r as any)?.type ?? "null"); }));
+});
