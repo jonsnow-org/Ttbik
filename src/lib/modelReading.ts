@@ -6,11 +6,6 @@ import { createHash } from "crypto";
 import { prisma } from "@/lib/prisma";
 
 export type Db = { exec: (sql: string, ...args: unknown[]) => Promise<unknown>; query: <T>(sql: string, ...args: unknown[]) => Promise<T[]> };
-/** Said wherever a person starts talking to a model that learns from use (owner 2027-01-01). */
-export const LEARNING_NOTICE = {
-  ar: "ℹ️ ما تكتبه للنموذج وما يقرؤه من الويب قد يدخل في تدريبه. الرسالة التي فيها كلمة مرور أو مفتاح لا تُستعمل، و«انسَ معلوماتي» يحذف كلامك قبل أن يتدرب عليه.",
-  en: "ℹ️ What you write to the model, and what it reads on the web, may be used to train it. A message with a password or a key is never used; \"forget me\" removes your words before it learns them.",
-};
 export const PUBLIC_READING_TOOLS = new Set(["web_search", "fetch_page", "deep_research"]);
 export const LEARNING_MODELS = new Set(["sham", "qalam"]);
 const MIN_CHARS = 300;

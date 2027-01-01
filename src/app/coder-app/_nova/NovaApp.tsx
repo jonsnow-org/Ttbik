@@ -982,7 +982,6 @@ function Settings({ c, mode, setMode, models, modelsError, modelsLoading, reload
             <Row icon="🧾" title={n.m_known} chevron={false} sub={known ? (Object.keys(known).length ? Object.entries(known).map(([k, v]) => `${k}: ${v}`).join(" · ") : n.m_none) : "…"} />
             <Row icon="🗑" title={n.m_forget} sub={n.m_forgetQ} tone="var(--n-danger)" chevron={false}
               onClick={async () => { if (!(await guard(n.m_forget))) return; await api("sham_memory", { model: s.model, forget: true }); haptic("success"); setKnown({}); }} />
-            <Row icon="ℹ️" title={n.m_learn} chevron={false} sub={n.m_learnSub} />
         </>
       </Card>
       )}
