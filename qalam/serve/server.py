@@ -556,6 +556,9 @@ class Engine:
             made: list = []
             reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner), self._user_dir("users", user) if user else None, made, able or bool(resume))
             open_task["used"] += used
+            from qalam import think_together  # noqa: PLC0415
+            if not paused and not (used or made or image or audio or source) and think_together.final(reply) and self.can("think"):
+                reply = think_together.solve(reply, lambda t: self._solve_once(model, tok, text, t))        # the children check what the parent worked out
             if not paused:
                 self.memory.keep_task(user, open_task["request"], open_task["used"], open_task["failed"], bool(reply.strip()))
                 self.tasks.pop(user, None)
@@ -578,7 +581,9 @@ class Engine:
         from qalam import self_exam  # noqa: PLC0415
         if ability == "agent" and os.environ.get("QALAM_AGENT") == "1":
             return True
-        return self.exam.get("sha") == self.side.get("sha256") and self_exam.passed(self.exam.get(ability))
+        from qalam import think_together  # noqa: PLC0415
+        judge = think_together.passed if ability == "think" else self_exam.passed
+        return self.exam.get("sha") == self.side.get("sha256") and judge(self.exam.get(ability))
 
     def examine_if_new(self) -> None:
         """Loaded weights not examined yet are examined in the background, one exam at a time, giving way to people's messages."""
@@ -613,7 +618,14 @@ class Engine:
                 import media_rows  # noqa: PLC0415
                 return [x for x in media_rows.spoken(80, 0) if media_rows.held(x[0])][:6]
             # each on its own: a codec that is not published yet keeps only its own ability closed
-            for name, run in (("grounded", lambda: self_exam.grounded(model, tok.encode, tok.decode)),
+            from qalam import think_together  # noqa: PLC0415
+            def solve_when_free(question: str, temperature: float) -> str:          # people's messages first, here too
+                while self.active:
+                    time.sleep(2)
+                return self._solve_once(model, tok, question, temperature)
+
+            for name, run in (("think", lambda: think_together.exam(solve_when_free, think_together.problems())),
+                              ("grounded", lambda: self_exam.grounded(model, tok.encode, tok.decode)),
                               ("sight", lambda: self_exam.sight(model, tok.encode, tok.decode, see)),
                               ("draw", lambda: self_exam.draw(model, tok.encode, self.codec)),
                               ("video", lambda: self_exam.video(model, tok.encode, self.codec, see) if self_exam.passed(result.get("draw")) else None),
@@ -651,6 +663,16 @@ class Engine:
         self.examine_if_new()
         return True
 
+    def _solve_once(self, model, tok, question: str, temperature: float) -> str:
+        """One draft of a worked solution, in the layout reasoning training builds. Drafts written at the same moment share the batcher's one pass."""
+        import torch  # noqa: PLC0415
+        cfg = model.cfg
+        sp = cfg.special_id
+        ids = [sp("USER"), *tok.encode(question)[:256], sp("ASSISTANT")]
+        out = self._batcher(model).generate(torch.tensor([ids], dtype=torch.long), 160, temperature=temperature, stop_id={sp("EOS")},
+                                            allowed=sorted({*range(cfg.text_vocab), sp("EOS")}))
+        return tok.decode([int(t) for t in out.reshape(-1).tolist() if int(t) < cfg.text_vocab]).strip()
+
     def _agent_ids(self, model):
         import agent_exam  # noqa: PLC0415
         from qalam import team  # noqa: PLC0415
@@ -662,7 +684,7 @@ class Engine:
         return {"ok": True, "model": "qalam", "phase": "busy" if self.active >= SLOTS and self.phase != "loading" else self.phase, "loaded": loaded, "step": self.side.get("step") if loaded else None,
                 "sha": str(self.side.get("sha256", ""))[:12] if loaded else None, "error": self.error or None, "idle_unload_s": IDLE_S, "key_set": bool(expected_key()),
                 # several answers in ONE pass: max_together shows whether requests really met on this server
-                "can": {a: self.can(a) for a in ("agent", "grounded", "sight", "hearing", "draw", "speech", "video")} if loaded else None, "exam": self.exam or None,
+                "can": {a: self.can(a) for a in ("agent", "think", "grounded", "sight", "hearing", "draw", "speech", "video")} if loaded else None, "exam": self.exam or None,
                 "library": self.library().state() if self.examines else None,
                 "batch": dict(self.batcher.stats) if self.batcher else None, "threads": THREADS, "cpus": os.cpu_count()}
 
