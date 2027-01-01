@@ -487,10 +487,26 @@ def mean_loss(model: Qalam, rows: dict) -> float:
     return sum(ls) / max(1, len(ls))
 
 
+def backoff_lr(ledger: Path, step: int, base: float) -> float:
+    """The rate for this round: halved for every direct round in a row that was rolled back from this same step, down to an eighth. Each such round restarts from the same
+    weights, so at the same rate it failed the same way (01-01: two rounds of 360 and 240 steps, every path a little worse both times). The gate does not change."""
+    n = 0
+    try:
+        rows = [json.loads(x) for x in ledger.read_text(encoding="utf-8").splitlines() if x.strip()]
+    except (OSError, ValueError):
+        return base
+    for row in reversed(rows):
+        if row.get("decision") != "rolled-back" or row.get("step_before") != step:
+            break
+        n += 1
+    return base / 2 ** min(n, 3)
+
+
 # ------------------------------------------------------------------------------------------------ direct training: the model itself goes on
 def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sha: str, before: dict, tool_acc_before: float, max_steps: int | None) -> int:
     global LR
-    LR = DIRECT_LR
+    LR = backoff_lr(STATE / "selfimprove_ledger.jsonl", step, DIRECT_LR)
+    say(f"direct round learning rate {LR:.2e}")
     opt_file = STATE / "opt.pt"
     box: dict = {}
     if opt_file.exists():
