@@ -70,7 +70,7 @@ _ALL += _t("core", "read", "ask_user", "question:str, options?:list", "ask the p
 _ALL += _t("core", "read", "think", "budget?:int=256", "private reasoning inside the token budget; never executed, never the answer")
 _ALL += _t("core", "read", "skill", "name:str", "load a saved procedure")
 _ALL += _t("core", "secret", "request_secret", "name:str, reason:str", "ask the person to type a key; the model receives only a handle")
-_ALL += _t("core", "write", "delegate", "task:str, tools?:list, budget?:int=8", "a sub-agent with its own step budget and a NARROWER tool set; returns its summary")
+_ALL += _t("core", "write", "delegate", "task:str, tools?:list, budget?:int=8, also?:list", "a sub-agent with its own step budget and a NARROWER tool set; returns its summary. also = up to 2 more independent tasks, each its own sub-agent, all working at the same time")
 # ------------------------------------------------------------------ computer: the persistent terminal and files
 _ALL += _t("computer", "exec", "computer_run", "command:str, cwd?:path, timeout?:int=90", "one command line (allowlisted programs only)", True)
 _ALL += _t("computer", "read", "computer_read", "path:path, start?:int=1, lines?:int=200", "read a file window", True)

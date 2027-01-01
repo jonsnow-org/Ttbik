@@ -416,6 +416,24 @@ def _schedule(rt: Runtime, name: str, a: dict) -> tuple[bool, str]:
     return True, "ok"
 
 
+def _delegate(rt: Runtime, tasks: list[str], narrower: list, budget: int) -> str:
+    """One parent, its sub-agents: one child per task, all at the same time on the host's one model (its decoder batches them). One child failing does not lose the
+    others; with a single task a failure is the tool's failure, as before."""
+    if len(tasks) == 1:
+        return rt.delegate(tasks[0], narrower, budget)
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(task: str) -> str:
+        try:
+            said = rt.delegate(task, narrower, budget)
+        except Exception as exc:  # noqa: BLE001
+            said = f"error: {type(exc).__name__}: {str(exc)[:160]}"
+        return f"[{task[:60]}]\n{said}"
+
+    with ThreadPoolExecutor(len(tasks)) as pool:
+        return "\n\n".join(pool.map(one, tasks))
+
+
 # ------------------------------------------------------------------ dispatch and coverage
 _COMPUTER = set("computer_run computer_read computer_search computer_write computer_edit computer_patch computer_test computer_job computer_tools computer_apps computer_batch "
                 "sandbox_exec sandbox_read_file sandbox_search sandbox_write_file sandbox_edit_file build lint format run_tests install_packages project_scaffold package_release serve_preview".split())
@@ -529,7 +547,7 @@ def run_tool(rt: Runtime, name: str, args: dict, loaded: set[str] | None = None)
             ok, text = _selfdev(rt, name, args)
         elif name == "delegate" and rt.delegate is not None:
             narrower = list(args.get("tools") or [])
-            ok, text = True, rt.delegate(args["task"], narrower, int(args.get("budget", 8)))
+            ok, text = True, _delegate(rt, [str(args["task"])] + [str(t) for t in (args.get("also") or [])[:2] if str(t).strip()], narrower, int(args.get("budget", 8)))
         elif name in _FINANCE:
             ok, text = finance.run_finance_tool(rt.root, name, args, rt.audit, rt.stop)
         elif name in ("mcp_call", "connector_api") and args.get("server") in rt.connectors:
