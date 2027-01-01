@@ -724,6 +724,18 @@ async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budg
         return 1.0, "", {}
 
 
+async def _stretch_scale(md, strat, sig) -> float:
+    """Half size for a signal far from the daily average. Missing data leaves the size as it is."""
+    if strat.id not in risk.STRETCH_METHODS:
+        return 1.0
+    try:
+        rows = await md.candles(sig.inst, "1D", HISTORY)
+        return risk.stretch_scale(sig.side, [c.c for c in rows])
+    except Exception as exc:
+        log.warning("stretch check unavailable for %s: %s", sig.inst, _fmt_err(exc))
+        return 1.0
+
+
 TRAIL_MIN_STEP = 0.002          # ignore improvements below 0.2% so the exchange is not amended every tick
 TRAIL_RETRY_S = 600
 
@@ -1863,6 +1875,11 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
             return False
         signal_scale *= factor_scale
+    if is_auto(u):
+        stretch = await _stretch_scale(md, strat, sig)
+        if stretch < 1.0:
+            signal_scale *= stretch
+            store.log(uid, "stretch_scale", f"{sig.strategy}/{sig.inst}: {stretch:.2f}, price far from its {risk.STRETCH_EMA}-day average")
     portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
     if level > 1.0 and is_auto(u):
         flag = await factor_adoption.red_flag(
