@@ -39,7 +39,7 @@ class ThreeAutoSubModesCoverageTests(unittest.IsolatedAsyncioTestCase):
                     btc, 1, 1, 1, 1, 1,
                     indicator_signals=1, breakout_signals=1, volume_signals=1,
                     momentum_x_signals=1, trend_x_signals=1, breakout_alt_signals=1,
-                    deepdip_signals=1, wgrid_signals=1,
+                    deepdip_signals=1, wgrid_signals=1, breakout_fast_signals=1,
                 )
                 d = regime.with_expansion(d, [s for s in risk.EXPANSION_METHODS if s not in regime.AUTO_HELD])
                 store = Store(Path(tempfile.mkdtemp()) / f"{submode}.sqlite3")

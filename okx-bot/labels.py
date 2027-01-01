@@ -40,6 +40,7 @@ _PATTERNS = (   # regex, (Arabic, English)
     (r"close (below|above) the (\d+)-day (low|high)", ("خروج قناة {1} يوماً", "{1}-day channel exit")),
     (r"(downtrend: )?close \S+ (above|below) the (\d+)-day (high|low).*", ("اختراق {2} يوماً", "{2}-day breakout")),
     (r".*-bar momentum (up|down).*", ("زخم 4 ساعات", "4-hour momentum")),
+    (r"close \S+ above the (\d+)-bar \(4H\) high.*", ("اختراق {0} شمعة على 4 ساعات", "{0}-bar 4H breakout")),
 )
 _WORDS = {"long": ("شراء", "long"), "short": ("بيع", "short")}
 

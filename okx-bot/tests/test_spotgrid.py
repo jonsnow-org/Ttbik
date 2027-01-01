@@ -94,7 +94,8 @@ class AutoCoversEveryMethodTests(unittest.TestCase):
         """Owner's rule: everything the bot has must be usable by Auto."""
         btc = MD(int(time.time() * 1000)).btc
         d = regime.choose(btc, 1, 1, 1, 1, 1, pro_probation=True, indicator_signals=1, breakout_signals=1,
-                          volume_signals=1, momentum_x_signals=1, trend_x_signals=1, breakout_alt_signals=1, deepdip_signals=1, wgrid_signals=1)
+                          volume_signals=1, momentum_x_signals=1, trend_x_signals=1, breakout_alt_signals=1, deepdip_signals=1, wgrid_signals=1,
+                          breakout_fast_signals=1)
         d = regime.with_expansion(d, list(risk.EXPANSION_METHODS))
         state = regime.classify_market(btc).name
         expected = (set(REGISTRY) | {"patient", "spotgrid"}) - set(regime.AUTO_HELD)

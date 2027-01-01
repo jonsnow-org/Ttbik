@@ -1153,12 +1153,14 @@ TXT["en"].update({
 # ---- 4H channel breakout ----
 TXT["ar"].update({
     "strat_breakout4h": "🚀 اختراق 4 ساعات (برافعة حتى 3x)", "name_breakout4h": "اختراق 4 ساعات",
+    "name_breakout_fast": "اختراق سريع 4 ساعات",
     "desc_breakout4h": ("🚀 اختراق 4 ساعات على BTC وETH وSOL، شراءً وبيعاً مع اتجاه BTC اليومي. "
                         "يدخل عند كسر أعلى أو أدنى 55 شمعة، ولا يضع هدفاً ثابتاً بل وقفاً متحركاً يترك الربح يكبر.\n"
                         "• في اختبار 2022-2026 بعد الرسوم ربح في كل سنة، لكن نحو 70% من صفقاته تخسر خسائر صغيرة. لا ضمان للمستقبل."),
 })
 TXT["en"].update({
     "strat_breakout4h": "🚀 4H breakout (leveraged, up to 3x)", "name_breakout4h": "4H breakout",
+    "name_breakout_fast": "Fast 4H breakout",
     "desc_breakout4h": ("🚀 4H breakout on BTC, ETH and SOL, long and short with the BTC daily trend. Enters on a break of the "
                         "55-bar high or low; no fixed target, a trailing stop lets winners run.\n"
                         "• Profitable in every year of the 2022-2026 test after costs, but about 70% of trades lose a small amount. No promise for the future."),
