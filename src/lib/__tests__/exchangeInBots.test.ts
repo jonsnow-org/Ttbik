@@ -78,7 +78,7 @@ describe("remote trades in the jobs bot", () => {
       "business_service_awarded",
     ]) expect(work).toContain(`trackEvent("${event}")`);
     expect(mini).toContain('trackEvent("business_services_provider_profile_saved")');
-    expect(dashboard).toContain('business_service_provider_profile_saved');
+    expect(dashboard).toContain('business_services_provider_profile_saved');
     expect(dashboard).toContain('business_service_awarded');
   });
 });
