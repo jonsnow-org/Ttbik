@@ -252,7 +252,7 @@ async function main() {
           const logs = await ghText(`/repos/${repo}/actions/jobs/${job.id}/logs`);
           const cooldownHours = def[1] === "Coins channel posts" ? 3 : 1.5;
           Object.assign(run, classifyPostLog(logs.status === 200 ? logs.text : "", cooldownHours));
-          if (run.postOutcome === "posted") break;
+          if (run.postOutcome === "posted" || run.postOutcome === "recent-post") break;
         }
       }
     }
