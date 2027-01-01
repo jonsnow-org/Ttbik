@@ -165,6 +165,29 @@ async function shamItem(state: State): Promise<Item | null> {
   return null;
 }
 
+async function literiumArticleItem(state: State): Promise<Item | null> {
+  try {
+    const response = await fetch(`${LITERIUM_URL}api/public/promo-feed?limit=12`, {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return null;
+    const payload = await response.json() as { items?: Array<{ id?: string; title?: string; description?: string; url?: string; publishedAt?: string }> };
+    for (const article of Array.isArray(payload.items) ? payload.items : []) {
+      const title = String(article.title || "").trim().slice(0, 100);
+      const blurb = String(article.description || "").trim().slice(0, 240);
+      const url = String(article.url || "");
+      const id = String(article.id || "");
+      if (!id || !title || !url.startsWith(LITERIUM_URL + "?article=") || seen(state, title, url)) continue;
+      return { kind: "literium_article", title, blurb: blurb || "مقال وافق كاتبه على مشاركته مع القراء.", url, label: "مقال من ليتيريوم" };
+    }
+  } catch {
+    // Feed is optional: the existing general Literium campaign remains the fallback.
+  }
+  return null;
+}
+
 function literiumItem(): Item {
   return {
     kind: "literium",
@@ -193,9 +216,9 @@ const escHtml = (v: string) => String(v ?? "").replace(/&/g, "&amp;").replace(/<
 const escAttr = (v: string) => escHtml(v).replace(/"/g, "&quot;");
 
 /** What the reader is invited to do with the link, per kind (the link is a short anchor text, never a raw URL). */
-const LINK_TEXT: Record<string, string> = { news: "اقرأ الخبر كاملاً", event: "تفاصيل المناسبة", article: "اقرأ المقال", tool: "جرّبها الآن مجاناً" };
-const EN_LINE: Record<string, string> = { news: "News · Sham AI", event: "Dates · Sham AI", article: "Guide · Sham AI", tool: "Free tool · Sham AI" };
-const KIND_EMOJI: Record<string, string> = { news: "📰", event: "📅", article: "📖", tool: "🛠" };
+const LINK_TEXT: Record<string, string> = { news: "اقرأ الخبر كاملاً", event: "تفاصيل المناسبة", article: "اقرأ المقال", tool: "جرّبها الآن مجاناً", literium_article: "اقرأ المقال على ليتيريوم" };
+const EN_LINE: Record<string, string> = { news: "News · Sham AI", event: "Dates · Sham AI", article: "Guide · Sham AI", tool: "Free tool · Sham AI", literium_article: "Author-approved article · Literium" };
+const KIND_EMOJI: Record<string, string> = { news: "📰", event: "📅", article: "📖", tool: "🛠", literium_article: "📚" };
 
 function plainCaption(item: Item): string {
   const lead = /^\p{Extended_Pictographic}/u.test(item.title.trim()) ? "" : `${KIND_EMOJI[item.kind] || "✨"} `;
@@ -341,7 +364,7 @@ export async function publishRotation(slot: number, opts: { dry?: boolean } = {}
   }
 
   let item: Item | null = null;
-  if (due(state.lastLiteriumAt, LITERIUM_EVERY_MS) && !seen(state, "ليتيريوم", LITERIUM_URL)) item = literiumItem();
+  if (due(state.lastLiteriumAt, LITERIUM_EVERY_MS) && !seen(state, "ليتيريوم", LITERIUM_URL)) item = (await literiumArticleItem(state)) || literiumItem();
   else if (due(state.lastAtharAt, ATHAR_EVERY_MS) && !seen(state, "أثر على Getgems", ATHAR_GETGEMS)) item = atharItem();
   else {
     // Whole-site rotation: tools, bots, news, events, articles (see channelPool.ts).
@@ -389,7 +412,7 @@ export async function publishRotation(slot: number, opts: { dry?: boolean } = {}
     // "due" forever and every run returned "blocked" without posting anything.
     // Postpone that item one cycle and post the next pool item instead.
     if (item.kind === "athar") state.lastAtharAt = new Date().toISOString();
-    if (item.kind === "literium") state.lastLiteriumAt = new Date().toISOString();
+    if (item.kind === "literium" || item.kind === "literium_article") state.lastLiteriumAt = new Date().toISOString();
     const pick = pickPool(state);
     const alt = pick ? formatPost(pick, state.cursor) : "";
     if (!pick || !isSafeForChannel(alt)) {
@@ -417,9 +440,9 @@ export async function publishRotation(slot: number, opts: { dry?: boolean } = {}
   const now = new Date().toISOString();
   state.recent.push({ title: item.title, link: item.url, at: now });
   state.lastPostAt = now;
-  if (item.kind === "literium") state.lastLiteriumAt = now;
+  if (item.kind === "literium" || item.kind === "literium_article") state.lastLiteriumAt = now;
   if (item.kind === "athar") state.lastAtharAt = now;
-  if (item.kind !== "literium" && item.kind !== "athar") state.cursor += 1;
+  if (item.kind !== "literium" && item.kind !== "literium_article" && item.kind !== "athar") state.cursor += 1;
   const changelog = CHANNEL_CHANGELOG.find((e) => e.title === item!.title && e.url === item!.url);
   if (changelog) state.postedChangelog.push(changelog.id);
   await saveState(state).catch((e) => console.error("[channel-rotation] state save failed", e));

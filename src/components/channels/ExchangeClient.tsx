@@ -9,11 +9,11 @@ async function post(url: string, body: unknown) {
   return r.json().catch(() => ({ ok: false, error: "خطأ في الاتصال" }));
 }
 
-export function OrderForm({ listing }: { listing: ListingView }) {
+export function OrderForm({ listing, initialAdText = "", initialTargetUrl = "" }: { listing: ListingView; initialAdText?: string; initialTargetUrl?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [adText, setAdText] = useState("");
-  const [targetUrl, setTargetUrl] = useState("https://");
+  const [adText, setAdText] = useState(initialAdText);
+  const [targetUrl, setTargetUrl] = useState(initialTargetUrl || "https://");
   const [contact, setContact] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
