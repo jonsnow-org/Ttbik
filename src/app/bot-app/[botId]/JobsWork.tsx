@@ -8,6 +8,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Chips, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, money, useApp } from "./ui";
 import { ago, useInit } from "./JobsMiniApp";
 import { ShowcaseList, useShowcase } from "./Showcase";
+import { isBusinessRemoteCategory } from "@/lib/businessServices";
+import { trackEvent } from "@/lib/trackEvent";
 
 function Report({ kind, target }: { kind: string; target: string }) {
   const { api, toast, confirm, back } = useApp();
@@ -281,6 +283,7 @@ function TenderForm({ onDone }: { onDone: () => void }) {
     setBusy(false);
     if (!r.ok) { setErr(r.error || ""); return; }
     setDirty(false);
+    if (f.kind === "SERVICE" && isBusinessRemoteCategory(f.category)) trackEvent("business_service_tender_posted");
     toast(r.sent ? `✅ تم نشر طلبك وإرساله إلى ${r.sent} مختص.` : "✅ تم نشر طلبك. سيظهر للمختصين المطابقين.");
     onDone();
   };
@@ -316,6 +319,7 @@ export function TenderBidsScreen({ id }: { id: string }) {
     if (!(await confirm(`اختيار عرض ${b.name} بسعر ${money(b.price)}؟ سيُبلَّغ الفائز ويُغلق الطلب.`))) return;
     const r = await api<{ contact: string | null; name: string }>("tn_award", { id: b.id });
     if (!r.ok) { toast(r.error || "", "err"); return; }
+    if (isBusinessRemoteCategory(t.category)) trackEvent("business_service_awarded");
     toast(`🏆 تم اختيار عرض ${r.name}.`);
     await load();
     if (r.contact) open(r.contact);
@@ -372,6 +376,7 @@ export function TenderBidScreen({ id }: { id: string }) {
     const r = await api<{ existed: boolean }>("tn_bid", { id, price, note });
     setBusy(false);
     if (!r.ok) { toast(r.error || "", "err"); return; }
+    if (isBusinessRemoteCategory(t.category)) trackEvent("business_service_bid_submitted");
     toast(r.existed ? "✅ تم تحديث عرضك." : "✅ تم إرسال عرضك السري لصاحب الطلب.");
     back();
   };
