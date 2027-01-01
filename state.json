@@ -1,11 +1,14 @@
 {
- "queue": [
-  {
+ "queue": [],
+ "current": {
+  "donor": {
    "id": "sham-multimodal-checkpoint",
    "kind": "line"
-  }
- ],
- "current": null,
+  },
+  "stage": "scan",
+  "tag": "auto-01011416-sham-multimodal-checkpoi-scan",
+  "retried": false
+ },
  "history": [
   {
    "donor": "HuggingFaceTB/SmolLM2-135M",
