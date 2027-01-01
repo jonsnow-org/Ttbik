@@ -1,0 +1,36 @@
+"""Abilities open by themselves when the loaded weights pass their exam, and only then."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "serve"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
+
+import agent_exam
+import server
+from qalam import self_exam
+from qalam.config import tiny_config
+
+
+def test_only_a_pass_on_these_very_weights_opens_an_ability(monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "STATE", tmp_path)
+    monkeypatch.delenv("QALAM_AGENT", raising=False)
+    engine = server.Engine()
+    engine.side = {"sha256": "a"}
+    assert not engine.can("agent") and not engine.can("sight")
+    engine.exam = {"sha": "a", "agent": {"passed": 15, "total": 20}, "sight": {"passed": 2, "total": 6}}
+    assert engine.can("agent") and not engine.can("sight")
+    engine.side = {"sha256": "b"}                       # newer weights: examined again before anything is open
+    assert not engine.can("agent")
+
+
+def test_a_model_that_cannot_pass_is_not_examined_to_the_end():
+    cfg = tiny_config()
+    asked = []
+    model = type("M", (), {"cfg": cfg})()
+
+    def generate(stream, n):
+        asked.append(1)
+        return [cfg.special_id("EOS")]
+
+    r = agent_exam.run(model, lambda t: [1], lambda ids: "", generate=generate, need=self_exam.NEED)
+    assert r["total"] == 20 and not self_exam.passed(r) and len(asked) <= 8

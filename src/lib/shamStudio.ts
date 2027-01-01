@@ -857,6 +857,19 @@ export async function shamOpenUserPage(url: string, session = "", timeoutMs = 60
   }
 }
 
+let sham1Ready = { at: 0, ready: false };
+/** Is Sham 1's agent open? Its host examines each new set of weights itself and says; SHAM1_AGENT=1 forces it on, 0 off. Asked at most every five minutes. */
+export async function sham1AgentReady(): Promise<boolean> {
+  const forced = process.env.SHAM1_AGENT;
+  if (forced === "1") return true;
+  if (forced === "0" || shamVariant.getStore() === "v2" || !shamStudioEnabled()) return false;
+  if (Date.now() - sham1Ready.at < 300_000) return sham1Ready.ready;
+  const out = await shamCall("sham1_agent", { body_json: JSON.stringify({ ready_check: true }) }, 6000).catch(() => null);
+  const reply = out ? parseShamReply(out) : null;
+  sham1Ready = { at: Date.now(), ready: reply?.type === "text" && reply.text === "ready" };
+  return sham1Ready.ready;
+}
+
 /** One move of Sham 1's own agent (its code decides: sham_one_agent.py). Sham 1 only; Sham Pro has its own endpoint below. */
 export async function shamSham1Move(body: Record<string, unknown>, timeoutMs: number): Promise<ShamReply | null> {
   if (shamVariant.getStore() !== "v1") { setFailure("sham1_agent refused outside Sham 1"); return null; }

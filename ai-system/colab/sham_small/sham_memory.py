@@ -52,6 +52,9 @@ def _num(name: str, default: float) -> float:
         return default
 
 
+HISTORY_PASSED = False
+
+
 def memory_enabled() -> bool:
     return _flag("SHAM_MEMORY", "1")
 
@@ -467,7 +470,7 @@ def _window(turn_ids: list[tuple[list[int], list[int]]], budget: int) -> int:
 
 def memory_answer(model, tokenizer, user_id: str, prompt: str, max_new_tokens: int = 60, history: list[dict] | None = None,
                   summary: str = "", site_facts: dict | None = None, today=None, greedy: bool = False, record: bool = True,
-                  score: str | None = None) -> dict:
+                  score: str | None = None, use_history: bool = False) -> dict:
     """The memory answer. history: [{"q", "a"}] from the site's database (authoritative when given), else this Studio's own log.
     Returns {"type": "text", "text", "memory": {...stats}} ."""
     from sham_decoding import SHAM_TURN, USER_TURN
@@ -491,7 +494,7 @@ def memory_answer(model, tokenizer, user_id: str, prompt: str, max_new_tokens: i
     # Measured 2027-01-01 on the live line (step 141223): a message alone got «عاصمة لبنان هي بيروت»; the same message after earlier turns, even clean ones, got a greeting or
     # scattered words. So the earlier turns are kept but not put in front of the model until it is measured that they help (SHAM_MEMORY_HISTORY=1). What it was told about the
     # user still goes in when the message asks for it.
-    if not _flag("SHAM_MEMORY_HISTORY", "0"):
+    if not (use_history or HISTORY_PASSED or _flag("SHAM_MEMORY_HISTORY", "0")):       # HISTORY_PASSED: the host's own exam of these weights
         if not facts_asked(prompt) & set(facts):
             return {"type": "text", "text": "", "alone": True, "memory": {"facts": len(facts), "window_turns": 0, "kept_turns": len(turns)}}
         turns, summary = [], ""
