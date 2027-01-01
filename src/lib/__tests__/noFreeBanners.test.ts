@@ -21,16 +21,16 @@ describe("a banner never goes live paid by a button (found 2026-12-22)", () => {
     const pay = rd("../../app/api/ads/pay/route.ts");
     const siteAds = rd("../siteAds.ts");
 
-    expect(create).toContain('recordSiteAdConversion("banner_order_created")');
-    expect(pay).toContain('recordSiteAdConversion("banner_payment_started")');
-    expect(pay).toContain('recordSiteAdConversion("banner_payment_instructions_shown")');
-    expect(siteAds).toContain('recordSiteAdConversion("banner_payment_confirmed")');
-    expect(siteAds).toContain('recordSiteAdConversion("banner_ad_activated")');
+    expect(create).toContain('recordSiteAdConversion("site_ad_order_created")');
+    expect(pay).toContain('recordSiteAdConversion("site_ad_payment_started")');
+    expect(pay).toContain('recordSiteAdConversion("site_ad_payment_instructions_shown")');
+    expect(siteAds).toContain('recordSiteAdConversion("site_ad_payment_confirmed")');
+    expect(siteAds).toContain('recordSiteAdConversion("site_ad_activated")');
     expect(siteAds).toContain('where: { reservationCode: code, paymentStatus: "PAID", startsAt: null }');
-    expect(siteAds).toContain('if (moved.count === 1) await recordSiteAdConversion("banner_payment_confirmed")');
-    expect(siteAds).toContain('await recordSiteAdConversion("banner_payment_confirmed")');
+    expect(siteAds).toContain('if (moved.count === 1) await recordSiteAdConversion("site_ad_payment_confirmed")');
+    expect(siteAds).toContain('await recordSiteAdConversion("site_ad_payment_confirmed")');
     const admin = rd("../../app/api/admin/ads/route.ts");
-    expect(admin).toContain('await recordSiteAdConversion("banner_payment_confirmed")');
+    expect(admin).toContain('await recordSiteAdConversion("site_ad_payment_confirmed")');
     expect(admin).toContain('if (ad.paymentStatus === "PAID")');
 
   });
