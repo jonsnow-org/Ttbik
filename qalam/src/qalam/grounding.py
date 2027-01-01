@@ -16,9 +16,11 @@ _COMMON = set("the and for are was what who when where how why which does did ca
 def frame(source: str, question: str) -> str:
     return f"المصدر: {source.strip()[:LIMIT]}\nالسؤال: {question.strip()}"
 
+# greetings and thanks are not something to look up: «مرحبا كيف حالك» was two words, enough to answer a greeting from a web page (found 2027-01-01)
+_SMALL_TALK = set("مرحبا مرحباً أهلا أهلاً وسهلا السلام عليكم وعليكم صباح مساء الخير النور حالك حالكم الحال كيفك شلونك ازيك شكرا شكراً جزيلا تمام الحمد لله hello hey thanks thank good morning evening night fine please ورحمة رحمة وبركاته بركاته له".split())
 
 def _words(text: str) -> set[str]:
-    return {w.lower().removeprefix("ال") for w in _WORD.findall(text) if w.lower() not in _COMMON}
+    return {w.lower().removeprefix("ال") for w in _WORD.findall(text) if w.lower() not in _COMMON and w.lower() not in _SMALL_TALK}
 
 
 def relevant(question: str, source: str) -> bool:
