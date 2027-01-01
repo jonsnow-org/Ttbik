@@ -91,7 +91,7 @@ def render(work: Path, props: dict[str, Any], out: Path, wide: bool = False) -> 
                     "--jpeg-quality", "92"], cwd=REMOTION, check=True)
     # final encode: as good as fits under the publisher's 48 MB limit (a Short peaks at 5 Mb/s; a long video gets the bitrate that fits)
     secs = float(props["voiceSec"]) + END_SEC
-    rate = 5.0 if not wide else max(2.0, min(6.0, 44 * 8 / secs - 0.25))
+    rate = min(5.0, 44 * 8 / secs - 0.25) if not wide else max(1.0, min(6.0, 44 * 8 / secs - 0.25))   # 48 MB is the publisher's limit
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-c:v", "libx264", "-preset", "slow", "-crf", "19",
                     "-maxrate", f"{rate:.2f}M", "-bufsize", f"{rate * 2:.2f}M", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", "30",
                     "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart", str(out / "video.mp4")], check=True)
@@ -162,7 +162,7 @@ def produce(args: argparse.Namespace) -> int:
     shutil.copy(narr["file"], work / "public" / "voice.wav")
     timeline, words = scene_timing(narr)
     voice_sec = narr["seconds"]
-    if voice_sec > (62 if not wide else 200):
+    if voice_sec > (90 if not wide else 270):
         raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
 
     # real video footage for every scene; a photo only fills a scene no footage source can show

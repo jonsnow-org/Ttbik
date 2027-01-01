@@ -87,10 +87,10 @@ def wikipedia_context(query: str, topic: str) -> dict[str, str]:
     return empty
 
 
-# the two formats: a Short (vertical, under a minute) and a long video (16:9, two to three minutes, the main YouTube feed)
+# the two formats: a Short (vertical, about a minute) and a long video (16:9, three to four minutes, the main YouTube feed)
 FORMATS = {
-    "short": {"scenes": (5, 7), "hard_scenes": (4, 8), "words": (85, 115), "hard_words": (55, 118), "secs": 45, "kind": "YouTube Shorts"},
-    "long": {"scenes": (10, 14), "hard_scenes": (8, 16), "words": (300, 380), "hard_words": (240, 400), "secs": 150, "kind": "YouTube video"},
+    "short": {"scenes": (7, 9), "hard_scenes": (5, 11), "words": (125, 160), "hard_words": (90, 175), "secs": 65, "kind": "YouTube Shorts"},
+    "long": {"scenes": (14, 18), "hard_scenes": (10, 20), "words": (430, 510), "hard_words": (300, 540), "secs": 210, "kind": "YouTube video"},
 }
 FMT = dict(FORMATS["short"])
 
@@ -104,7 +104,7 @@ SYSTEM_T = """You write scripts for an Arabic educational {kind} channel called 
 Style: Modern Standard Arabic that sounds natural when spoken, warm and confident, like a good teacher; short sentences; no slang.
 Structure ({s0} to {s1} scenes, {w0} to {w1} Arabic words of narration in total, about {secs} seconds):
 1) a hook question or surprising fact in the first scene (under 12 words),
-2) the explanation in clear steps or facts, one idea per scene,
+2) the explanation in clear steps or facts, one idea per scene, each adding something new: why it happens, a concrete example, what it means for the viewer,
 3) a short memorable conclusion,
 4) the last scene ends with a light call to follow the channel (e.g. «تابع شام إيه آي ليصلك جديد كل يوم»).
 Language: correct, natural Modern Standard Arabic; every word must be a real word; no formulas, symbols, equations or Latin abbreviations.
@@ -207,7 +207,7 @@ def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
 
     try:
         ans, model = chat_json(REVIEW_T.replace("{w0}", str(FMT["words"][0])).replace("{w1}", str(FMT["words"][1])), user,
-                               temperature=0.2, max_tokens=3000 if FMT["secs"] < 100 else 6000, validate=ok)
+                               temperature=0.2, max_tokens=4500 if FMT["secs"] < 100 else 8000, validate=ok)
     except Exception as e:  # noqa: BLE001 - the first draft is already valid
         print(f"review skipped: {str(e)[:80]}")
         return obj
@@ -226,7 +226,7 @@ def write_script(topic: dict[str, Any], fmt: str = "short") -> dict[str, Any]:
         'Return JSON: {"subject_footage": "...", "title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '
         '"scenes": [{"say": "...", "headline": "...", "footage": "...", "footage_alt": ["...", "..."], "visual": "...", "query": "..."}]}'
     )
-    obj, model = chat_json(system_prompt(), user, temperature=0.55, max_tokens=3800 if fmt == "short" else 7000, validate=_validate)
+    obj, model = chat_json(system_prompt(), user, temperature=0.55, max_tokens=5000 if fmt == "short" else 9000, validate=_validate)
     obj = review_script(obj, ref["text"])
     obj["reference"] = {k: ref[k] for k in ("lang", "title", "url")}
     obj["scriptModel"] = model

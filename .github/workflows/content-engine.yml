@@ -10,7 +10,7 @@ on:
         description: "1 = publish, 0 = render only (draft release for review); empty = publish when promo/PUBLISH_ON exists"
         required: false
       format:
-        description: "short = vertical Short under a minute, long = 16:9 video of about 2.5 minutes"
+        description: "short = vertical Short of about a minute, long = 16:9 video of about 3.5 minutes"
         required: false
       category:
         description: "Force a pillar (tech-tips, ai, science, space, history, money, productivity, language, geography, body); empty = rotate"
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   video:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
