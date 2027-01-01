@@ -10,7 +10,7 @@ on:
         description: "1 = read only, cancel nothing"
         default: "1"
       delete_probe:
-        description: "DELETE = a *-probe notebook that cannot be cancelled (queued, no session id) is deleted; its code is in the repo"
+        description: "DELETE = a *-probe notebook or qalam-tpu that cannot be cancelled (queued, no session id) is deleted; its code is in the repo"
         default: ""
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
           if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_kaggle_stop.py "$KERNEL" --probe; exit; fi
           rc=0; python ai-system/supervision/sham_kaggle_stop.py "$KERNEL" || rc=$?
           [ "$rc" = 0 ] && exit 0
-          case "$KERNEL" in *-probe) ;; *) exit "$rc";; esac
+          case "$KERNEL" in *-probe|jonsnowjonsnow/qalam-tpu) ;; *) exit "$rc";; esac      # qalam-tpu: owner 2027-01-01, queued over a day
           [ "$DELETE_PROBE" = "DELETE" ] || exit "$rc"
           kaggle kernels delete "$KERNEL" -y
           sleep 20; echo "status after delete: $(kaggle kernels status "$KERNEL" 2>&1 | head -1)"
