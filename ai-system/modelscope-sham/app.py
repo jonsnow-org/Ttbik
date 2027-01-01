@@ -1029,6 +1029,11 @@ _EXAM_FILE = Path(os.environ.get("SHAM_MEMORY_DIR", "/tmp/sham_memory")) / "sham
 
 
 def _weights_id() -> str:
+    import sham_one_exam                                   # a changed exam is taken again by the same weights (2027-01-01: the old result stayed in force)
+    return f"x{sham_one_exam.VERSION}:" + _weights_of()
+
+
+def _weights_of() -> str:
     return f"{STATE.get('revision') or ''}:{STATE.get('step') or 0}" if STATE.get("revision") or STATE.get("step") else f"loaded:{STATE.get('loaded_at')}"
 
 
