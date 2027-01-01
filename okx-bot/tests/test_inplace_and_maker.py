@@ -157,3 +157,28 @@ class MakerFirstExecutionTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MakerOrderRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    PENDING = {"inst": "BTC-USDT-SWAP", "cl_ord_id": "a" * 32, "maker_cl_ord_id": "a" * 31 + "m"}
+
+    async def _lookup(self, orders):
+        async def details(uid, inst, cl_ord_id=None, ord_id=None):
+            if cl_ord_id not in orders:
+                raise okx_client.OkxError("51603 order does not exist")
+            return orders[cl_ord_id]
+        with mock.patch.object(engine.okx, "order_details", details):
+            return await engine._lookup_entry_order(1, self.PENDING)
+
+    async def test_resting_maker_order_is_found_when_no_market_order_exists(self):
+        row = await self._lookup({self.PENDING["maker_cl_ord_id"]: {"ordId": "7", "state": "live"}})
+        self.assertEqual(row["ordId"], "7")
+
+    async def test_market_fallback_wins_when_it_exists(self):
+        row = await self._lookup({self.PENDING["cl_ord_id"]: {"ordId": "9", "state": "filled"},
+                                  self.PENDING["maker_cl_ord_id"]: {"ordId": "7", "state": "canceled"}})
+        self.assertEqual(row["ordId"], "9")
+
+    async def test_empty_canceled_maker_keeps_the_grace_period(self):
+        row = await self._lookup({self.PENDING["maker_cl_ord_id"]: {"ordId": "7", "state": "canceled", "accFillSz": "0"}})
+        self.assertTrue(engine._order_missing(details=row))
