@@ -107,6 +107,28 @@ describe("the graphical Linux desktop RPC contract", () => {
     }
   });
 
+  test("a screen read on Sham 1's own host asks for «state», the name that host knows", async () => {
+    const saved = { v1: process.env.SHAM_V1_LIGHTNING_URLS, token: process.env.SHAM_V1_LIGHTNING_TOKEN };
+    noHub();
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai"; process.env.SHAM_V1_LIGHTNING_TOKEN = "test-token";
+    try {
+      const sent: string[] = [];
+      const fetchMock = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(init?.method || "GET") === "POST") {
+          sent.push(String(init?.body || ""));
+          return new Response(JSON.stringify({ event_id: "e" }), { status: 200 });
+        }
+        return new Response('event: complete\ndata: ["{}"]\n\n', { status: 200, headers: { "content-type": "text/event-stream" } });
+      }) as typeof fetch;
+      await desktopDo("sham", "1:sham", { action: "frame" } as never, fetchMock);
+      const body = JSON.parse(sent[0]).data[0] as string;
+      expect(JSON.parse(Buffer.from(body.replace(/^b64:/, ""), "base64").toString("utf-8")).action).toBe("state");
+    } finally {
+      if (saved.v1 === undefined) delete process.env.SHAM_V1_LIGHTNING_URLS; else process.env.SHAM_V1_LIGHTNING_URLS = saved.v1;
+      if (saved.token === undefined) delete process.env.SHAM_V1_LIGHTNING_TOKEN; else process.env.SHAM_V1_LIGHTNING_TOKEN = saved.token;
+    }
+  });
+
   test("does not retry a non-transient 412 for Sham 2 or enable 412 retries for Sham v1", async () => {
     const saved = { v1: process.env.SHAM_V1_LIGHTNING_URLS, v2: process.env.SHAM_V2_URL , v1Token: process.env.SHAM_V1_LIGHTNING_TOKEN, v2Token: process.env.SHAM_V2_LIGHTNING_TOKEN};
     process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
