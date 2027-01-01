@@ -82,7 +82,9 @@ No conversion, earnings, provider count or audience figure should be published u
 - The existing public page-view tracker writes conversion events as `evt:<event-name>:<page-path>` into the existing `page_views` table.
 - The business hub uses these page-CTA events: `business_service_request`, `business_services_provider`, `business_services_banner`, and `business_services_shop`.
 - The Jobs & Store Mini App records deeper funnel milestones after the server confirms success: `business_services_provider_profile_saved`, `business_service_tender_posted`, `business_service_bid_submitted`, and `business_service_awarded`.
-- The owner-only analytics dashboard renders Arabic labels for those events in its existing 30-day conversions report. A click measures interest only; a posted tender, submitted bid or award is still not proof that work was completed, money settled, a banner was paid or revenue recognized.
+- The site-ad funnel records server-side milestones: `site_ad_order_created`, `site_ad_payment_started`, `site_ad_payment_instructions_shown`, `site_ad_payment_confirmed`, and `site_ad_activated`. Payment is counted only when the existing atomic PENDING→PAID transition succeeds once; activation is counted only on the first paid activation.
+- System-confirmed banner events use a fixed synthetic session marker and contain no reservation code or customer identity. Their dashboard counts are event counts, not unique visitors.
+- The owner-only analytics dashboard renders Arabic labels for those events in its existing 30-day conversions report. A click measures interest only; a created order, started invoice, or displayed transfer instructions are not payment. Verified payment is not activation until the ad passes review; an awarded service bid is not proof that work was completed or money settled.
 - The tracker keeps its existing bot/automation filter and stores no account identity or raw IP. The current admin analytics endpoint remains the only place that aggregates these records.
 
 ## Acceptance gates for the next engineering phase

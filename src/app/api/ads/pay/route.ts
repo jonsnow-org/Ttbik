@@ -2,7 +2,7 @@ import { publicSiteUrl } from "@/lib/siteUrl";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createInvoice, isNowPaymentsConfigured } from "@/lib/nowpayments";
-import { checkSiteAdUsdt, siteAdStarsInvoice, siteAdUsdtQuote } from "@/lib/siteAds";
+import { checkSiteAdUsdt, recordSiteAdConversion, siteAdStarsInvoice, siteAdUsdtQuote } from "@/lib/siteAds";
 import { gateUrl } from "@/lib/hostingOps";
 import { usdtAddress, usdtNetwork } from "@/lib/usdtWallet";
 import { availableChains, type Chain } from "@/lib/chainDeposits";
@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
     // ⭐ opens in Telegram; the site bot confirms the payment and the ad goes to review automatically
     const r = await siteAdStarsInvoice(ad);
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+    await recordSiteAdConversion("site_ad_payment_started");
     return NextResponse.json({ invoiceUrl: r.link, stars: r.stars, code });
   }
   if (method === "usdt") {
@@ -31,7 +32,11 @@ export async function POST(req: NextRequest) {
     const wanted = String(body.chain || "USDT_TRC20");
     const chain = (availableChains() as string[]).includes(wanted) ? (wanted as Chain) : "USDT_TRC20";
     const q = await siteAdUsdtQuote(ad, chain).catch(() => null);
-    if (q?.ok) return NextResponse.json({ auto: true, method: "usdt", amount: q.amount, usd: q.usd, usdt: q.address, network: q.network, asset: q.asset, chain: q.chain, expiresInMin: q.expiresInMin, code });
+    if (q?.ok) {
+      await recordSiteAdConversion("site_ad_payment_instructions_shown");
+      return NextResponse.json({ auto: true, method: "usdt", amount: q.amount, usd: q.usd, usdt: q.address, network: q.network, asset: q.asset, chain: q.chain, expiresInMin: q.expiresInMin, code });
+    }
+    await recordSiteAdConversion("site_ad_payment_instructions_shown");
     return NextResponse.json({
       manual: true,
       method: "usdt",
@@ -55,5 +60,6 @@ export async function POST(req: NextRequest) {
     cancelUrl: `${base}/advertise?code=${code}`,
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 502 });
+  await recordSiteAdConversion("site_ad_payment_started");
   return NextResponse.json({ invoiceUrl: result.invoiceUrl, code });
 }

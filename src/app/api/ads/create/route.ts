@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { makeCode, planFor } from "@/lib/siteAds";
+import { makeCode, planFor, recordSiteAdConversion } from "@/lib/siteAds";
 import { SPONSOR_TOOL_IDS as TOOLS } from "@/lib/sponsorTools";
 
 
@@ -39,5 +39,6 @@ export async function POST(req: NextRequest) {
       adStatus: "PENDING_PAYMENT",
     },
   });
+  await recordSiteAdConversion("site_ad_order_created");
   return NextResponse.json({ code: ad.reservationCode, price: ad.totalPrice, days: ad.durationDays, kind });
 }
