@@ -149,7 +149,7 @@ export default function BusinessServicesPage() {
           </Link>
         </div>
         <p className="mt-4 text-[11px] leading-6 text-slate-300">
-          طريقة الطلب: افتح التطبيق داخل البوت، اختر «اطلب»، حدّد «أحتاج خدمة»، اكتب التفاصيل والميزانية الاختيارية، ثم قارن العروض واختر الأنسب.
+          طريقة الطلب: افتح تطبيق فرص العمل داخل البوت، انتقل إلى «اطلب وهم يتنافسون»، اضغط «طلب جديد»، اختر «خدمة (يصل للمهنيين)»، ثم حدّد التخصص واكتب التفاصيل واختر مدة استقبال العروض. الميزانية اختيارية؛ بعد النشر قارن العروض السرية واختر الأنسب.
         </p>
       </section>
 
@@ -167,7 +167,7 @@ export default function BusinessServicesPage() {
                   <span className="text-2xl" aria-hidden="true">{service.icon}</span>
                   <h3 className="mt-2 text-base font-extrabold text-slate-900">{service.title}</h3>
                 </div>
-                <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">طلب عروض متاح</span>
+                <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">يمكنك نشر طلب</span>
               </div>
               <p className="mt-3 text-sm leading-7 text-slate-600">{service.desc}</p>
               <p className="mt-2 text-xs font-semibold text-slate-500">التخصص: {service.category}</p>
