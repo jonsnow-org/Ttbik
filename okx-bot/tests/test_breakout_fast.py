@@ -31,7 +31,7 @@ class SignalTests(unittest.TestCase):
         self.assertEqual(self.s.id, "breakout_fast")
         self.assertEqual((self.s.bar, self.s.ENTRY_N, self.s.EMA_N, self.s.STOP_K, self.s.TRAIL_K),
                          ("4H", 20, 200, 2.5, 4.0))
-        self.assertEqual(len(self.s.instruments), 5)
+        self.assertEqual(len(self.s.instruments), 10)
         self.assertIn(INST, self.s.instruments)
         self.assertTrue(self.s.btc_filter)
 

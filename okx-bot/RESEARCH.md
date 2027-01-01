@@ -824,3 +824,16 @@ data on 2027-01-01 01:57 UTC, with `DEMO_ENABLED=true` only in that process and 
 (100 USDT, OKX), processed 1 user: 183 strategy checks, 0 errors, 0 fresh price signals at that minute,
 and the Patient sleeve bought one paper BTC lot (5 USDT at 49205.4, paper target 51173.7). No OKX order
 was sent. No file was changed for the test, so the default remains `false`.
+
+## 2027-01-01: fast 4H breakout on ten coins
+
+Added BNB, LINK, ADA, AVAX and LTC (the set the rule was checked on but not chosen on) to `breakout_fast`.
+Whole-book replay with all signal methods, Auto risk factor 0.8, late short lock:
+
+| | 2023-24 return/month, max DD | 2025-26 return/month, max DD |
+|---|---|---|
+| 5 coins | 2.20%, 11.8% | 0.73%, 8.6% |
+| 10 coins | 2.90%, 11.8% | 0.72%, 8.6% |
+
+Trades per month: 34.6 -> 35.6 and 35.8 -> 35.9. At factor 0.6 it was mixed (2025-26 0.54% -> 0.45%).
+A small gain in activity, not a large one. The replay is an approximation of the live engine.

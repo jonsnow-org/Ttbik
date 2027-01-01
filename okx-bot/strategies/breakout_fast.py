@@ -1,4 +1,4 @@
-"""Fast 4-hour channel breakout on the five most liquid perps, long only, with a 4xATR trailing stop.
+"""Fast 4-hour channel breakout on ten liquid perps, long only, with a 4xATR trailing stop.
 
 A shorter 20-bar channel than `breakout4h` (55 bars): more entries and more activity in live Auto.
 Developed on public OKX 4H candles, 2022-2026: the same rule on the five core coins and, checked
@@ -12,7 +12,7 @@ from .breakout import ChannelBreakout4H
 
 class FastBreakout4H(ChannelBreakout4H):
     id = "breakout_fast"
-    instruments = ("BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "DOGE-USDT-SWAP")
+    instruments = tuple(f"{c}-USDT-SWAP" for c in ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "LINK", "ADA", "AVAX", "LTC"))
     risk_per_trade = 0.005
     max_positions = 4
     ENTRY_N, EMA_N, ATR_N, STOP_K, TRAIL_K = 20, 200, 14, 2.5, 4.0
