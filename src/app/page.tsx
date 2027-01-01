@@ -25,6 +25,16 @@ export const revalidate = 30;
 const ATHAR_APP_URL = (process.env.NEXT_PUBLIC_ATHAR_URL || "https://athar-meta.jonsnowx1r.workers.dev").replace(/\/$/, "");
 const ATHAR_BOT_URL = (process.env.NEXT_PUBLIC_ATHAR_BOT_URL || "https://t.me/AtharDaysBot").trim();
 
+// what visitors actually open most (page_views, the 60 days to 2027-01-01): shown on the first screen
+const POPULAR = [
+  { href: "/prayer-times", label: "🕌 مواقيت الصلاة" },
+  { href: "/free-tools/zakat-calculator", label: "💰 حاسبة الزكاة" },
+  { href: "/free-tools/pregnancy-calculator", label: "🤰 حاسبة الحمل" },
+  { href: "/free-tools/cv-generator", label: "📄 سيرة ذاتية" },
+  { href: "/free-tools/writing-assistant", label: "✍️ مساعد الكتابة" },
+  { href: "/free-tools/life-counter", label: "⏳ عدّاد العمر" },
+];
+
 export default async function HomePage() {
   const news = latestNewsItem();
   const event = latestEvent();
@@ -44,7 +54,14 @@ export default async function HomePage() {
             <p className="mt-4 text-base text-slate-600 sm:text-lg">
               احسب، حوّل، وصمّم مباشرة من المتصفح، بلا تسجيل ولا تحميل — وتصفّح بوتاتنا الجاهزة أدناه.
             </p>
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3 md:justify-start">
+            <nav aria-label="الأكثر استخداماً" className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {POPULAR.map((t) => (
+                <Link key={t.href} href={t.href} className="rounded-2xl bg-white px-3 py-3 text-sm font-bold text-slate-800 shadow-sm ring-1 ring-brand-200 transition hover:-translate-y-0.5 hover:shadow-md">
+                  {t.label}
+                </Link>
+              ))}
+            </nav>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3 md:justify-start">
               <Link href="/tools" className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700">
                 ابدأ بالأدوات المجانية
               </Link>
@@ -56,7 +73,7 @@ export default async function HomePage() {
               </Link>
             </div>
           </div>
-          <div className="relative mx-auto w-full max-w-md">
+          <div className="relative mx-auto hidden w-full max-w-md md:block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/img/phone-apps.jpg" alt="هاتف يعرض تطبيقات التواصل وتليجرام" width={1000} height={667} className="h-64 w-full rounded-3xl object-cover shadow-2xl ring-1 ring-slate-200 sm:h-80" />
           </div>

@@ -2961,6 +2961,9 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
     return;
   }
 
+  // same rule as /verify, without asking: an account with a @username or Premium goes straight in
+  if (!user.phoneVerified && (await verifyByTelegram(tgUserId, { username: msg.from?.username, isPremium: !!msg.from?.is_premium }).catch(() => false))) user.phoneVerified = true;
+
   if (!user.phoneVerified) {
     // Keep the profile/card link a newcomer arrived with, so it opens right after verification instead of being lost.
     if (startPayload && (parseProfileStart(startPayload) || parseCardStart(startPayload))) {
