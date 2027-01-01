@@ -35,6 +35,11 @@ const CONVERSION_LABELS: Record<string, string> = {
   business_service_awarded: "اختيار مقدم خدمة",
   business_services_banner: "فتح حجز البنر الإعلاني",
   business_services_shop: "فتح متاجر البائعين",
+  banner_order_created: "إنشاء طلب بنر",
+  banner_payment_started: "بدء الدفع عبر فاتورة",
+  banner_payment_instructions_shown: "عرض تعليمات التحويل",
+  banner_payment_confirmed: "تأكيد دفع البنر (من مزود الدفع/الشبكة)",
+  banner_ad_activated: "تفعيل البنر بعد المراجعة",
 };
 
 function conversionDisplay(event: string): string {
