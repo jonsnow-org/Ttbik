@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://measuring-sets-enrolled-banners.trycloudflare.com", "t": 1798822247, "started": 1798820601, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798822266, "started": 1798822261, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
