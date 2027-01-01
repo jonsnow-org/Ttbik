@@ -144,7 +144,7 @@ def summarize(rows: list[dict], title: str) -> list[str]:
 def collect_docs(tok, min_tokens: int, want: int, max_documents: int = 400) -> list[list[int]]:
     import sham_text_mix
     work = Path("/tmp/sham_parity_text")
-    files = sham_text_mix.stream_mix(str(work), max_documents=max_documents, seed=4242, documents_per_file=100)
+    files = sham_text_mix.stream_mix(str(work), max_documents=max_documents, seed=4242, documents_per_file=100, sources=sham_text_mix.MEASURE_SOURCES, clean=False)
     docs = []
     for f in files:
         if not f.endswith(".txt"):

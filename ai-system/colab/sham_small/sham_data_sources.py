@@ -47,6 +47,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
+import sham_clean
+
 # ---------------------------------------------------------------- sources
 
 SOURCES: dict[str, list[dict[str, Any]]] = {
@@ -469,7 +471,7 @@ def _write_one(kind, example, src, out: Path, index: int, manifest, ledger: Ledg
 
     if kind == "image":
         img = _image_of(example, src)
-        if img is None or not text:
+        if img is None or not sham_clean.good_caption(text):
             return "dropped"
         img = img.convert("RGB")
         small = img.resize((image_size, image_size))

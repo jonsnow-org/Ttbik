@@ -30,7 +30,7 @@ def make_probe(device: str = "cpu", work: str | Path = "/tmp/sham_probe", docume
 
     if text is None:
         import sham_text_mix
-        files = sham_text_mix.stream_mix(str(Path(work) / "probe_text"), max_documents=documents, seed=4242, documents_per_file=documents)
+        files = sham_text_mix.stream_mix(str(Path(work) / "probe_text"), max_documents=documents, seed=4242, documents_per_file=documents, sources=sham_text_mix.MEASURE_SOURCES, clean=False)
         text = "\n".join(Path(f).read_text(encoding="utf-8") for f in files if f.endswith(".txt"))
 
     def probe(ckpt: Path, tok_json: Path) -> float:

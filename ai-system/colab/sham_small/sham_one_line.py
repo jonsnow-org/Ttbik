@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from statistics import NormalDist
 
+import sham_clean
 import torch
 import torch.nn.functional as F
 
@@ -666,7 +667,8 @@ def crawl_texts(seed: int, max_bytes: int = CRAWL_MAX_BYTES, names=None, fetch=N
             continue
         used += len(text.encode("utf-8"))
         docs += [d for d in text.split("\n\n") if d.strip()]
-    log(f"crawled documents: {len(docs):,} ({used / 1e6:.1f} MB from {len(files):,} files)")
+    docs, dropped = sham_clean.clean_documents(docs)
+    log(f"crawled documents: {len(docs):,} kept ({used / 1e6:.1f} MB from {len(files):,} files), dropped {dropped}")
     return docs
 
 
