@@ -14,6 +14,34 @@ export function planFor(days: number) {
   return AD_PLANS.find((p) => p.days === days) || null;
 }
 
+type SiteAdConversion =
+  | "site_ad_order_created"
+  | "site_ad_payment_started"
+  | "site_ad_payment_instructions_shown"
+  | "site_ad_payment_confirmed"
+  | "site_ad_activated";
+
+/**
+ * Server-confirmed site-banner funnel event.
+ * System transitions use a fixed synthetic session id: the dashboard counts
+ * event rows, not unique visitors, and no reservation code or customer data
+ * is copied into the analytics table.
+ */
+export async function recordSiteAdConversion(event: SiteAdConversion): Promise<void> {
+  try {
+    const { supabaseAdmin } = await import("@/lib/supabase");
+    const { error } = await supabaseAdmin().from("page_views").insert({
+      path: `evt:${event}:/advertise`,
+      referrer: null,
+      device_type: "unknown",
+      session_id: "system:site-banner",
+    });
+    if (error) throw error;
+  } catch {
+    // Analytics must never block creating, paying for, or activating a banner.
+  }
+}
+
 export function makeCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   // 8 chars from a CSPRNG (≈ 40 bits): the code is also the advertiser's handle for confirm/status, so it must not be guessable.
@@ -151,10 +179,15 @@ export async function activateAd(code: string) {
   if (ad.startsAt) return ad;
   const start = new Date();
   const end = new Date(start.getTime() + ad.durationDays * 86400000);
-  return prisma.siteBannerAd.update({
-    where: { reservationCode: code },
+  // Claim the first activation atomically so repeated approval/webhook calls
+  // cannot restart an expired banner or inflate activation analytics.
+  const moved = await prisma.siteBannerAd.updateMany({
+    where: { reservationCode: code, paymentStatus: "PAID", startsAt: null },
     data: { adStatus: "ACTIVE", startsAt: start, endsAt: end },
   });
+  const activated = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
+  if (moved.count === 1) await recordSiteAdConversion("site_ad_activated");
+  return activated;
 }
 
 export async function creditBanner(code: string) {
@@ -236,6 +269,7 @@ export async function markSiteAdPaid(code: string, via: string, proof?: string |
   });
   await creditBanner(code).catch(() => null);
   if (moved.count === 1) await logPayment("banner", code, ad.totalPrice, viaOf(via), proof ?? null);
+  if (moved.count === 1) await recordSiteAdConversion("site_ad_payment_confirmed");
   if (moved.count === 1) {
     // the owner's order 2026-12-15: nothing waits for a person. Review by rules first; only when automation is switched off (or the review could not run) does the old approve/reject message go out.
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
@@ -270,6 +304,7 @@ export async function checkSiteAdUsdt(code: string): Promise<{ paid: boolean }> 
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { adStatus: "PENDING_APPROVAL" } }).catch(() => null);
     await creditBanner(code).catch(() => null);
     await logPayment("banner", code, ad.totalPrice, "usdt_chain", hash);
+    await recordSiteAdConversion("site_ad_payment_confirmed");
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
     const auto = await autoReviewSiteAd(code).catch(() => "manual" as const);
     if (auto === "manual" || auto === "skipped") await notifyAdmin(`💵 دُفع إعلان ${code} تلقائياً بـ USDT TRC20 (${hash.slice(0, 16)})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { activateAd, creditBanner } from "@/lib/siteAds";
+import { activateAd, creditBanner, recordSiteAdConversion } from "@/lib/siteAds";
 import { logPayment } from "@/lib/moneyLog";
 import { adDailyStats, adReportUrl, slaState, totals, MODERATION_SLA_HOURS } from "@/lib/adStats";
 import { reviewConfig } from "@/lib/adAutoReview";
@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } }).catch(() => null);
   if (!ad) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (action === "confirm_paid") {
+    if (ad.paymentStatus === "PAID") return NextResponse.json({ error: "هذا الإعلان مدفوع بالفعل." }, { status: 400 });
     // 2026-12-22: a «confirm paid» with no proof marked banners PAID although no transaction existed (two on that day), and the Telegram approve button did the same.
     // Now a manual confirmation needs the transaction hash of a real USDT (TRC20) transfer to the owner's address for at least the price, confirmed on-chain and never used before.
     const hash = String(body.proof || "").trim();
@@ -54,9 +55,14 @@ export async function POST(req: NextRequest) {
     const v = await checkTrc20Transfer(hash, usdtAddress(), ad.totalPrice).catch((e) => ({ status: "pending" as const, reason: String(e?.message || e).slice(0, 100) }));
     if (v.status !== "ok") return NextResponse.json({ error: `لم يُتحقق من الدفع على السلسلة: ${v.reason}` }, { status: 400 });
     if (!(await claimChainTx(hash, "banner", code))) return NextResponse.json({ error: "هذا الهاش استُعمل لطلب آخر." }, { status: 400 });
-    await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { paymentStatus: "PAID", adStatus: ad.adStatus === "PENDING_PAYMENT" ? "PENDING_APPROVAL" : ad.adStatus } });
+    const moved = await prisma.siteBannerAd.updateMany({
+      where: { reservationCode: code, paymentStatus: { not: "PAID" } },
+      data: { paymentStatus: "PAID", adStatus: ad.adStatus === "PENDING_PAYMENT" ? "PENDING_APPROVAL" : ad.adStatus },
+    });
+    if (moved.count !== 1) return NextResponse.json({ error: "تغيرت حالة الإعلان أثناء تأكيد الدفع. راجع سجل الدفع قبل إعادة المحاولة." }, { status: 409 });
     await creditBanner(code).catch(() => null);
     await logPayment("banner", code, ad.totalPrice, "usdt_chain", hash.toLowerCase().replace(/^0x/, ""));
+    await recordSiteAdConversion("site_ad_payment_confirmed");
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
     const review = await autoReviewSiteAd(code).catch(() => "manual" as const);
     return NextResponse.json({ ok: true, review });
