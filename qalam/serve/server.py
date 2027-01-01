@@ -388,7 +388,7 @@ class Engine:
 
         def gen(stream: list[int], n: int, *_allowed) -> list[int]:
             live[0] = stream
-            out = self._batcher(model).generate(torch.tensor([stream[-(cfg.max_seq - n - 1):]], dtype=torch.long), n, temperature=temperature, top_p=top_p, stop_id=stops, seed=seed, allowed=allowed)
+            out = self._batcher(model).generate(torch.tensor([keep_ends(stream, cfg.max_seq - n - 1)], dtype=torch.long), n, temperature=temperature, top_p=top_p, stop_id=stops, seed=seed, allowed=allowed)
             new = [int(t) for t in out.reshape(-1).tolist()]
             written[0] += len(new)
             return new
@@ -424,10 +424,10 @@ class Engine:
             try:
                 steps, stream = agent_mod.run_agent(cfg, gen, tok.decode, tok.encode, prompt, execute,
                                                lambda kind, body: body.split()[:1] == ["delegate"] or (kind == "tool" and body.split()[0] in offered | mine | files),
-                                               max_steps=4, max_new=max_new, loaded=set(groups))
+                                               max_steps=8, max_new=max_new, loaded=set(groups))
             except _Handed as call:
                 _collect(rt.ws.root, before, made) if home else None
-                return "", written[0], [call.name], {"call": {"name": call.name, "args": call.arguments}, "stream": list(live[0])[-MAX_STATE:]}
+                return "", written[0], [call.name], {"call": {"name": call.name, "args": call.arguments}, "stream": keep_ends(list(live[0]), MAX_STATE)}
             if home:
                 _collect(rt.ws.root, before, made)
             found = make_media.segment(cfg, stream[len(prompt):]) if kinds else None           # what it drew, said or moved, as a file
@@ -690,6 +690,14 @@ class Engine:
 
 
 ENGINE = Engine()
+
+
+def keep_ends(ids: list[int], limit: int) -> list[int]:
+    """A long task keeps its beginning (the request) and its latest part; only the middle is let go."""
+    if len(ids) <= limit:
+        return ids
+    head = min(1024, limit // 3)
+    return ids[:head] + ids[-(limit - head):]
 
 
 def dated(text: str, day=None) -> str:

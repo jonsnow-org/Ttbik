@@ -16,7 +16,9 @@ COLOURS = {"red": ((220, 20, 20), ("أحمر", "حمراء", "red")), "blue": ((
 
 
 def passed(result: dict | None, need: float = NEED) -> bool:
-    return bool(result) and result.get("total", 0) > 0 and result.get("passed", 0) >= need * result["total"]
+    if not result or result.get("total", 0) <= 0 or result.get("passed", 0) < need * result["total"]:
+        return False
+    return result.get("outside", 0) * 2 >= result.get("outside_total", 0)
 
 
 def colour_picture(rgb: tuple[int, int, int]) -> str:

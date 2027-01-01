@@ -70,7 +70,7 @@ export async function sham1AgentRun(opts: {
     }
     opts.onStep?.({ type: "think" });
     const move = await opts.move({ user, steps, offered: opts.offered, session: opts.session }, Math.min(left, 200000));
-    if (move?.type === "did" && steps.length < 12) {
+    if (move?.type === "did" && steps.length < 24) {
       if (move.file) {
         const sent = opts.sendFile ? await opts.sendFile(move.file.name, Buffer.from(move.file.b64, "base64")).then(() => true, () => false) : false;
         if (!sent) move.result = "error: the file could not be delivered to this chat";
@@ -78,7 +78,7 @@ export async function sham1AgentRun(opts: {
       steps.push({ name: move.name, arguments: move.arguments, result: String(move.result).slice(0, RESULT_MAX) });
       continue;
     }
-    if (move?.type === "handoff" && steps.length < 12) {
+    if (move?.type === "handoff" && steps.length < 24) {
       const h = move.result?.ok === false ? null : cleanHandoff(move.arguments);
       if (h) {
         opts.onHandoff?.(h);
