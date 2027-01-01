@@ -8,6 +8,8 @@ import { toWesternDigits } from "@/lib/numberInput";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import { MAIN_TABS, sectionScreen } from "@/lib/botApp/jobsNav";
+import { isBusinessRemoteCategory } from "@/lib/businessServices";
+import { trackEvent } from "@/lib/trackEvent";
 import { AppFrame, AppProvider, Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, getTg, inputCls, inputStyle, money, useApp, type Screen } from "./ui";
 import { StoreScreen, ProductScreen, WantedScreen, ListingForm, WantedForm, ShopsScreen, ShopScreen, MyShopScreen, OrdersScreen } from "./JobsStore";
 import { WorkScreen, JobScreen, ProScreen, TendersScreen, TenderBidsScreen, TenderBidScreen } from "./JobsWork";
@@ -366,6 +368,9 @@ export function ProfileForm({ first }: { first?: boolean }) {
     setBusy(false);
     if (!r.ok) { setErr(r.error || ""); toast(r.error || "", "err"); return; }
     setDirty(false);
+    if (f.roleType === "PROFESSIONAL" && isBusinessRemoteCategory(f.professionalCategory)) {
+      trackEvent("business_service_provider_profile_saved");
+    }
     toast("✅ تم حفظ ملفك الشخصي.");
     await reload();
     if (!first) back();
