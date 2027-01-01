@@ -19,6 +19,12 @@ export default async function ChannelsExchange({ searchParams }: { searchParams:
   const [listings, params, showcase] = await Promise.all([publicListings().catch(() => []), searchParams, exchangeShowcase("ar").catch(() => null)]);
   const rawChannel = typeof params.channel === "string" ? params.channel : "";
   const initialChannel = normalizeChannel(rawChannel) || "";
+  const initialAdText = typeof params.adText === "string" ? params.adText.slice(0, 1500) : "";
+  let initialTargetUrl = "";
+  try {
+    const candidate = new URL(typeof params.targetUrl === "string" ? params.targetUrl : "");
+    if (candidate.protocol === "https:" && candidate.hostname === "literium.ai.studio") initialTargetUrl = candidate.toString();
+  } catch { /* ignore invalid or untrusted prefill URLs */ }
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-2xl font-extrabold">📣 بورصة القنوات</h1>
@@ -39,7 +45,7 @@ export default async function ChannelsExchange({ searchParams }: { searchParams:
                   <p className="text-xs text-slate-500">مشتركون {fmt(l.subscribers)} · مشاهدات المنشور {fmt(l.medianViews)} · وصول {l.reachPct ?? "—"}% ({GRADE_LABEL[l.grade as Grade] || "—"}) · <a className="underline" href={`/channel-audit/${l.username}`}>التقرير</a></p>
                 </div>
               </div>
-              <OrderForm listing={{ ...l, gradeLabel: GRADE_LABEL[l.grade as Grade] || "" }} />
+              <OrderForm listing={{ ...l, gradeLabel: GRADE_LABEL[l.grade as Grade] || "" }} initialAdText={initialAdText} initialTargetUrl={initialTargetUrl} />
             </div>
           ))}
         </div>
