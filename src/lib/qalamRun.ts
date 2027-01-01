@@ -69,7 +69,8 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
   let confirm: { id: string; text: string } | undefined;
   const asked = r.ok ? (r as { confirm?: { name: string; args: Record<string, unknown> } }).confirm : undefined;
   if (asked) {
-    const call = { id: `q_${Date.now()}`, type: "function" as const, function: { name: asked.name, arguments: JSON.stringify(asked.args) } };
+    const call = { id: `q_${Date.now()}`, type: "function" as const, function: { name: asked.name, arguments: JSON.stringify(asked.args) },
+      qalam: { text: a.text.slice(0, 4000), stream: (r as { stream?: number[] }).stream || [] } };          // where the task goes on from after the tap
     const { shamSavePending, shamConfirmText } = await import("@/lib/shamExec");
     confirm = { id: await shamSavePending(a.chatId, call as never, sdb(db) as never), text: shamConfirmText(call as never, "قلم") };
   }
@@ -110,9 +111,34 @@ export async function qalamSendAnswer(bot: { api: unknown }, chatId: number, r: 
   if (r.confirm) {
     const { InlineKeyboard } = await import("grammy");
     const api = bot.api as { sendMessage(c: number, t: string, o: unknown): Promise<unknown> };
-    await api.sendMessage(chatId, r.confirm.text, { reply_markup: new InlineKeyboard().text("✅ نفّذ", `shamok|${r.confirm.id}`).text("❌ ألغِ", `shamno|${r.confirm.id}`) });
+    await api.sendMessage(chatId, r.confirm.text, { reply_markup: new InlineKeyboard().text("✅ نفّذ", `qlmok|${r.confirm.id}`).text("❌ ألغِ", `qlmno|${r.confirm.id}`) });
   } else await send(r.text);
   await qalamSendFiles(bot, chatId, r.files);
+}
+
+/** The tap on a write Qalam asked about: run it once (only for the chat that was asked), then Qalam goes on from its result; it may ask again. */
+export async function qalamHandleApproval(bot: { api: unknown }, a: { chatId: number; kind: string; id: string; db?: Db }, edit: (text: string) => Promise<unknown>): Promise<void> {
+  const E = await import("@/lib/shamExec");
+  const call = (await E.shamTakePending(a.chatId, a.id, sdb(a.db) as never)) as unknown as { function: { name: string; arguments: string }; qalam?: { text: string; stream: number[] } } | null;
+  if (!call?.qalam) { await edit("انتهت صلاحية هذا الطلب."); return; }
+  if (a.kind !== "qlmok") { await edit("❌ ألغيتَ هذا الإجراء."); return; }
+  const ctx = await E.qalamToolContext(a.chatId, undefined, sdb(a.db) as never);
+  const out = await E.shamRunTool(call as never, ctx, true);
+  const ok = !/^\s*error/i.test(out);
+  await edit(`${ok ? "✅" : "⚠️"} ${out.slice(0, 1500)}`);
+  if (!call.qalam.stream.length) return;
+  const next = await qalamWithHands(call.qalam.text, { user: String(a.chatId), resume: { stream: call.qalam.stream, result: out.slice(0, 4000), ok } }, {
+    needsOk: (name, args) => E.shamNeedsOk({ id: "q", type: "function", function: { name, arguments: JSON.stringify(args) } } as never),
+    exec: async (name, args) => E.shamRunTool({ id: `q_${Date.now()}`, type: "function", function: { name, arguments: JSON.stringify(args) } } as never, ctx),
+  });
+  if (!next.ok) return;
+  let confirm: { id: string; text: string } | undefined;
+  if (next.confirm) {
+    const again = { id: `q_${Date.now()}`, type: "function" as const, function: { name: next.confirm.name, arguments: JSON.stringify(next.confirm.args) }, qalam: { text: call.qalam.text, stream: next.stream || [] } };
+    confirm = { id: await E.shamSavePending(a.chatId, again as never, sdb(a.db) as never), text: E.shamConfirmText(again as never, "قلم") };
+  }
+  const api = bot.api as { sendMessage(c: number, t: string): Promise<unknown> };
+  await qalamSendAnswer(bot, a.chatId, { text: next.reply.trim() || "(قلم لم يُخرج كلمات)", ok: true, step: next.step, totalMs: next.totalMs, files: next.files, confirm }, (t) => api.sendMessage(a.chatId, t));
 }
 
 /** Opens the run row for one Qalam message (Mini App and Telegram alike) and tags it with Qalam's open chat so the chat page can stream it. */
