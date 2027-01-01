@@ -689,7 +689,7 @@ async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: floa
 
 
 # ---------------------------------------------------------------- quantitative overlay and trailing stops
-CLOSED_BAR_STRATEGIES = ("deepdip", "trend", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "indicators", *risk.EXPANSION_METHODS)     # size these on closed bars only
+CLOSED_BAR_STRATEGIES = ("deepdip", "trend", "momentum4h", "breakout4h", "breakout_alt", "breakout_fast", "volume4h", "momentum_x", "trend_x", "lottery", "indicators", *risk.EXPANSION_METHODS)     # size these on closed bars only
 
 
 async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
@@ -2783,6 +2783,7 @@ def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, dec
                     len(local_sigs.get("copy", [])),
                     len(local_sigs.get("grid", [])),
                     breakout_signals=len(local_sigs.get("breakout4h", [])),
+                    breakout_fast_signals=len(local_sigs.get("breakout_fast", [])),
                     deepdip_signals=len(local_sigs.get("deepdip", [])),
                     wgrid_signals=len(local_sigs.get("wgrid", [])),
                     volume_signals=len(local_sigs.get("volume4h", [])),
@@ -2918,6 +2919,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         pro_probation=pro_probation,
         indicator_signals=len(sigs.get("indicators", [])),
         breakout_signals=len(sigs.get("breakout4h", [])),
+        breakout_fast_signals=len(sigs.get("breakout_fast", [])),
         volume_signals=len(sigs.get("volume4h", [])),
         breakout_alt_signals=len(sigs.get("breakout_alt", [])),
         momentum_x_signals=len(sigs.get("momentum_x", [])),

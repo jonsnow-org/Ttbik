@@ -9,7 +9,7 @@ KILL_DRAWDOWN_PCT = 0.15
 MAX_LEVERAGE = 3
 MAX_OPEN_POSITIONS = 12     # a count guard only: money at risk is bounded by MAX_PORTFOLIO_RISK_PCT whatever the count
 # Two loss controls, both better on 2023-2024 AND 2025-2026 across all signal methods together (RESEARCH.md)
-SIGNAL_METHODS = ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x",
+SIGNAL_METHODS = ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "breakout_fast", "volume4h", "momentum_x", "trend_x",
                   "trend_x_wide", "momentum4h_wide", "breakout1h")
 # Wider Auto book (RESEARCH.md 2026-12-30). Only counts change; every money-at-risk cap below is untouched.
 EXPANSION_METHODS = ("momentum4h_wide", "breakout1h", "trend_x_wide")   # Auto only, in this order, after the original methods
@@ -32,6 +32,7 @@ AUTO_FIXED_RISK = {
     "trend_x_wide": 0.0015,
     "momentum4h_wide": 0.0012,
     "breakout1h": 0.0015,
+    "breakout_fast": 0.0015,
 }
 AUTO_FIXED_MIN_CONTRACT_RISK = 0.0075   # the smallest exchange order may risk up to this share of the account
 MAX_SAME_SIDE_POSITIONS = 10  # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet
@@ -60,7 +61,7 @@ MAX_GROSS_EXPOSURE_MULTIPLE = 3.0
 COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT = 0.0075  # small Auto accounts: a copy min-contract may risk up to 0.75% of the whole account
 # Small Auto accounts: a sleeve of 5-10% of the amount can never afford the exchange's smallest order from its own budget,
 # so that one smallest order may risk up to this share of the WHOLE account (all other caps still apply).
-MIN_CONTRACT_ACCOUNT_RISK_PCT = {"copy": COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, "momentum4h": 0.005, "indicators": 0.005, "breakout4h": 0.0075, "volume4h": 0.005, "momentum_x": 0.005, "trend_x": 0.005, "breakout_alt": 0.005, "deepdip": 0.005, "trend": 0.0075, "lottery": 0.005}
+MIN_CONTRACT_ACCOUNT_RISK_PCT = {"copy": COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, "momentum4h": 0.005, "indicators": 0.005, "breakout4h": 0.0075, "volume4h": 0.005, "momentum_x": 0.005, "trend_x": 0.005, "breakout_alt": 0.005, "breakout_fast": 0.005, "deepdip": 0.005, "trend": 0.0075, "lottery": 0.005}
 MAX_GRID_LOSS_PCT = 0.03  # legacy hard ceiling; the live grid engine now uses a stricter sleeve/portfolio budget
 
 from strategies import ALL_INSTRUMENTS  # noqa: E402
@@ -161,7 +162,7 @@ DEFAULT_LOCK = (1.0, 1.0)
 # Shorts of the tested signal methods lock profit late: break-even plus costs at +2R, then 2.5R behind (RESEARCH.md
 # 2026-12-31). Longs keep running to their own exit: locking them cut 2023-24 badly.
 SHORT_LOCK = (2.0, 2.5)
-for _sid in ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x",
+for _sid in ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "breakout_fast", "volume4h", "momentum_x", "trend_x",
              "indicators", "trend_x_wide", "momentum4h_wide", "breakout1h"):
     LOCK_RULES[_sid] = {"short": SHORT_LOCK}
 

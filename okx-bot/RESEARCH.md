@@ -783,3 +783,44 @@ Joint $70 portfolio results (all 11 signal methods active):
 Owner direction: no registered method that is already built should remain outside Auto solely because of the research-promotion gate. The 4H momentum method is included whenever its shipped signal is present; the governor still records historical and forward evidence but no longer acts as a silent availability switch. All three Auto modes share this path. Patient is available in every known BTC regime (10% sleeve in bullish/range states and 7.5% otherwise); the spot-grid sleeve remains in Auto in every regime but its own entry function still requires BTC above the daily EMA100. Native short-grid and weekend-grid entries retain their instrument/session-specific conditions.
 
 The dedicated resmom sleeve is processed first so its 1.2% risk budget is not starved by other perps; the engine then reloads open positions and allocates the remaining shared risk to the rest of Auto. The Auto entry scheduler counts only unseen signal bars and visits methods with fewer fresh signals before methods with many signals, using the existing decision order to break ties. This gives rare methods such as DeepDip and the expanded sleeves a chance to use shared position and stop-risk capacity before a high-frequency method consumes it. The existing Auto risk multiplier is set to 0.8, with the shared 3% portfolio stop-risk cap, 5% daily loss cap, 15% peak-drawdown kill switch, 3x leverage ceiling, and 3x gross-exposure ceiling unchanged. These changes are deployment hypotheses; their incremental return contribution must be measured by the full research run and live forward results, not assumed from the earlier configuration. All three Auto submodes expose the same built-in method set; Auto1x holds perpetual and contract-grid leverage at 1x.
+
+## 2027-01-01: fast 4H breakout sleeve (`breakout_fast`) and paper-demo check
+
+Added as a new Auto/manual signal method so the book has more chances and stays active without loosening
+any money or position limit. Rule: `strategies/breakout_fast.py`, a close above the previous 20-bar (4H)
+high, price above EMA200, BTC daily EMA100 direction filter, long only, initial stop 2.5xATR(14), exit on
+a close 4xATR(14) below the best close since entry. Auto sizes it by the existing fixed-risk table
+(0.15% of the account per trade), 4 own slots; portfolio stop risk (3%), daily loss cap (5%), 15% kill
+switch, 3x leverage and 3x gross-exposure caps are unchanged.
+
+Evidence on public OKX 4H candles, 2022-2026, the repository simulator (next-bar-open fills, stop-first,
+0.07% per side fee+slippage = 0.14% round trip, 0.01% per 8h funding always charged, BTC daily regime
+gate with direction filter). Two instrument sets: the five liquid coins the parameters were chosen on
+(BTC, ETH, SOL, XRP, DOGE) and five other liquid coins not used for the choice (BNB, LINK, ADA, AVAX,
+LTC; BNB starts 2022-12). "Full" is one continuous replay; yearly rows start fresh each January.
+
+| Rule / set | Trades | Win % | PF | Return % | Max DD % |
+|---|---:|---:|---:|---:|---:|
+| `breakout_fast` N20 S2.5 T4 — core 5 | 280 | 32.5 | 1.78 | 69.1 | 11.7 |
+| `breakout_fast` N20 S2.5 T4 — other 5 | 276 | 31.2 | 1.82 | 72.3 | 18.1 |
+| `breakout_fast` core, doubled costs | 280 | 31.8 | 1.71 | 62.4 | 12.0 |
+| Existing `breakout4h` N55 S3 T6 — core 5 | 167 | 35.3 | 3.01 | 102.3 | 13.0 |
+| Existing `breakout4h` — other 5 | 166 | 27.7 | 1.83 | 46.0 | 13.0 |
+
+Yearly `breakout_fast` (core 5): 2022 7 trades PF 0.41 / -1.2% (most of 2022 had BTC below its EMA100, so
+the long-only filter kept it out), 2023 84 trades PF 1.80 / +20.4%, 2024 82 / 2.33 / +35.9%, 2025 70 /
+1.43 / +9.0%, 2026 37 / 1.38 / +5.1%. Other 5 coins: 2023 79 / 2.29, 2024 92 / 1.72, 2025 64 / 1.45,
+2026 36 / 2.02. The shorter window adds trades against `breakout4h` (same five coins, longer 55-bar rule)
+and is correlated with it; only one per coin can be open at a time. Limits: current listed coins only
+(survivor bias), variants were compared on the same data, 2022 has very few trades, and this is a
+standalone replay, not a full live-parity Auto replay. Past results are not a promise.
+
+Earlier 4H pullback / MACD / RSI-cross candidates tested on the same data did not pass both halves
+(PF 0.27-0.99 in 2025-2026) and were not added.
+
+Paper/demo check: the repository tests drive paper entries with `DEMO_ENABLED=true`; the default stays
+`false` in `config.py` (demo mode is not offered to live users). A local paper tick against public OKX
+data on 2027-01-01 01:57 UTC, with `DEMO_ENABLED=true` only in that process and one paper Auto user
+(100 USDT, OKX), processed 1 user: 183 strategy checks, 0 errors, 0 fresh price signals at that minute,
+and the Patient sleeve bought one paper BTC lot (5 USDT at 49205.4, paper target 51173.7). No OKX order
+was sent. No file was changed for the test, so the default remains `false`.

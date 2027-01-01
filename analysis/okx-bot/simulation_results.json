@@ -1,0 +1,57 @@
+{
+  "warning": "SYNTHETIC DATA ONLY - locally generated random price paths, not OKX history. No financial decision may be based on these numbers.",
+  "strategy": "trend (TrendDonchian, daily Donchian 55/20 on BTC/ETH/SOL)",
+  "engine": "okx-bot/backtest/sim.py (next-open fills, intrabar stop first, tax of fees+funding)",
+  "runs": [
+    {
+      "label": "bot_cost_0.14pct_round_trip",
+      "allocation_usdt": 1000.0,
+      "synthetic_seed": 20270101,
+      "bars_per_asset": 1800,
+      "assets": [
+        "BTC-USDT-SWAP",
+        "ETH-USDT-SWAP",
+        "SOL-USDT-SWAP"
+      ],
+      "trades": 53,
+      "win_rate": 0.547,
+      "profit_factor": 5.48,
+      "return_pct_net_of_costs": 109.7,
+      "max_drawdown_pct": 6.6,
+      "largest_loss_usdt": -16.1727,
+      "max_consecutive_losses": 5,
+      "net_pnl_usdt_after_costs": 1097.0729,
+      "gross_pnl_before_costs_usdt": 1269.2777,
+      "costs_and_funding_usdt": 172.2047,
+      "cost_drag_usdt": 172.2047,
+      "longs": 15,
+      "shorts": 38,
+      "fee_per_side": 0.0007
+    },
+    {
+      "label": "zero_fee_reference",
+      "allocation_usdt": 1000.0,
+      "synthetic_seed": 20270101,
+      "bars_per_asset": 1800,
+      "assets": [
+        "BTC-USDT-SWAP",
+        "ETH-USDT-SWAP",
+        "SOL-USDT-SWAP"
+      ],
+      "trades": 52,
+      "win_rate": 0.558,
+      "profit_factor": 5.66,
+      "return_pct_net_of_costs": 113.2,
+      "max_drawdown_pct": 6.6,
+      "largest_loss_usdt": -16.1916,
+      "max_consecutive_losses": 5,
+      "net_pnl_usdt_after_costs": 1131.5675,
+      "gross_pnl_before_costs_usdt": 1293.1672,
+      "costs_and_funding_usdt": 161.5996,
+      "cost_drag_usdt": 161.5996,
+      "longs": 15,
+      "shorts": 37,
+      "fee_per_side": 0.0
+    }
+  ]
+}
