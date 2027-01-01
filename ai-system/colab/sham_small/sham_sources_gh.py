@@ -43,7 +43,7 @@ import xml.etree.ElementTree as ET
 from sham_spider import MAX_MEDIA_BYTES, PACER, Item, SourceState, clean, get_json, http_get, new_url
 
 PACER.gaps.update({"export.arxiv.org": 3.2, "archive.org": 0.6, "api.stackexchange.com": 1.5, "api.github.com": 2.1,
-                   "raw.githubusercontent.com": 0.2, "www.gutenberg.org": 1.0, "api.crossref.org": 1.0,
+                   "raw.githubusercontent.com": 0.2, "www.gutenberg.org": 1.0, "api.crossref.org": 3.0,
                    "www.ebi.ac.uk": 0.6, "hacker-news.firebaseio.com": 0.05, "www.loc.gov": 3.0, "tile.loc.gov": 0.5,
                    "openaccess-api.clevelandart.org": 0.5, "librivox.org": 1.0, "openaccess-cdn.clevelandart.org": 0.3})
 LICENSES = ["mit", "apache-2.0", "bsd-3-clause", "bsd-2-clause", "mpl-2.0", "unlicense", "cc0-1.0", "isc"]
@@ -159,10 +159,16 @@ EPMC_TERMS = ["protein", "cancer", "ecology", "neuroscience", "virus", "genome",
               "malaria", "vaccine", "epidemiology", "cardiology", "pediatrics", "oncology", "biodiversity", "soil", "marine"]
 
 
+_EPMC_NEXT: dict[str, str] = {}          # Europe PMC has no page numbers: it hands a cursor to the next page (with «page» it gave the same first page, then nothing new)
+
+
 def src_europepmc(rng):
+    term = rng.choice(EPMC_TERMS)
     j = get_json("https://www.ebi.ac.uk/europepmc/webservices/rest/search",
-                 {"query": f"({rng.choice(EPMC_TERMS)}) AND OPEN_ACCESS:y AND HAS_ABSTRACT:y", "format": "json",
-                  "pageSize": 25, "resultType": "core", "page": rng.randint(1, 300)}, timeout=40)
+                 {"query": f"({term}) AND OPEN_ACCESS:y AND HAS_ABSTRACT:y", "format": "json",
+                  "pageSize": 25, "resultType": "core", "cursorMark": _EPMC_NEXT.get(term, "*")}, timeout=40)
+    if (j or {}).get("nextCursorMark"):
+        _EPMC_NEXT[term] = j["nextCursorMark"]
     out = []
     for r in ((j or {}).get("resultList", {}) or {}).get("result", []):
         ab = clean(r.get("abstractText", ""))
@@ -216,7 +222,7 @@ def src_stackexchange(rng):
         return []
     site = rng.choice(SE_SITES)
     q = get_json("https://api.stackexchange.com/2.3/questions",
-                 {"site": site, "pagesize": 25, "page": rng.randint(1, 60), "order": "desc", "sort": "votes",
+                 {"site": site, "pagesize": 25, "page": rng.randint(1, 25), "order": "desc", "sort": "votes",
                   "filter": "withbody"}, timeout=40) or {}
     if q.get("quota_remaining", 99) < 5:
         _SE["rest"] = time.time() + 3600
