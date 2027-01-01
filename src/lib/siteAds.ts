@@ -15,11 +15,11 @@ export function planFor(days: number) {
 }
 
 type SiteAdConversion =
-  | "banner_order_created"
-  | "banner_payment_started"
-  | "banner_payment_instructions_shown"
-  | "banner_payment_confirmed"
-  | "banner_ad_activated";
+  | "site_ad_order_created"
+  | "site_ad_payment_started"
+  | "site_ad_payment_instructions_shown"
+  | "site_ad_payment_confirmed"
+  | "site_ad_activated";
 
 /**
  * Server-confirmed site-banner funnel event.
@@ -186,7 +186,7 @@ export async function activateAd(code: string) {
     data: { adStatus: "ACTIVE", startsAt: start, endsAt: end },
   });
   const activated = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
-  if (moved.count === 1) await recordSiteAdConversion("banner_ad_activated");
+  if (moved.count === 1) await recordSiteAdConversion("site_ad_activated");
   return activated;
 }
 
@@ -269,7 +269,7 @@ export async function markSiteAdPaid(code: string, via: string, proof?: string |
   });
   await creditBanner(code).catch(() => null);
   if (moved.count === 1) await logPayment("banner", code, ad.totalPrice, viaOf(via), proof ?? null);
-  if (moved.count === 1) await recordSiteAdConversion("banner_payment_confirmed");
+  if (moved.count === 1) await recordSiteAdConversion("site_ad_payment_confirmed");
   if (moved.count === 1) {
     // the owner's order 2026-12-15: nothing waits for a person. Review by rules first; only when automation is switched off (or the review could not run) does the old approve/reject message go out.
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
@@ -304,7 +304,7 @@ export async function checkSiteAdUsdt(code: string): Promise<{ paid: boolean }> 
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { adStatus: "PENDING_APPROVAL" } }).catch(() => null);
     await creditBanner(code).catch(() => null);
     await logPayment("banner", code, ad.totalPrice, "usdt_chain", hash);
-    await recordSiteAdConversion("banner_payment_confirmed");
+    await recordSiteAdConversion("site_ad_payment_confirmed");
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
     const auto = await autoReviewSiteAd(code).catch(() => "manual" as const);
     if (auto === "manual" || auto === "skipped") await notifyAdmin(`💵 دُفع إعلان ${code} تلقائياً بـ USDT TRC20 (${hash.slice(0, 16)})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);
