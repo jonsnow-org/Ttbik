@@ -265,6 +265,16 @@ def add_media(tok, cfg, domains: dict, step: int) -> None:
     except Exception as exc:  # noqa: BLE001
         say(f"hearing and speech: skipped ({type(exc).__name__}: {str(exc)[:160]})")
     try:
+        eye, why = vision_data.pinned_codec(STATE, source("QALAM_CODEC_DIR"))
+        if eye is None:
+            say(f"picture shapes: off ({why})")
+        else:
+            captions = vision_data.caption_slice(random.Random(step + 1))
+            rows = media_rows.shaped_rows(cfg, tok.encode, eye, captions, media_rows.large_pictures(captions, 160, step), SEQ)
+            _join(cfg, domains, "shapes", rows["train"], rows["held"])
+    except Exception as exc:  # noqa: BLE001
+        say(f"picture shapes: skipped ({type(exc).__name__}: {str(exc)[:160]})")
+    try:
         eye, why_eye = vision_data.pinned_codec(STATE, source("QALAM_CODEC_DIR"))
         mover, why = media_rows.pinned_motion(STATE, source("QALAM_MOTION_CODEC_DIR"))
         if eye is None or mover is None:
@@ -563,7 +573,7 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     after = {d: mean_loss(trained, domains[d]["held"]) for d in before}
     if "vision" in domains:
         say(f"vision held-out loss {mean_loss(live, domains['vision']['held']):.3f} -> {mean_loss(trained, domains['vision']['held']):.3f}")
-    for name in ("draw", "hearing", "speech", "motion"):              # reported beside the gate: they are new paths, their first rounds must not refuse the others
+    for name in ("draw", "shapes", "hearing", "speech", "motion"):              # reported beside the gate: they are new paths, their first rounds must not refuse the others
         if name in domains:
             say(f"{name} held-out loss {mean_loss(live, domains[name]['held']):.3f} -> {mean_loss(trained, domains[name]['held']):.3f}")
     worse = grown(before, after)

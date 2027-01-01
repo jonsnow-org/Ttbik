@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -87,6 +88,15 @@ def _collect(root: Path, before: dict, made: list | None) -> None:
     new = [p for p in _listed(root) if before.get(str(p)) != p.stat().st_mtime_ns and p.stat().st_size <= FILE_MAX]
     for p in sorted(new, key=lambda p: p.stat().st_mtime_ns, reverse=True)[:FILES_MAX]:
         made.append({"name": p.name, "b64": base64.b64encode(p.read_bytes()).decode()})
+
+
+VIDEO_MAX_S, VIDEO_PASSES = 20.0, 40
+
+
+def _seconds(request: str) -> float:
+    """The length the person named («6 ثوانٍ», "10 seconds"); 0 = whatever the model writes in one pass."""
+    found = re.search(r"([0-9\u0660-\u0669]{1,3})\s*(?:ثانية|ثواني|ثوان|ث\b|seconds?|secs?\b)", request, re.I)
+    return float(found.group(1)) if found else 0.0
 
 
 class _Handed(Exception):
@@ -226,6 +236,33 @@ class Engine:
             self.codecs[name] = codec.eval()
         return self.codecs[name]
 
+    def _video(self, model, tok, ids: list[int], first, seconds: float, gen_allowed) -> tuple[str, bytes] | None:
+        """The clip the model wrote, and - when a longer one was asked for - the rest written from its own last frame, one pass at a time (bounded)."""
+        import torch  # noqa: PLC0415
+
+        from qalam import make_media  # noqa: PLC0415
+        from qalam.media import image_layout  # noqa: PLC0415
+        cfg = model.cfg
+        sp = cfg.special_id
+        try:
+            with torch.no_grad():
+                frames = make_media.moved(cfg, ids, self.codec, self.codec("image").decode(first.unsqueeze(0))[0])
+                want = int(min(seconds, VIDEO_MAX_S) * make_media.FPS)
+                for _ in range(VIDEO_PASSES):
+                    if len(frames) > want:
+                        break
+                    seen = self.codec("image").encode(frames[-1].unsqueeze(0))[0]
+                    more = model.generate(torch.tensor([[sp("USER")] + image_layout(cfg, seen).ids.tolist() + tok.encode("حرّك هذه الصورة.") + [sp("ASSISTANT")]]), 420,
+                                          temperature=0.6, allowed=gen_allowed, stop_id={sp("EOS")}).reshape(-1).tolist()
+                    found = make_media.segment(cfg, more)
+                    if not found or found[0] != "video":
+                        break
+                    frames += make_media.moved(cfg, found[1], self.codec, frames[-1])[1:]
+        except (ValueError, IndexError, RuntimeError):
+            return None
+        video = make_media.mp4(frames)
+        return ("qalam.mp4", video) if video else None
+
     def see(self, cfg, image_b64: str, examining: bool = False) -> list[int]:
         """A user's picture as Qalam's own picture codes, laid out as its vision training shows them (short side 176, centre 128x128, the pinned codec).
         Off until its own exam of these weights passes (or QALAM_VISION=1): an untrained eye would only invent what it sees."""
@@ -349,7 +386,10 @@ class Engine:
                 if found[0] == "video" and asked and asked[0] == "image":
                     from qalam.media import parse_image  # noqa: PLC0415
                     first = parse_image(cfg, torch.tensor(asked[1]))
-                out = make_media.render(cfg, found[0], found[1], self.codec, first)
+                if found[0] == "video" and first is not None:
+                    out = self._video(model, tok, found[1], first, _seconds(tok.decode([t for t in prompt if t < cfg.text_vocab])), gen_allowed=allowed)
+                else:
+                    out = make_media.render(cfg, found[0], found[1], self.codec, first)
                 if out:
                     made.append({"name": out[0], "b64": base64.b64encode(out[1]).decode()})
         answers = [s.text for s in steps if s.kind == "answer"]

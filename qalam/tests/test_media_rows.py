@@ -27,13 +27,25 @@ def test_a_description_is_asked_and_the_picture_is_answered():
     assert learned == picture + [sp("EOS")] and bytes(t for t in ids if t < 256).decode().endswith("a cat")
 
 
-def test_motion_rows_answer_with_the_movement():
+class _Grid:
+    def encode(self, x):
+        return torch.zeros(len(x), x.shape[-2] // 16, x.shape[-1] // 16, dtype=torch.long)
+
+
+def test_motion_rows_keep_the_frames_shape_and_carry_several_steps():
     cfg = small_config()
-    eye = type("E", (), {"encode": lambda self, x: torch.zeros(len(x), 8, 8, dtype=torch.long)})()
-    mover = type("M", (), {"encode": lambda self, x: torch.zeros(len(x), 8, 8, dtype=torch.long)})()
-    rows = media_rows.motion_rows(cfg, _encode, eye, mover, [("film", torch.zeros(4, 3, 128, 160, dtype=torch.uint8))], 512)
+    rows = media_rows.motion_rows(cfg, _encode, _Grid(), _Grid(), [("film", torch.zeros(13, 3, 128, 160, dtype=torch.uint8))], 512)
     (ids, mask), = rows["train"] + rows["held"]
-    assert cfg.special_id("MOT_BEGIN") in [t for t, m in zip(ids, mask) if m] and len(ids) <= 512
+    learned = [t for t, m in zip(ids, mask) if m]
+    assert learned[0] == cfg.special_id("MOT_BEGIN") and learned.count(cfg.special_id("FRAME_END")) >= 2 and len(ids) <= 512
+
+
+def test_pictures_are_asked_in_several_shapes():
+    cfg = small_config()
+    images = [({"id": str(i)}, torch.zeros(3, 256, 320, dtype=torch.uint8)) for i in range(4)]
+    rows = media_rows.shaped_rows(cfg, _encode, _Grid(), {str(i): "a cat" for i in range(4)}, images, 512)
+    sizes = sorted(sum(m for m in mask) for _ids, mask in rows["train"] + rows["held"])
+    assert len(sizes) == 4 and len(set(sizes)) >= 3
 
 
 def test_recordings_come_with_their_words():
