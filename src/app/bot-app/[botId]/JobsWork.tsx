@@ -182,7 +182,6 @@ export function JobScreen({ id }: { id: string }) {
   const { api, open, toast, confirm } = useApp();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  const intakeHint = f.kind === "SERVICE" ? businessServiceIntakeHint(f.category) : null;
   const [closing, setClosing] = useState(false);
   useEffect(() => { void api("job_get", { id }).then((r: any) => (r.ok ? setD(r.job) : setErr(r.error || ""))); }, [api, id]);
   const closeJob = async () => {
@@ -277,6 +276,7 @@ function TenderForm({ onDone }: { onDone: () => void }) {
   const [other, setOther] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const intakeHint = f.kind === "SERVICE" ? businessServiceIntakeHint(f.category) : null;
   const set = (k: string, v: any) => { setF((x: any) => ({ ...x, [k]: v })); setDirty(true); };
   const save = async () => {
     setBusy(true); setErr(null);
