@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       ops:
-        description: "comma-separated ops (empty = all)"
+        description: "comma-separated ops (empty = all; computer_smoke = use the model's computer and browser once)"
         default: ""
       model:
         description: "which model's screens: sham, qalam or sham_v2 (empty = sham_v2)"

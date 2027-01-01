@@ -67,6 +67,25 @@ export async function GET(req: NextRequest) {
       } });
     } catch (e) { out.push({ op: "shampro_ready", ok: false, s: 0, error: String((e as Error)?.message || e).slice(0, 200) }); }
   }
+  if (only.includes("computer_smoke") && model !== "sham_v2") {
+    // Each model's OWN computer and browser, used for real in a throw-away session «probe» (owner 2027-01-01: nothing missing when the agents open). Only short shapes back.
+    const session = `probe:${model}`;
+    const step = async (name: string, run: () => Promise<unknown>) => {
+      const t0 = Date.now();
+      try {
+        const r = await run();
+        const text = typeof r === "string" ? r : JSON.stringify(r) || "";
+        out.push({ op: name, ok: !/^\s*error|"ok":false/i.test(text), s: Math.round((Date.now() - t0) / 100) / 10, said: text.replace(/[A-Za-z0-9_-]{32,}/g, "…").slice(0, 500) });
+      } catch (e) { out.push({ op: name, ok: false, s: Math.round((Date.now() - t0) / 100) / 10, error: String((e as Error)?.message || e).slice(0, 200) }); }
+    };
+    const { boxDo, boxRaw } = await import("@/lib/computerBox");
+    const { browserDo } = await import("@/lib/browserComputer");
+    const { desktopDo } = await import("@/lib/desktopComputer");
+    if (model === "qalam") await step("computer_run", () => boxDo(model, session, { action: "run", command: "echo ok; python3 -V; git --version; node -v; ffmpeg -version | head -1" }));
+    else await step("computer_env", () => boxRaw(model, session, { action: "env" }));       // Sham 1's computer is inside its host: looked at, not driven, from here
+    await step("browser_open", () => browserDo(model, session, { action: "open", url: "https://example.com" } as never));
+    await step("desktop_status", () => desktopDo(model, session, { action: "status" } as never));
+  }
   for (const [op, body] of ops) {
     if (only.length && !only.includes(op)) continue;
     const t0 = Date.now();
