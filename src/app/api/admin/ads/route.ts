@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { paymentStatus: "PAID", adStatus: ad.adStatus === "PENDING_PAYMENT" ? "PENDING_APPROVAL" : ad.adStatus } });
     await creditBanner(code).catch(() => null);
     await logPayment("banner", code, ad.totalPrice, "usdt_chain", hash.toLowerCase().replace(/^0x/, ""));
-    await recordSiteAdConversion("banner_payment_confirmed");
+    await recordSiteAdConversion("site_ad_payment_confirmed");
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
     const review = await autoReviewSiteAd(code).catch(() => "manual" as const);
     return NextResponse.json({ ok: true, review });
