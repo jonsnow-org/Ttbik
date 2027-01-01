@@ -17,7 +17,7 @@ from typing import Any
 
 import edge_tts
 
-VOICES = ["ar-SA-ZariyahNeural", "ar-SA-HamedNeural", "ar-QA-MoazNeural"]  # 2026-12-25 lab: these read plain text best
+VOICES = ["ar-SA-HamedNeural"]  # the owner listened to five samples and chose this voice on plain text (2027-01-01)
 TASHKEEL = re.compile(r"[\u064B-\u0652\u0670\u0640]")
 GAP_MS = 140  # breath between scenes (they end on a full stop)
 
