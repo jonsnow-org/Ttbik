@@ -221,6 +221,25 @@ def lesson_of(text: str) -> str | None:
     return cap if len(cap) >= 4 else None
 
 
+def publish_when_due(publisher=None) -> bool:
+    """Every SHAM_SELF_LEARN_BATCH new texts since the last publish go to the training mixture, however they arrived (a search in a chat, a page read for an
+    answer or by the agent). Until 2027-01-01 only chat searches published: what was read for an answer waited on the host."""
+    batch = max(1, int(os.environ.get("SHAM_SELF_LEARN_BATCH", "24")))
+    have = len(list((_dir() / "corpus" / "text").glob("*.txt")))
+    mark = _dir() / "published_count"
+    try:
+        done = int(mark.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        done = 0
+    if have - done < batch:
+        return False
+    result = publish_experiences(publisher)
+    print(f"self_learn: {result}", flush=True)
+    if result.get("corpus_published"):
+        mark.write_text(str(have), encoding="utf-8")
+    return bool(result.get("corpus_published"))
+
+
 def record_reading(task: str, steps: list[dict]) -> int:
     """The public pages Sham's own agent read for this task go into its learning queue (same guards, daily cap and never-twice rule as its web questions)."""
     kept = 0
@@ -228,6 +247,8 @@ def record_reading(task: str, steps: list[dict]) -> int:
         out = str(s.get("result") or "")
         if str(s.get("name")) in PUBLIC_TOOLS and len(out) >= 200 and not out.lstrip().lower().startswith("error"):
             kept += bool(record_experience(task[:300], [SearchHit(title=str(s["name"]), body=out[:900])], out[:900]).get("queued"))
+    if kept:
+        threading.Thread(target=publish_when_due, daemon=True).start()          # publishing never delays the answer
     return kept
 
 
@@ -318,10 +339,8 @@ def note_search(query: str, search=None, publisher=None) -> threading.Thread | N
     def run():
         try:
             hits = (search or search_hits)(query)
-            kept = record_experience(query, hits, format_sources_context(hits))
-            batch = max(1, int(os.environ.get("SHAM_SELF_LEARN_BATCH", "24")))
-            if kept.get("queued") and kept.get("pending", 0) % batch == 0:
-                print(f"self_learn: {publish_experiences(publisher)}", flush=True)
+            if record_experience(query, hits, format_sources_context(hits)).get("queued"):
+                publish_when_due(publisher)
         except Exception as exc:  # noqa: BLE001
             print(f"self_learn.note_search failed ({type(exc).__name__})", flush=True)
 
