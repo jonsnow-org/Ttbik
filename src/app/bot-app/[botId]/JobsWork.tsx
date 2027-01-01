@@ -147,7 +147,6 @@ function JobPostForm({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState<any>({ title: "", keywords: "", workersCount: "1", governorate: p?.governorate || "", city: p?.city || "", description: "", contactMethod: p?.contactMethod || "TELEGRAM", contactValue: p?.contactValue || "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const intakeHint = f.kind === "SERVICE" ? businessServiceIntakeHint(f.category) : null;
   const set = (k: string, v: any) => { setF((x: any) => ({ ...x, [k]: v })); setDirty(true); };
   const input = (k: string, label: string, ph = "", mode?: "numeric") => <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} inputMode={mode} onChange={(e) => set(k, e.target.value)} /></Field>;
   const save = async () => {
@@ -183,6 +182,7 @@ export function JobScreen({ id }: { id: string }) {
   const { api, open, toast, confirm } = useApp();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
+  const intakeHint = f.kind === "SERVICE" ? businessServiceIntakeHint(f.category) : null;
   const [closing, setClosing] = useState(false);
   useEffect(() => { void api("job_get", { id }).then((r: any) => (r.ok ? setD(r.job) : setErr(r.error || ""))); }, [api, id]);
   const closeJob = async () => {
