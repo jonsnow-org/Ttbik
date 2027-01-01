@@ -543,6 +543,8 @@ def _worker() -> None:
 def status() -> str:
     msg = dict(STATE)
     msg["model"] = MODEL_ID
+    if _EXAM["result"]:                      # what Sham 1's own exams measured: the counts only, read by the supervisor from the host's record
+        msg["exam"] = {k: ({x: v[x] for x in v if x != "by"} if isinstance(v, dict) else v) for k, v in _EXAM["result"].items()}
     try:
         from sham_gguf import PREFILL
         body = [p for p in PREFILL if p["tokens"] > 16]
