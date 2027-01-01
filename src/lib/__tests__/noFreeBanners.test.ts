@@ -16,7 +16,7 @@ describe("a banner never goes live paid by a button (found 2026-12-22)", () => {
     expect(src).toContain('"none"');
     expect(src).toContain("checkSiteAdUsdt");
   });
-  it("tracks each banner funnel transition from an order through verified payment and first activation", () => {
+  it("tracks each site-ad funnel transition from an order through verified payment and first activation", () => {
     const create = rd("../../app/api/ads/create/route.ts");
     const pay = rd("../../app/api/ads/pay/route.ts");
     const siteAds = rd("../siteAds.ts");
