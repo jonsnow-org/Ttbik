@@ -1,3 +1,4 @@
+import { HOSTING } from "@/lib/hostingOps";
 import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -151,6 +152,8 @@ async function matchBotBase(): Promise<string | null> {
   return matchUsername ? `https://t.me/${matchUsername}` : null;
 }
 
+const PALMYRA_BUTTON: Record<Lang, string> = { en: "🪙 My Palmyra", ar: "🪙 تدمر: محفظتي", ru: "🪙 Моя Palmyra", tr: "🪙 Palmyra'm", fa: "🪙 Palmyra من" };
+
 function menu(lang: Lang, owner = false, preview = false): Keyboard {
   if (owner && !preview) return adminMenu();
   const t = T[lang];
@@ -161,6 +164,7 @@ function menu(lang: Lang, owner = false, preview = false): Keyboard {
     .text(t.share).text(BD[lang].button).row()
     .text(MATCH[lang].label).text(t.language);
   if (starsEnabled()) kb.row().text(starsButton(lang));
+  kb.row().webApp(PALMYRA_BUTTON[lang], `${HOSTING.gateUrl}/zenobia/portfolio.html`);   // the same wallet on the sister projects
   if (owner) kb.row().text(OWNER_BACK);
   return kb.resized(); // not persistent: the phone's Back button collapses it, the keyboard icon opens it again
 }

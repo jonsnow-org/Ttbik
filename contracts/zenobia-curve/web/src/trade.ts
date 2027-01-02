@@ -239,6 +239,17 @@ function quickAmounts() {
 }
 const fmtExact = (n: bigint) => { const s = n.toString().padStart(10, '0'); const w = s.slice(0, -9), f = s.slice(-9).replace(/0+$/, ''); return f ? w + '.' + f : w; };
 
+// Every coin has a birthday, and Athar holds one token per calendar date: link the two.
+function born(createdAt: number) {
+  const box = document.getElementById('born');
+  const date = Math.floor((createdAt * 1000 - Date.UTC(1950, 0, 1)) / 86400000);
+  if (!box || !createdAt || date < 0 || date >= 36525) return;
+  box.textContent = ''; box.style.display = '';
+  const h = document.createElement('h2'); h.textContent = 'Born on';
+  const d = document.createElement('div'); d.className = 'priceline'; d.textContent = new Date(createdAt * 1000).toISOString().slice(0, 10);
+  const a = document.createElement('a'); a.className = 'btn alt'; a.href = 'https://athar-meta.jonsnowx1r.workers.dev/date?i=' + date; a.textContent = 'See this day in Athar';
+  box.append(h, d, a);
+}
 async function loadStats(curveStr: string) {
   try {
     const j = await (await fetch('/api/zenobia/coins/index', { cache: 'no-store' })).json();
@@ -250,6 +261,7 @@ async function loadStats(curveStr: string) {
     if (c.raised24 && BigInt(c.raised24) > 0n) parts.push('+' + fmt(BigInt(c.raised24), 9, 2) + ' GRAM raised in 24h');
     if (c.trades24) parts.push('Volume 24h ' + fmt(BigInt(c.vol24), 9, 2) + ' GRAM (' + c.trades24 + ' trades)');
     $('stat').textContent = parts.join(' · ');
+    born(c.createdAt);
   } catch {}
 }
 // ---- Curve Map: the coin's own bonding curve with its journey on it, and the money flowing in and out ----

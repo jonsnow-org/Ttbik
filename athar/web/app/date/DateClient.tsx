@@ -10,6 +10,7 @@ import { buyMsg } from "@/lib/tx";
 import { persistPicture } from "@/lib/mediaFlow";
 import MediaPicker, { MediaState } from "@/components/MediaPicker";
 import Born from "@/components/Born";
+import { BornCoins } from "@/components/Palmyra";
 import Features from "@/components/Features";
 import { eventOf, hijriLabel, kindSupply } from "@/lib/meta";
 import { useConfirmPreview } from "@/components/ConfirmPreview";
@@ -172,6 +173,7 @@ export default function DateClient() {
       </div>
       <Features supply={kindSupply(1, kind)} event={eventOf(date)} eventEn={eventEnOf(y, m, dd)} />
       <Born index={date} />
+      <BornCoins date={date} />
       {previewNode}
       <p className="muted" style={{ textAlign: "center" }}>{t("date.cant")} <Link href="/auctions" style={{ color: "var(--gold)" }}>{t("home.abtn")}</Link>.</p>
     </>

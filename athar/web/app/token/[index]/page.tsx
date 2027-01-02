@@ -9,6 +9,7 @@ import { NETWORK, viewerUrl } from "@/lib/config";
 import { engraveMsg, eq, mediaMsg, short } from "@/lib/tx";
 import MediaPicker, { MediaState } from "@/components/MediaPicker";
 import Born from "@/components/Born";
+import { BornCoins } from "@/components/Palmyra";
 import Features from "@/components/Features";
 import { eventOf, hijriLabel, kindSupply } from "@/lib/meta";
 import { useConfirmPreview } from "@/components/ConfirmPreview";
@@ -132,6 +133,7 @@ export default function Token({ params }: { params: Promise<{ index: string }> }
       )}
       <Born index={date} />
       {previewNode}
+      <BornCoins date={date} />
       <Features supply={kindSupply(t.season, t.tier)} event={eventOf(date, t.season)} eventEn={(() => { const c = ymd(date); return eventEnOf(c.y, c.m, c.d); })()} />
     </>
   );

@@ -3,6 +3,27 @@
 // Machine-assisted first version: a native reader should review the wording before this is promoted.
 (function () {
   var exact = {
+ "Trade": "تداول",
+ "My Palmyra": "محفظتي",
+ "Born on": "وُلدت في",
+ "See this day in Athar": "شاهد هذا اليوم في أثر",
+ "Athar days": "أيام أثر",
+ "No Athar day-token in this wallet yet.": "لا يوجد رمز أثر في هذه المحفظة بعد.",
+ "Find your day in Athar": "ابحث عن يومك في أثر",
+ "Zenobia": "زنوبيا",
+ "Not on the Caravan Board yet.": "لست على لوحة القافلة بعد.",
+ "Caravan Board": "لوحة القافلة",
+ "Silk Road Passport": "جواز طريق الحرير",
+ "Journey quests": "مهام الرحلة",
+ "Own an Athar day-token": "امتلك رمز يوم من أثر",
+ "Hold a Palmyra Launch coin": "امتلك عملة من تدمر لانش",
+ "Own a Silk Road Passport": "امتلك جواز طريق الحرير",
+ "Athar": "أثر",
+ "Passport": "الجواز",
+ "📅 Athar holder": "📅 حامل أثر",
+ "👑 ZNBt holder": "👑 حامل ZNBt",
+ "Explore public creator collections and the coins they have launched.": "استكشف مجموعات صنّاع العملات والعملات التي أطلقوها.",
+ "Browse creators": "تصفّح الصنّاع",
  "📊 Most active": "📊 الأكثر نشاطاً",
  "Latest trades": "آخر الصفقات",
  "Volume 24h": "حجم 24 ساعة",
@@ -306,5 +327,6 @@
   rx.push([/^(\d+) points$/, "$1 نقطة"], [/^\+(\d+) points$/, "+$1 نقطة"], [/^(\d+) points to (.+)$/, function (m) { var n = { Caravaneer: "قائد قافلة", Merchant: "تاجر", Governor: "والي", "Queen of the desert": "ملكة الصحراء" }[m[2]] || m[2]; return "بقي " + m[1] + " نقطة للوصول إلى «" + n + "»"; }], [/^Friends who joined with your link: (\d+)$/, "الأصدقاء الذين انضموا برابطك: $1"], [/^(\d+) coins?$/, "$1 عملة"], [/^([\d.]+) GRAM raised$/, "جُمع $1 GRAM"]);
   Object.assign(exact, {"Athar passport": "جواز أثر"}); rx.push([/^You hold (\d+) Athar day-tokens?\.$/, "تملك $1 من رموز أيام أثر."]);
   Object.assign(exact, {"Credited": "المُحتسَب", "Link wallet": "اربط المحفظة", "Link a different wallet": "اربط محفظة أخرى", "Credited rewards are paid out to your linked wallet automatically while payouts are active (minimum 0.25 GRAM, daily limits apply). Until then your balance keeps accumulating here.":"تُصرف المكافآت المحتسبة تلقائياً إلى محفظتك المرتبطة ما دام الصرف مفعّلاً (الحد الأدنى 0.25 GRAM وتسري حدود يومية). وإلى ذلك الحين يتراكم رصيدك هنا.", "Link your wallet so rewards can be credited to you and, if you were invited, so your buys are counted for the person who invited you.": "اربط محفظتك لتُحتسب لك المكافآت، وإن كنت مدعوّاً لتُحتسب مشترياتك لمن دعاك."}); rx.push([/^You are credited ([\d.]+)% of the platform fee on their buys for (\d+) days after they link their wallet\. A share of fees, not of their trades\.$/, "تُحتسب لك $1% من رسوم المنصة على مشترياتهم لمدة $2 يوماً بعد ربطهم محافظهم. هي حصة من الرسوم لا من تداولاتهم."], [/^Your linked wallet: (.+)$/, "محفظتك المرتبطة: $1"], [/^Could not link: (.+)$/, "تعذّر الربط: $1"]);
+  rx.push([/^Caravan Board place: #(\d+) \((\d+) days\)\.$/, "ترتيبك على لوحة القافلة: #$1 ($2 يوماً)."]);
   window.ZNBT_AR = { exact: exact, rx: rx };
 })();

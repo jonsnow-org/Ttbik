@@ -6,6 +6,7 @@
   if (!app) return;
 
   var params = new URLSearchParams(location.search);
+  var badges = {};   // creators who also hold Athar days or the official coin
   var requestedAddress = (params.get('address') || '').trim();
   var creators = [];
   var searchText = '';
@@ -77,6 +78,24 @@
   function profileUrl(address) {
     return location.origin + '/zenobia/creators.html?address=' + encodeURIComponent(address);
   }
+  function score(address) { var b = badges[address]; return b ? (b.athar > 0 ? 1 : 0) + (b.holder ? 1 : 0) : 0; }
+  function badgeRow(address) {
+    var b = badges[address];
+    if (!b) return null;
+    var row = node('div', 'creator-actions');
+    if (b.athar > 0) row.append(node('span', 'chip', '📅 Athar holder'));
+    if (b.holder) row.append(node('span', 'chip', '👑 ZNBt holder'));
+    return row;
+  }
+  function loadBadges() {
+    fetch('/api/zenobia/network?badges=1').then(function (r) { return r.json(); }).then(function (j) {
+      badges = j.badges || {};
+      if (!Object.keys(badges).length) return;
+      creators.sort(function (a, b) { return b.graduated - a.graduated || b.coins.length - a.coins.length || score(b.address) - score(a.address); });
+      if (!requestedAddress) renderDirectory();
+      else renderProfile(creators.find(function (c) { return c.address.toLowerCase() === requestedAddress.toLowerCase(); }) || null);
+    }).catch(function () {});
+  }
   function buildCreators(rows) {
     var map = new Map();
     rows.forEach(function (coin) {
@@ -94,7 +113,7 @@
       try { c.raised += BigInt(String(coin.raisedNano || '0')); } catch (_) {}
     });
     return Array.from(map.values()).sort(function (a, b) {
-      return b.graduated - a.graduated || b.coins.length - a.coins.length ||
+      return b.graduated - a.graduated || b.coins.length - a.coins.length || score(b.address) - score(a.address) ||
         (a.raised === b.raised ? a.address.localeCompare(b.address) : (a.raised > b.raised ? -1 : 1));
     });
   }
@@ -137,6 +156,7 @@
     $('creatorIntro').textContent = 'Public launches linked to this creator wallet.';
     box.style.display = '';
     box.append(node('h2', '', 'Creator wallet · محفظة الصانع'), node('div', 'creator-address', c.address), metrics(c));
+    var tags = badgeRow(c.address); if (tags) box.append(tags);
     var actions = node('div', 'creator-actions');
     var copyAddress = node('button', 'alt', 'Copy wallet · نسخ المحفظة');
     copyAddress.type = 'button';
@@ -171,6 +191,7 @@
       card.append(node('div', 'creator-note', 'CREATOR COLLECTION · مجموعة الصانع · ' + (index + 1)));
       card.append(node('h2', '', shortAddress(c.address)));
       card.append(node('div', 'creator-address', c.address));
+      var tags = badgeRow(c.address); if (tags) card.append(tags);
       card.append(metrics(c));
       var actions = node('div', 'creator-actions');
       actions.append(link('/zenobia/creators.html?address=' + encodeURIComponent(c.address), 'View collection · عرض المجموعة', 'btn'));
@@ -200,6 +221,7 @@
         $('creatorSearch').addEventListener('input', function (event) { searchText = event.target.value.trim(); renderDirectory(); });
         renderDirectory();
       }
+      loadBadges();
     } catch (error) {
       $('creatorDirectory').replaceChildren(node('div', 'creator-card creator-empty', 'Creator data is temporarily unavailable. Please try again later. · بيانات الصنّاع غير متاحة حالياً؛ حاول لاحقاً.'));
       $('creatorMessage').textContent = 'Could not read the public coin index. No wallet connection or transaction is required on this page.';

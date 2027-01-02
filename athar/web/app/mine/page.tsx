@@ -6,6 +6,7 @@ import { ymd } from "@/lib/dates";
 import { dateOf, kindOf } from "@/lib/kinds";
 import { useI18n } from "@/lib/i18n";
 import { PERKS } from "@/lib/perks";
+import { MyPalmyra } from "@/components/Palmyra";
 
 export default function Mine() {
   const { t, dateLabel, lang } = useI18n();
@@ -27,6 +28,7 @@ export default function Mine() {
           <Link key={i} href={`/token/${i}`} className="card tok"><img src={`/api/live/${i}.svg`} alt="" /><div>{dateLabel(y, m, d)} <KindBadge kind={kindOf(i)} /></div></Link>
         ); })}
       </div>
+      {address && <MyPalmyra address={address} />}
     </>
   );
 }

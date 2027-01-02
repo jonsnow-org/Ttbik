@@ -5,6 +5,7 @@
   var hap = function (k) { try { if (tg && tg.HapticFeedback) k === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : tg.HapticFeedback.impactOccurred('light'); } catch (e) {} };
   var el = function (tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   var invited = 0;
+  var chain = { athar: false, held: false, silk: false };   // read from the chain for the wallet connected on the My Palmyra page
 
   var QUESTS = [
     { id: 'wallet', t: 'Connect your wallet', pts: 30, href: '/zenobia/portfolio.html', cta: 'Connect', ok: function () { try { return !!localStorage.getItem('ton-connect-storage_bridge-connection'); } catch (e) { return false; } } },
@@ -15,6 +16,9 @@
     { id: 'trade', t: 'Buy or sell a platform coin', pts: 100, href: '/zenobia/coins.html', cta: 'Trade', ok: function () { return !!ZJ.state().done.trade; } },
     { id: 'launch', t: 'Launch your own coin', pts: 200, href: '/zenobia/create.html', cta: 'Launch', ok: function () { return !!ZJ.state().done.launch; } },
     { id: 'invite', t: 'Invite a friend who joins', pts: 150, href: '#invite', cta: 'Invite', ok: function () { return invited >= 1; } },
+    { id: 'athar', t: 'Own an Athar day-token', pts: 120, href: 'https://athar-meta.jonsnowx1r.workers.dev/date', cta: 'Athar', ok: function () { return chain.athar; } },
+    { id: 'hold', t: 'Hold a Palmyra Launch coin', pts: 80, href: '/zenobia/coins.html', cta: 'Explore', ok: function () { return chain.held; } },
+    { id: 'silk', t: 'Own a Silk Road Passport', pts: 120, href: '/zenobia/silk.html', cta: 'Passport', ok: function () { return chain.silk; } },
     { id: 'channel', t: 'Join the Telegram channel', pts: 20, href: 'https://t.me/Zenobiaton', cta: 'Join', ext: true, ok: function () { return !!ZJ.state().done.channel; } }
   ];
 
@@ -46,6 +50,15 @@
       else { act = el('a', 'jgo', q.cta); act.href = q.href; if (q.ext) { act.target = '_blank'; act.rel = 'noopener'; act.onclick = function () { ZJ.done('channel'); }; } if (q.id === 'invite') act.onclick = function (e) { e.preventDefault(); $('invite').scrollIntoView({ behavior: 'smooth' }); }; }
       c.append(act); box.append(c);
     });
+  }
+
+  function chainQuests() {
+    var w = null; try { w = localStorage.getItem('znbtWallet'); } catch (e) {}
+    if (!w) return;
+    var q = '?w=' + encodeURIComponent(w);
+    var read = function (url, apply) { fetch(url).then(function (r) { return r.json(); }).then(function (j) { apply(j); quests(); }).catch(function () {}); };
+    read('/api/zenobia/portfolio' + q, function (j) { chain.athar = !!(j.athar && j.athar.count > 0); chain.held = !!(j.holdings && j.holdings.length); });
+    read('/api/zenobia/silk/mine?wallet=' + encodeURIComponent(w), function (j) { chain.silk = !!(j.passports && j.passports.length); });
   }
 
   function loadLink(cb) { if (window.ZLink) return cb(); var sc = document.createElement('script'); sc.src = '/zenobia/znbt/jlink.js'; sc.onload = cb; document.head.appendChild(sc); }
@@ -113,5 +126,6 @@
   }
 
   function render() { hero(); quests(); }
-  render(); inviteCard(); creators();
+  render();
+  chainQuests(); inviteCard(); creators();
 })();
