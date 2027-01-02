@@ -159,6 +159,7 @@ def motion_rows(cfg, encode, eye, mover, clips: list, limit: int) -> dict:
     """{"train", "held"}: the first picture of a clip, then how it moves, one temporal step per four frames (consecutive steps share their boundary frame).
     `clips` = [(film, uint8 [1 + 3k, 3, H, W])]; the frame keeps its own shape (sides cut to multiples of 16)."""
     out: dict = {"train": [], "held": []}
+    made: list = []                                         # (film, row): split after every clip is made
     for i, (film, clip) in enumerate(clips):
         h, w = clip.shape[2] // 16 * 16, min(clip.shape[3] // 16 * 16, 160)
         h = min(h, 128)
@@ -171,8 +172,20 @@ def motion_rows(cfg, encode, eye, mover, clips: list, limit: int) -> dict:
             codes = torch.cat([mover.encode(x[3 * k:3 * k + 4].unsqueeze(0)) for k in range(take)])
             row = _example(cfg, encode, first + encode(MOVE[i % 2]), motion_layout(cfg, codes).ids.tolist())
             if len(row[0]) <= limit:
-                out["held" if held(film) else "train"].append(row)
+                made.append((film, row))
                 break
+    films = [f for f, _row in made]
+    keep = {f for f in films if held(f)}
+    # a session reads only a couple of films, so usually none fell to the measuring side and motion was never measured (2027-01-02: «120 rows, 0 held out»)
+    if not keep and len(set(films)) > 1:
+        keep = {films[-1]}
+    if len(set(films)) == 1 or keep == set(films):
+        cut = max(1, len(made) // 10) if len(made) > 1 else 0          # one film: its last clips are kept out of training
+        out["train"] = [r for _f, r in made[:len(made) - cut]]
+        out["held"] = [r for _f, r in made[len(made) - cut:]]
+    else:
+        for film, row in made:
+            out["held" if film in keep else "train"].append(row)
     return out
 
 
