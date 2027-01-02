@@ -878,3 +878,23 @@ the fact; delisted coins are missing; one coin (STRK) is about a fifth of the tr
 variants. So it trades on paper first. Real Auto entries start by themselves after 15 closed paper trades with a positive
 average and profit factor >= 1.3 over the latest 30, and stop by themselves when that no longer holds. Expect about three
 qualifying events a month, so activation takes months.
+
+## 2027-01-02: no buying against a BTC downtrend (`regime.LONG_GUARD`), and five ideas that failed
+
+The owner's 32 closed trades since Dec 20: net -0.21 USDT. The 20 with the BTC daily trend made +0.21; the 12 against it
+(all buys, BTC under its 100-day EMA) lost 0.42. Small sample. Replay (12 candle methods, 70 USDT, factor 0.8; % a month /
+profit factor), blocking only buys under the EMA:
+
+| Year | Before | After |
+|---|---|---|
+| 2023 | 2.16 / 1.73 | 2.16 / 1.73 |
+| 2024 | 4.74 / 2.54 | 4.75 / 2.54 |
+| 2025 | 0.11 / 1.04 | 0.11 / 1.04 |
+| 2026 | 1.24 / 1.42 | 1.29 / 1.45 |
+
+Most replayed methods already filter by BTC, so the historical effect is small; copy trading cannot be replayed and is where
+the live buys came from. Auto only; manual choices are unchanged.
+
+Not adopted: blocking both sides against BTC (worse in 2023, 2025, 2026); market breadth filter (better 2024, much worse
+2023); the coin's own EMA50 filter (mixed); Kaufman efficiency ratio and Hurst exponent gates (mostly lower returns);
+hour-of-day seasonality on 15m data of ten coins (signs flip from 2025 to 2026, and every mean is under the 0.14% cost).

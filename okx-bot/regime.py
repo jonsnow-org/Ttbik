@@ -135,6 +135,14 @@ def classify_market(btc: list[Candle]) -> MarketState:
     return MarketState(name, strength, bias, above50, volatility, momentum, scale, confidence)
 
 
+# Auto methods that carry no BTC filter of their own: they may short either way, but do not BUY while BTC is below its 100-day EMA.
+LONG_GUARD = frozenset({"copy", "trend", "lottery", "indicators", "volume4h"})
+
+
+def long_guard_blocks(sid: str, side: str, bias: int | None) -> bool:
+    return sid in LONG_GUARD and side == "long" and bias is not None and bias < 0
+
+
 def bias_allows(strategy, side: str, bias: int | None) -> bool:
     """Strategies with a BTC filter do not trade when the market regime is unknown."""
     if not getattr(strategy, "btc_filter", False):
