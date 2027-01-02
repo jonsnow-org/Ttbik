@@ -314,6 +314,15 @@ class Engine:
         self.last_feed = time.time()
         return self.library().refresh()
 
+    def _has_codec(self, kind: str) -> bool:
+        """Whether the parts that turn its media codes into a file are published (video also needs the picture codec)."""
+        try:
+            for name in {"image": ("image",), "audio": ("audio",), "video": ("image", "motion")}[kind]:
+                self.codec(name)
+        except Exception:  # noqa: BLE001 - not published yet
+            return False
+        return True
+
     def see(self, cfg, image_b64: str, examining: bool = False) -> list[int]:
         """A user's picture as Qalam's own picture codes, laid out as its vision training shows them (short side 176, centre 128x128, the pinned codec).
         Off until its own exam of these weights passes (or QALAM_VISION=1): an untrained eye would only invent what it sees."""
@@ -360,7 +369,8 @@ class Engine:
     # ---- the agent: the model's own loop (agent.run_agent), its parent / child delegation (team.make_delegate), on the batched decoder of this one server
     def _agent(self, model, tok, ids: list[int], max_new: int, temperature: float, top_p: float, seed: int | None, offered: frozenset = frozenset(),
                resume: dict | None = None, failed: list | None = None,
-               workspace: Path | None = None, notes: Path | None = None, made: list | None = None, full: bool = True) -> tuple[str, int, list[str], dict | None]:
+               workspace: Path | None = None, notes: Path | None = None, made: list | None = None, full: bool = True,
+               trial: bool = False) -> tuple[str, int, list[str], dict | None]:
         """The question goes in the layout the model was trained on (USER text ASSISTANT). When it writes a tool call, the call runs here and the model goes on; `delegate`
         starts a child agent with a narrower tool set. This is a public host: only tools that read or think are offered, and nothing that runs a command on the machine."""
         import tempfile  # noqa: PLC0415
@@ -381,7 +391,7 @@ class Engine:
         home = workspace or (notes / "files" if notes else None)           # where this person's files live
         files = (frozenset(n for n, s in tools.REGISTRY.items() if s.group == "files") - PROGRAM_TOOLS | BUILD_TOOLS) - offered if home and full else frozenset()
         from qalam import make_media  # noqa: PLC0415
-        kinds = {kind for ability, kind in (("draw", "image"), ("speech", "audio"), ("video", "video")) if self.can(ability)}
+        kinds = {kind for ability, kind in (("draw", "image"), ("speech", "audio"), ("video", "video")) if self.can(ability) or (trial and self._has_codec(kind))}          # its owner sees it try before it passes
         allowed = sorted({*team.agent_tokens(cfg, SAFE_TOOLS | mine | noted | offered | files), *make_media.tokens(cfg, kinds)})
         if kinds:
             max_new = max(max_new, 460)                 # a picture is 74 tokens, two seconds of speech about 220
@@ -449,6 +459,8 @@ class Engine:
         answers = [s.text for s in steps if s.kind == "answer"]
         used = [s.text.split()[0] for s in steps if s.kind == "tool" and s.text.split()]
         reply = answers[-1] if answers else (steps[-2].result if len(steps) > 1 else "")
+        if trial and not reply.strip() and not made and written[0]:          # said as it is: it wrote something that is neither words nor a whole file
+            reply = f"(كتبتُ {written[0]} رمزًا لا يكوّن كلامًا ولا ملفًا كاملًا بعد)"
         return reply, written[0], used, None
 
     def _open_task(self, user: str, text: str, back: dict | None, resume: dict | None) -> dict:
@@ -543,18 +555,18 @@ class Engine:
             ids = tok.encode(dated(f"{line}\n{asked}" if line else asked))
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
             if image and not resume:
-                ids = self.see(model.cfg, image) + ids                                  # USER <picture> question ASSISTANT
+                ids = self.see(model.cfg, image, examining=owner) + ids                                  # USER <picture> question ASSISTANT
             elif audio and not resume:
-                ids = self.hear(model.cfg, audio) + ids
+                ids = self.hear(model.cfg, audio, examining=owner) + ids
             ids = with_history(model.cfg, tok.encode, history or self.memory.history(user), ids, min(2048, model.cfg.max_seq - max_new - 3))
             t1 = time.time()
-            able = self.can("agent")                  # tools it was offered open only for weights that passed its agent exam
+            able = owner or self.can("agent")         # tools it was offered open for weights that passed its agent exam; its owner sees it try before that
             self.examine_if_new()
             names = frozenset(str(n) for n in offered or []) & EXTERNAL_TOOLS if able or resume else frozenset()
             back = checked_resume(model.cfg, resume)
             open_task = self._open_task(user, text, back, resume)
             made: list = []
-            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner), self._user_dir("users", user) if user else None, made, able or bool(resume))
+            reply, gen, used, paused = self._agent(model, tok, ids, max_new, temperature, top_p, seed, names, back, open_task["failed"], self._workspace(user, owner), self._user_dir("users", user) if user else None, made, able or bool(resume), trial=owner)
             open_task["used"] += used
             from qalam import think_together  # noqa: PLC0415
             if not paused and not (used or made or image or audio or source) and think_together.final(reply) and self.can("think"):

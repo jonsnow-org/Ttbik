@@ -39,7 +39,8 @@ describe("Sham 1's own agent", () => {
 
   it("passes the model's question to the user, and says one clear line when it is stuck or unreachable", async () => {
     expect((await run([{ type: "call", name: "ask_user", arguments: { question: "أي ملف؟" } }])).r).toMatchObject({ kind: "ask", question: "أي ملف؟" });
-    expect((await run([{ type: "stuck", text: "unreadable call" }])).r).toMatchObject({ kind: "text", text: SHAM1_STUCK_LINE });
+    expect((await run([{ type: "stuck", text: "unreadable call" }])).r).toMatchObject({ kind: "text", text: `${SHAM1_STUCK_LINE}\n(ما حدث: unreadable call)` });   // what really happened is said
+    expect((await run([{ type: "media", file: { name: "sham.png", b64: "aGk=" }, text: "ناتجي كما هو" }])).r).toMatchObject({ kind: "text" });
     expect((await run([])).r).toMatchObject({ kind: "text", text: SHAM1_STUCK_LINE });
   });
 

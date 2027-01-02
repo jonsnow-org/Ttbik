@@ -19,12 +19,12 @@ describe("Sham 1 reply: the model's own media is the answer", () => {
     expect(chatAuto).not.toHaveBeenCalled();
   });
 
-  it("keeps words when the model answers with words", async () => {
+  it("shows the words it chose first; it is not asked again for nicer ones", async () => {
     generateAny.mockResolvedValueOnce({ type: "text", text: "أنا شام، كيف أساعدك؟" });
-    chatAuto.mockResolvedValueOnce({ type: "text", text: "أهلاً بك، أنا شام." });
     const r = await shamV1Reply("مرحبا", null, false, 52000);
     expect(r.media).toBeUndefined();
-    expect(r.text).toBe("أهلاً بك، أنا شام.");
+    expect(r.text).toBe("أنا شام، كيف أساعدك؟");
+    expect(chatAuto).not.toHaveBeenCalled();
   });
 
   it("falls back to the plain sample's words when the calm chain gives none", async () => {

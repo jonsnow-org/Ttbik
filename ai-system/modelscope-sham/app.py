@@ -1131,6 +1131,15 @@ def _exam_worker() -> None:
             print(f"sham1 exam not started: {type(exc).__name__}", flush=True)
 
 
+def _trial_native(user: str) -> dict:
+    """Its chat answer to the request, as the chat path gives it (a dict; empty when it could not be made)."""
+    try:
+        return json.loads(generate_any(user, 60))
+    except Exception as exc:  # noqa: BLE001 - the agent step still runs
+        print(f"trial native answer failed: {type(exc).__name__}", flush=True)
+        return {}
+
+
 def sham1_agent(body_json: str) -> str:
     """Sham 1's own agent, one move at a time (sham_one_agent.py decides; the caller only runs the tool it asks for with the user's permissions)."""
     if _V2:
@@ -1138,8 +1147,10 @@ def sham1_agent(body_json: str) -> str:
     if STATE["phase"] != "ready":
         return _json_notice("(شام يتهيأ بعد: " + STATE["phase"] + ")")
     try:
-        if json.loads(body_json or "{}").get("ready_check"):           # the site asks before it uses the agent: the host's own exam answers
-            return json.dumps({"type": "text", "text": "ready" if _sham1_can("agent") else "training"})
+        asked = json.loads(body_json or "{}")
+        if asked.get("ready_check"):           # the site asks before it uses the agent: the host's own exam answers; its owner sees it try before it passes
+            passed = _sham1_can("agent")
+            return json.dumps({"type": "text", "text": "ready" if passed or asked.get("owner") else "training"})
     except (ValueError, AttributeError):
         pass
     try:
@@ -1169,6 +1180,16 @@ def sham1_agent(body_json: str) -> str:
             return tok.decode(out)
         return write
 
+    # Not passed its agent exam yet: only its owner gets here. It first answers the way it does in a chat (words, or a picture / sound / clip of its own), then
+    # gets the chance to act; a readable call is run, else its chat answer stands. Nothing is written for it.
+    trial, native = not steps and not _sham1_can("agent"), ""
+    if trial:
+        native_reply = _trial_native(user)
+        if native_reply.get("type") in ("image", "audio", "video") and native_reply.get("b64"):
+            ext = {"image": "png", "audio": "wav", "video": "mp4"}[native_reply["type"]]
+            return json.dumps({"type": "media", "file": {"name": f"sham.{ext}", "b64": native_reply["b64"]}, "text": str(native_reply.get("text") or "")}, ensure_ascii=False)
+        native = str(native_reply.get("text") or "").strip() if native_reply.get("type") == "text" else ""
+
     def child_write(ids: list[int]) -> str:                 # each child takes a slot of its own: several agents on one server
         with _SLOTS.take() as (model, _primary), sham_gguf.deadline(AGENT_STEP_MAX_S):
             if model is None:
@@ -1183,6 +1204,8 @@ def sham1_agent(body_json: str) -> str:
             session_key = str(body.get("session") or "")[:80]
             line = sham_experience.line(session_key, user)
             move = sham_one_agent.step(writer(model), tok.encode, f"{line}\n{user}" if line else user, steps, body.get("offered"))
+            if move.get("type") in ("final", "stuck") and native:
+                move = {"type": "final", "text": native}
             if move.get("type") in ("final", "stuck") and steps:
                 sham_experience.keep(session_key, user, steps)
         if steps:                              # what it just read on the public web becomes part of what it learns from
@@ -1491,8 +1514,8 @@ def _vet(res, raw_test: bool = False):
     """Per-request owner raw-output test; the bot client still checks decoding and model/weight identity."""
     if raw_test:
         return res
-    from media_quality import gate_reply
-    return gate_reply(res)
+    from media_quality import gate_reply, show_own
+    return gate_reply(res) if _V2 else show_own(res)          # Sham 1 shows what it made; see show_own
 
 
 def _busy() -> str:

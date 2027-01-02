@@ -267,3 +267,16 @@ def classify_exception(exc: BaseException) -> str:
         return "busy"
     return "failed"
 # --- media_quality END ---
+
+
+# Sham's own work is shown as it is (owner 2027-01-02: «يجب أن تظهر أفعاله على حقيقتها لا أن يعتذر»): a poor result is how its progress is seen.
+_OWN_NOTES = {"blank_image": "صورة شبه فارغة، ما زلت أتعلّم الرسم", "noise_image": "ضجيج، ما زلت أتعلّم الرسم", "silent_audio": "صوت شبه صامت", "static_video": "فيديو بلا حركة"}
+
+
+def show_own(reply):
+    """Like gate_reply, but a picture / sound / clip Sham made is handed over even when it is poor, with one line saying so. Only what cannot be opened stays an error."""
+    judged = gate_reply(reply)
+    if not isinstance(reply, dict) or not reply.get("b64") or judged is reply:
+        return judged
+    note = _OWN_NOTES.get(judged.get("reason"))
+    return {**reply, "own_output": True, "text": f"ناتجي كما هو: {note}."} if note else judged
