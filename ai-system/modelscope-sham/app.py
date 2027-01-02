@@ -1696,7 +1696,8 @@ def _answer_from_source(question: str, max_new_tokens: float) -> str | None:
     import serve
     import self_learn
     import sham_grounded
-    passages = sham_grounded.find(question, _BANK["bank"], self_learn.search_hits)
+    links: list[str] = []
+    passages = sham_grounded.find(question, _BANK["bank"], self_learn.search_hits, links)
     if not passages:
         return None
     import torch
@@ -1721,7 +1722,7 @@ def _answer_from_source(question: str, max_new_tokens: float) -> str | None:
         self_learn.record_reading(question, [{"name": "web_search", "result": "\n".join(passages)}])
     except Exception:  # noqa: BLE001
         pass
-    return json.dumps({"type": "text", "text": text, "grounded": True}, ensure_ascii=False)
+    return json.dumps({"type": "text", "text": sham_grounded.cite(text, links), "grounded": True}, ensure_ascii=False)
 
 
 def chat_auto(prompt: str, max_new_tokens: float = 60) -> str:
