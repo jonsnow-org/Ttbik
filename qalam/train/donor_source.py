@@ -2,19 +2,15 @@
 weights. Needs `transformers`; only a donor round installs and loads it. Nothing of the donor is stored."""
 from __future__ import annotations
 
-import os
-
 import torch
-
-DONOR_ID = os.environ.get("QALAM_DONOR", "HuggingFaceTB/SmolLM2-135M")
 
 
 class HFDonor:
-    def __init__(self, donor_id: str = DONOR_ID) -> None:
+    def __init__(self, donor_id: str) -> None:
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.id = donor_id
         self.tok = AutoTokenizer.from_pretrained(donor_id)
-        self.model = AutoModelForCausalLM.from_pretrained(donor_id, dtype=torch.float32).train(False)
+        self.model = AutoModelForCausalLM.from_pretrained(donor_id, dtype=torch.float32, use_safetensors=True).train(False)
         c = self.model.config
         self.n_layers, self.heads, self.kv_heads = c.num_hidden_layers, c.num_attention_heads, c.num_key_value_heads
         self.head_dim = getattr(c, "head_dim", None) or c.hidden_size // c.num_attention_heads

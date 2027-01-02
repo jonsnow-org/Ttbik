@@ -685,7 +685,8 @@ def main(argv: list[str]) -> int:
         d_idx = [int(x) for x in os.environ["DLAYERS"].split(",")]
     nh_d, nkv_d = dcfg.num_attention_heads, dcfg.num_key_value_heads
     hd = cfg.d_model // cfg.n_heads
-    assert dcfg.hidden_size // nh_d == hd, f"head size differs (donor {dcfg.hidden_size // nh_d}, Sham {hd}): this experiment needs equal head sizes"
+    d_hd = getattr(dcfg, "head_dim", None) or dcfg.hidden_size // nh_d
+    assert d_hd == hd, f"head size differs (donor {d_hd}, Sham {hd}): this experiment needs equal head sizes"
     print(f"Sham layers {[j + 1 for j in s_idx]} of {cfg.n_layers} <- donor layers {[d + 1 for d in d_idx]} of {nl_d} | Sham d {cfg.d_model} heads {cfg.n_heads}/{cfg.n_kv_heads} mlp {cfg.mlp_hidden} | donor d {dcfg.hidden_size} heads {nh_d}/{nkv_d} mlp {dcfg.intermediate_size}", flush=True)
 
     dtok = AutoTokenizer.from_pretrained(donor_id)

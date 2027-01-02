@@ -73,7 +73,8 @@ def test_a_whole_donor_round_goes_through_the_ordinary_gates(tmp_path):
     QalamTokenizer.train(texts, vocab_size=cfg.text_vocab).save(tmp_path / "tokenizer.json")
     wrapper = (f"import runpy, sys, types\nsys.path[:0] = [{str(root / 'train')!r}, {str(root / 'tests')!r}]\n"
                "from test_donor import Fake\nfrom qalam.config import tiny_config\n"
-               "sys.modules['donor_source'] = types.SimpleNamespace(HFDonor=lambda: Fake(tiny_config()))\n"
+               "sys.modules['donor_source'] = types.SimpleNamespace(HFDonor=lambda _id: Fake(tiny_config()))\n"
+               "import qalam.donor_search as ds\nds.discover = lambda *a, **k: [{'id': 'x/y', 'fit': 'full', 'downloads': 1}]\n"
                f"runpy.run_path({str(root / 'train' / 'selfimprove.py')!r}, run_name='__main__')\n")
     env = {**os.environ, "QALAM_MODE": "donor", "QALAM_STATE": str(tmp_path), "QALAM_SIZE": "tiny", "QALAM_BUDGET_MIN": "1", "QALAM_PER_TOOL": "2", "QALAM_SEQ": "96", "QALAM_BATCH": "4",
            "QALAM_SLICE_ROWS": "8", "QALAM_DONOR_REPAIR_STEPS": "3", "PYTHONPATH": str(root / "src")}
@@ -82,3 +83,15 @@ def test_a_whole_donor_round_goes_through_the_ordinary_gates(tmp_path):
     assert "donor pieces placed" in r.stdout and "donor round skipped" not in r.stdout, r.stdout[-2000:]
     out = json.loads((tmp_path / "last_slice.json").read_text(encoding="utf-8"))
     assert out["path"] == "decompose" and out["donor"] is True and out["decision"] in ("candidate", "no-change", "rolled-back"), out
+
+
+def test_the_search_keeps_only_what_can_be_taken_apart_into_this_model():
+    from qalam.donor_search import discover
+    def row(mid, down, licence="apache-2.0", total=200_000_000, **extra):
+        return {"id": mid, "downloads": down, "tags": ["license:" + licence], "safetensors": {"total": total}, **extra}
+    rows = [row("a/closed", 99, licence="other"), row("b/huge", 98, total=9_000_000_000), row("c/wide-heads", 97), row("d/other-arch", 96), row("e/gguf-copy-GGUF", 95), row("f/gated", 94, gated="manual"),
+            row("g/mlp-only", 93), row("h/fits", 10), row("h/second-of-h", 9), row("i/tried", 50)]
+    base = {"model_type": "llama", "hidden_size": 576, "num_attention_heads": 9, "num_key_value_heads": 3, "intermediate_size": 1536, "num_hidden_layers": 30}
+    cfgs = {"c/wide-heads": {**base, "head_dim": 128}, "d/other-arch": {**base, "model_type": "gpt2"}, "g/mlp-only": {**base, "num_key_value_heads": 9}}
+    found = discover(64, 3, exclude=["i/tried"], limit=3, list_models=lambda q, n: rows, get_config=lambda m: cfgs.get(m, base))
+    assert [(f["id"], f["fit"]) for f in found] == [("h/fits", "full"), ("g/mlp-only", "mlp")], found
