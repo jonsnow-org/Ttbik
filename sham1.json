@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://document-expect-lookup-departmental.trycloudflare.com", "t": 1798901587, "started": 1798899544, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798901601, "started": 1798901600, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
