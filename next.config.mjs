@@ -18,6 +18,19 @@ const nextConfig = {
       // /free-tools has a loading.tsx, so its permanentRedirect() streams a 200 page with a meta refresh; Google counts that as a
       // redirect page (or a soft one). A config redirect answers with a real 308 before rendering.
       { source: "/free-tools", destination: "/tools", permanent: true },
+      // addresses people still open that answered 404 (page_views, 2027-01): sections folded elsewhere and guessed tool names
+      { source: "/store", destination: "/shop", permanent: true },
+      { source: "/hayyi/:path*", destination: "/channels", permanent: false },
+      { source: "/souq/:path*", destination: "/channels", permanent: false },
+      { source: "/sham-pro", destination: "/", permanent: false },
+      { source: "/blood", destination: "/", permanent: false },
+      { source: "/markets/syria", destination: "/markets", permanent: false },
+      { source: "/free-tools/:slug(age-calculator|age-counter|live-age)", destination: "/free-tools/life-counter", permanent: true },
+      { source: "/free-tools/business-card", destination: "/free-tools/digital-card", permanent: true },
+      { source: "/free-tools/prayer-times", destination: "/prayer-times", permanent: true },
+      { source: "/free-tools/short-link", destination: "/free-tools/url-shortener", permanent: true },
+      { source: "/free-tools/word-guess", destination: "/guess-word", permanent: true },
+      { source: "/free-tools/image-compressor", destination: "/free-tools/image-optimizer", permanent: true },
     ];
   },
   async rewrites() {
