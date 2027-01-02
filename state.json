@@ -1,10 +1,6 @@
 {
  "queue": [
   {
-   "id": "sham-research-track-checkpoint-v2",
-   "kind": "line"
-  },
-  {
    "id": "sham-checkpoint",
    "kind": "line"
   },
@@ -17,7 +13,15 @@
    "kind": "line"
   }
  ],
- "current": null,
+ "current": {
+  "donor": {
+   "id": "sham-research-track-checkpoint-v2",
+   "kind": "line"
+  },
+  "stage": "scan",
+  "tag": "auto-01021100-sham-research-track-chec-scan",
+  "retried": false
+ },
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
