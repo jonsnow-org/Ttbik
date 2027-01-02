@@ -36,3 +36,16 @@ Anti-sniper limits, vesting of the creator's first buy, LP lock proof, fee split
 - Have a lawyer read `terms.html` and the launch rules for the countries you target (it is plain-language, not legal advice).
 - Keep the unaudited notice on every page (it is there).
 - Decide who answers reports (the owner today) and how fast.
+
+## 2027-01-02: trading front-end, non-custodial (owner's order)
+The platform stays non-custodial; the trading bot stays out until the platform has real use.
+
+| Step | Content | State |
+|---|---|---|
+| 1. Data | Trades read from each curve's BuyEvent/SellEvent into `znbt_trades`; 24h volume, trade and trader counts; one server refreshes at a time (`znbt_lease`) | built |
+| 2. Screens | "Most active" view, latest trades, per-coin Trades tab, candles from real trades, alert for new coins (platform bot, opt-in) | built |
+| 3. Income | Swap of graduated coins with a referrer fee (STON.fi + DeDust), sponsored slot | later |
+| 4. Big decisions | Contract audit, legal advice, limit orders, bot trading | needs the owner |
+
+Servers: every server builds the same code and shares one database; the new tables create themselves and no new setting is needed.
+Limits: history starts from the first read after this release plus whatever the chain returns then; a coin with more than 300 trades between two reads loses the older ones of that gap.

@@ -16,6 +16,9 @@ export const ALERT_KINDS = ["near", "grad", "move"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const isAlertKind = (x: unknown): x is AlertKind => typeof x === "string" && (ALERT_KINDS as readonly string[]).includes(x);
 export const MAX_ALERTS_PER_USER = 20;
+/** The one platform-wide alert (a new coin was launched) is stored on this pseudo-curve; base_tpt holds the time already covered. */
+export const ANY_COIN = "*";
+export const NEW_KIND = "new";
 export const NEAR_PCT = 90;       // "near graduation" alert
 export const MOVE_RATIO = 0.2;    // price moved by this much since the alert was set (or last fired)
 
@@ -65,7 +68,14 @@ export const progressPct = (c: IndexedCoin): number | null =>
 
 type Lang = "en" | "ru" | "ar";
 const L = (x: unknown): Lang => (x === "ru" || x === "ar" ? x : "en");
+/** Coins launched after `since`, oldest first, hidden ones left out. */
+export function launchedSince(coins: IndexedCoin[], since: number, hidden: Set<string>): IndexedCoin[] {
+  return coins.filter((c) => c.createdAt > since && !hidden.has(c.curve)).sort((a, b) => a.createdAt - b.createdAt);
+}
+const clip = (s: string) => s.replace(/\s+/g, " ").slice(0, 40);
+
 const T = {
+  fresh: { en: (n: string) => `New coin on Palmyra Launch: ${n}.`, ru: (n: string) => `Новая монета на Palmyra Launch: ${n}.`, ar: (n: string) => `عملة جديدة على تدمر لانش: ${n}.` },
   near: { en: (n: string, p: number) => `${n} is ${p.toFixed(0)}% of the way to graduation.`, ru: (n: string, p: number) => `${n}: ${p.toFixed(0)}% пути до выпуска на DEX.`, ar: (n: string, p: number) => `${n} وصلت إلى ${p.toFixed(0)}% من طريق التخرج.` },
   grad: { en: (n: string) => `${n} has graduated to DeDust.`, ru: (n: string) => `${n} вышла на DeDust.`, ar: (n: string) => `${n} تخرّجت إلى DeDust.` },
   move: { en: (n: string, r: number) => `${n}: price ${r >= 0 ? "up" : "down"} ${Math.abs(r * 100).toFixed(0)}% since your alert.`, ru: (n: string, r: number) => `${n}: цена ${r >= 0 ? "выросла" : "упала"} на ${Math.abs(r * 100).toFixed(0)}% с момента вашего оповещения.`, ar: (n: string, r: number) => `${n}: السعر ${r >= 0 ? "ارتفع" : "انخفض"} ${Math.abs(r * 100).toFixed(0)}% منذ ضبط التنبيه.` },
@@ -78,7 +88,7 @@ type AlertRow = { tg_id: string; curve: string; kind: string; lang: string; base
 /** Called after every index refresh: sends the alerts that are due (at most 5 messages per user per run). Returns how many were sent. */
 export async function runAlerts(snap: Snapshot): Promise<number> {
   await ensureEngageTables();
-  const rows = (await prisma.$queryRawUnsafe(`SELECT tg_id, curve, kind, lang, base_tpt FROM znbt_alerts WHERE kind='move' OR fired_at IS NULL`)) as AlertRow[];
+  const rows = (await prisma.$queryRawUnsafe(`SELECT tg_id, curve, kind, lang, base_tpt FROM znbt_alerts WHERE kind IN ('move','new') OR fired_at IS NULL`)) as AlertRow[];
   if (!rows.length) return 0;
   const token = await platformToken();
   if (!token) return 0;
@@ -87,7 +97,28 @@ export async function runAlerts(snap: Snapshot): Promise<number> {
   const byCurve = new Map(snap.coins.map((c) => [norm(c.curve), c]));
   const sent = new Map<string, number>();
   let n = 0;
+  const hidden = rows.some((r) => r.kind === NEW_KIND)
+    ? new Set(((await prisma.$queryRawUnsafe(`SELECT curve FROM znbt_hidden`).catch(() => null)) as { curve: string }[] | null)?.map((h) => norm(h.curve)) ?? [])
+    : new Set<string>();
   for (const a of rows) {
+    if (a.kind === NEW_KIND) {
+      const lang = L(a.lang);
+      const fresh = launchedSince([...byCurve.entries()].map(([curve, c]) => ({ ...c, curve })), Number(a.base_tpt || 0), hidden);
+      for (const c of fresh) {
+        if ((sent.get(a.tg_id) || 0) >= 5) break;
+        const url = `${HOSTING.gateUrl}/zenobia/trade.html?c=${encodeURIComponent(c.curve)}${lang === "en" ? "" : `&lang=${lang}`}`;
+        try {
+          await bot.api.sendMessage(a.tg_id, `🆕 ${T.fresh[lang](clip(c.name || c.symbol || "?"))}\n${T.foot[lang]}`, { reply_markup: new InlineKeyboard().webApp(`🪙 ${T.open[lang]}`, url) });
+          sent.set(a.tg_id, (sent.get(a.tg_id) || 0) + 1);
+          n++;
+          await prisma.$executeRawUnsafe(`UPDATE znbt_alerts SET base_tpt=$2, fired_at=now() WHERE tg_id=$1 AND curve='*' AND kind='new'`, a.tg_id, String(c.createdAt));
+        } catch (e: any) {
+          if (/403|blocked|deactivated|chat not found/i.test(String(e?.message || e))) await prisma.$executeRawUnsafe(`DELETE FROM znbt_alerts WHERE tg_id=$1`, a.tg_id).catch(() => null);
+          break;
+        }
+      }
+      continue;
+    }
     const c = byCurve.get(a.curve);
     if (!c) continue;
     const lang = L(a.lang);

@@ -5,6 +5,8 @@
 <div class="stats" id="stats"></div>
 <div id="mine"></div>
 <div id="sections"></div>
+<div id="activity"></div>
+<div id="newAlert"></div>
 <div id="adminBox" class="card" style="display:none"><h2>Owner tools</h2><div class="mut">Connect the owner wallet. Hiding removes a coin from our lists only; it stays on-chain.</div><button id="balance" class="alt">Platform fees in the master</button><button id="withdraw">Withdraw platform fees</button></div>
 <div id="tools" class="tools"></div><div id="count" class="mut"></div>
 <div id="list"><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div></div>
@@ -29,7 +31,7 @@
         event.preventDefault();
         event.stopPropagation();
         const url = card.href;
-        const symbol = card.querySelector(".sym")?.textContent?.trim() || "";
+        const symbol = card.dataset.sym || "";
         const text = "Explore " + (symbol ? symbol + " " : "") + "on Palmyra Launch · اكتشف العملة على منصة تدمر لانش";
         const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(text);
         window.open(shareUrl, "_blank", "noopener,noreferrer");

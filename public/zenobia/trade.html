@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><script src="https://telegram.org/js/telegram-web-app.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0a12"><title>ZNBt Trade</title><script src="/zenobia/znbt/nav.js"></script><script src="/zenobia/znbt/lang.js"></script><link rel="stylesheet" href="/zenobia/znbt/style.css"></head><body><main><div class="top"><a class="brand" href="/zenobia/coins.html"><img src="/zenobia/znbt-coin-small.webp" alt="">Palmyra Launch</a><div id="connect"></div></div>
+<!doctype html><html lang="en"><head><script src="https://telegram.org/js/telegram-web-app.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0a12"><title>Trade · Palmyra Launch</title><script src="/zenobia/znbt/nav.js"></script><script src="/zenobia/znbt/lang.js"></script><link rel="stylesheet" href="/zenobia/znbt/style.css"></head><body><main><div class="top"><a class="brand" href="/zenobia/coins.html"><img src="/zenobia/znbt-coin-small.webp" alt="">Palmyra Launch</a><div id="connect"></div></div>
 <video id="hero" class="hero2" style="display:none" src="/zenobia/znbt/art/banner.mp4" poster="/zenobia/znbt/art/banner.jpg" autoplay muted loop playsinline></video>
 <div class="chead"><img id="coinImg" class="coin" style="display:none" alt=""><div style="min-width:0"><h1 id="title">Loading…</h1><div class="mut" id="desc"></div></div></div><span id="sym" style="display:none">ZNBt</span>
 <div id="hiddenNote" class="card" style="display:none;border-color:#c0392b"><b>Hidden by the platform.</b> This coin was hidden from our lists. Trade only if you know exactly what it is. · أُخفيت هذه العملة من قوائمنا.</div>
@@ -6,13 +6,14 @@
 <div id="app">
 <div class="card" id="mkt"><div id="status" class="mut">…</div><div id="price" class="priceline">…</div><div id="stat" class="mut"></div>
 <div class="bar" style="margin:10px 0 6px"><div id="bar"></div></div><div class="mut">Raised / graduation: <span id="raised">…</span></div></div>
-<div class="tabs" id="tabs"><button type="button" data-p="chart" class="on">Chart</button><button type="button" data-p="trust">Trust</button><button type="button" data-p="holders">Holders</button><button type="button" data-p="info">Info</button></div>
+<div class="tabs" id="tabs"><button type="button" data-p="chart" class="on">Chart</button><button type="button" data-p="trades">Trades</button><button type="button" data-p="trust">Trust</button><button type="button" data-p="holders">Holders</button><button type="button" data-p="info">Info</button></div>
 <section class="pane on" id="p-chart">
 <div class="card"><div id="chartBox" class="mut"></div></div>
 <div class="card"><h2>Community</h2><div class="rxrow" id="reactRow"></div><div class="mut" style="margin-top:6px">Votes from users. Not a rating of safety or price.</div></div>
 <div class="card"><h2>🔔 Alerts</h2><div id="alertBox" class="mut">Loading…</div></div>
 <div class="card"><h2>Your position · مركزك</h2><video id="stageVideo" style="display:none;width:100%;border-radius:12px;margin-bottom:8px" muted loop playsinline autoplay></video><img id="stageImg" alt="" style="display:none;width:100%;border-radius:12px;margin-bottom:8px"><div style="font-size:20px" id="stage">Connect your wallet</div><div class="mut" id="stageNote"></div><div class="mut">Balance: <span id="balance">–</span></div></div>
 </section>
+<section class="pane" id="p-trades"><div class="card"><h2>Trades</h2><div id="trades" class="mut">Loading…</div></div></section>
 <section class="pane" id="p-trust"><div class="card"><h2>Trust check · فحص الثقة</h2><div id="trust" class="mut">Loading…</div></div></section>
 <section class="pane" id="p-holders"><div class="card"><h2>Holders · الحاملون</h2><div id="holders" class="mut">Loading…</div></div></section>
 <section class="pane" id="p-info">
@@ -30,6 +31,6 @@
 <div class="tbar" id="tbar"><button type="button" class="buy" id="openBuy">Buy · شراء</button><button type="button" class="sell" id="openSell">Sell · بيع</button><a class="btn buy" id="ddBtn" style="display:none;margin:0" target="_blank" rel="noopener">Trade on DeDust</a></div>
 <div class="scrim" id="scrim" style="display:none"></div>
 <div class="sheet" id="buySheet" style="display:none"><div class="grab"></div><h2>Buy · شراء</h2><input id="buyAmt" inputmode="decimal" value="1" aria-label="GRAM amount"><button id="buy" class="buy">Buy with GRAM</button></div>
-<div class="sheet" id="sellSheet" style="display:none"><div class="grab"></div><h2>Sell · بيع</h2><input id="sellAmt" inputmode="decimal" value="0" aria-label="ZNBt amount"><button id="sell" class="sell">Sell for GRAM</button></div>
+<div class="sheet" id="sellSheet" style="display:none"><div class="grab"></div><h2>Sell · بيع</h2><input id="sellAmt" inputmode="decimal" value="0" aria-label="Coin amount"><button id="sell" class="sell">Sell for GRAM</button></div>
 </div>
 </main><script src="/zenobia/znbt/trade.js"></script></body></html>

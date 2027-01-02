@@ -16,11 +16,24 @@ export interface IndexedCoin {
   thresholdNano?: string;
   tokensPerTon?: string;
   statsAt?: number;
+  tradeLt?: string;
+  tradesFor?: string;
+}
+export interface Trade {
+  curve: string;
+  lt: string;
+  ts: number;
+  side: "buy" | "sell";
+  wallet: string;
+  ton: string;
+  base: string;
+  tokens: string;
 }
 export interface Snapshot {
   coins: IndexedCoin[];
   updatedAt: number;
   scannedTo?: string;
+  newTrades?: Trade[];
 }
 export function refreshIndex(opts: {
   master: string;

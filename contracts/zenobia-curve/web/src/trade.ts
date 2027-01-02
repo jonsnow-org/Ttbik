@@ -248,6 +248,7 @@ async function loadStats(curveStr: string) {
     if (c.mcTon) parts.push('Market cap ≈ ' + (c.mcTon >= 1000 ? (c.mcTon / 1000).toFixed(1) + 'K' : c.mcTon.toFixed(0)) + ' GRAM');
     if (typeof c.chg24 === 'number') parts.push('24h ' + (c.chg24 > 0 ? '+' : '') + c.chg24.toFixed(1) + '%');
     if (c.raised24 && BigInt(c.raised24) > 0n) parts.push('+' + fmt(BigInt(c.raised24), 9, 2) + ' GRAM raised in 24h');
+    if (c.trades24) parts.push('Volume 24h ' + fmt(BigInt(c.vol24), 9, 2) + ' GRAM (' + c.trades24 + ' trades)');
     $('stat').textContent = parts.join(' · ');
   } catch {}
 }
@@ -255,6 +256,7 @@ async function loadStats(curveStr: string) {
 // Price on this curve is a function of the TON raised, so the map needs no price feed: it is drawn from the chain, the index only adds the trail.
 let cs = { r: 0, T: 0, V: 0 };
 let trail: { ts: number; raised: number; p: number }[] = [];
+let fills: { ts: number; p: number; v: number }[] = [];   // confirmed trades, oldest first
 let chartMode: 'curve' | 'price' = 'price';
 let tf = 3600;
 const curveMult = (x: number) => Math.pow((cs.V + x) / cs.V, 2);
@@ -311,17 +313,19 @@ function curveHtml(): string {
 
 const fmtP = (p: number) => (p === 0 ? '0' : p >= 1 ? p.toFixed(3) : p >= 0.001 ? p.toFixed(5) : p.toExponential(2));
 function priceHtml(): string {
-  const pts = trail.filter((t) => t.p > 0);
+  // real trades when there are at least two, else the index's price samples
+  let seen = trail[0]?.raised ?? 0;
+  const pts = fills.length >= 2 ? fills : trail.filter((t) => t.p > 0).map((t) => { const v = Math.abs(t.raised - seen); seen = t.raised; return { ts: t.ts, p: t.p, v }; });
   if (pts.length < 2) return '<div class="mut" style="padding:28px 0;text-align:center">The price chart fills in as the coin trades.</div>';
   const W = 320, H = 200, L = 6, R = 314, top = 12, bot = 142, vb = 188;
-  const buckets = new Map<number, { o: number; c: number; h: number; l: number; v: number; prevRaised: number }>();
-  let prev = pts[0].raised;
+  const buckets = new Map<number, { o: number; c: number; h: number; l: number; v: number }>();
+  let prevClose = pts[0].p;   // a candle opens where the one before closed
   for (const t of pts) {
     const k = Math.floor(t.ts / tf);
     const b = buckets.get(k);
-    const dv = Math.abs(t.raised - prev); prev = t.raised;
-    if (!b) buckets.set(k, { o: t.p, c: t.p, h: t.p, l: t.p, v: dv, prevRaised: t.raised });
-    else { b.c = t.p; b.h = Math.max(b.h, t.p); b.l = Math.min(b.l, t.p); b.v += dv; }
+    if (!b) buckets.set(k, { o: prevClose, c: t.p, h: Math.max(t.p, prevClose), l: Math.min(t.p, prevClose), v: t.v });
+    else { b.c = t.p; b.h = Math.max(b.h, t.p); b.l = Math.min(b.l, t.p); b.v += t.v; }
+    prevClose = t.p;
   }
   const cs2 = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]).slice(-40);
   const hi = Math.max(...cs2.map((c) => c.h)), lo = Math.min(...cs2.map((c) => c.l)), span = Math.max(hi - lo, hi * 1e-6);
@@ -360,6 +364,38 @@ async function loadChart(curveStr: string) {
     trail = (j.ticks || []).map((t: any) => ({ ts: t.ts, raised: Number(t.raised) / 1e9, p: Number(t.tpt) > 0 ? 1e9 / Number(t.tpt) : 0 })).filter((t: any) => Number.isFinite(t.raised));
   } catch { trail = []; }
   drawMap();
+}
+async function loadTrades(curveStr: string) {
+  const box = $('trades');
+  try {
+    const j = await (await fetch('/api/zenobia/coins/trades?limit=200&c=' + encodeURIComponent(curveStr), { cache: 'no-store' })).json();
+    const rows: any[] = j.trades || [];
+    fills = rows.map((t) => ({ ts: t.ts, p: Number(t.tokens) > 0 ? Number(t.base) / Number(t.tokens) : 0, v: Number(t.ton) / 1e9 })).filter((t) => t.p > 0).reverse();
+    drawMap();
+    box.textContent = '';
+    if (!rows.length) { box.textContent = 'No trades yet.'; return; }
+    for (const t of rows.slice(0, 50)) {
+      const buy = t.side === 'buy';
+      const r = document.createElement('a');
+      r.className = 'trow'; r.href = 'https://tonviewer.com/' + t.wallet; r.target = '_blank'; r.rel = 'noopener';
+      const cells: [string, string, string][] = [['b', buy ? 'Buy' : 'Sell', buy ? 'up' : 'down'], ['span', fmt(BigInt(t.ton), 9, 2) + ' GRAM', ''], ['span', short(t.wallet), ''], ['span', new Date(t.ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), 'mut']];
+      for (const [tag, text, cls] of cells) { const e = document.createElement(tag); e.textContent = text; e.className = cls; r.append(e); }
+      box.append(r);
+    }
+    const note = document.createElement('div');
+    note.className = 'mut'; note.style.marginTop = '6px';
+    note.textContent = 'Confirmed trades read from the chain. They appear a few minutes after they happen.';
+    box.append(note);
+  } catch { box.textContent = 'Trade history is not available right now.'; }
+}
+/** An old index is read again in the background, then the numbers on this page are redrawn. */
+async function freshen(curveStr: string) {
+  try {
+    const j = await (await fetch('/api/zenobia/coins/index', { cache: 'no-store' })).json();
+    if (j.updatedAt && Date.now() / 1000 - j.updatedAt < 180) return;
+    await fetch('/api/zenobia/coins/refresh', { method: 'POST' });
+    void loadStats(curveStr); void loadChart(curveStr); void loadTrades(curveStr);
+  } catch {}
 }
 async function loadTrust(curveStr: string) {
   const box = $('trust');
@@ -430,7 +466,7 @@ void (async () => {
   const t = param || cfg.curve;
   if (!t) return;
   let c: string; try { c = Address.parse(t).toString({ bounceable: true }); } catch { return; }
-  void loadStats(c); void loadChart(c); void loadHolders(c); void loadTrust(c); void initEngage(c);
+  void loadStats(c); void loadChart(c); void loadHolders(c); void loadTrust(c); void initEngage(c); void loadTrades(c); void freshen(c);
 })();
 
 document.getElementById('buyAmt')?.addEventListener('input', () => drawMap());
