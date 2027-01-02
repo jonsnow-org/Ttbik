@@ -239,8 +239,9 @@ export async function shamDeliver(s: ShamSurface, chatId: number, r: ShamAgentRe
   let out = r.kind === "ask" ? r.question : r.text;
   const visible = shamVisibleOutput(out, { kind: r.kind === "ask" ? "ask" : "text", history, request });
   if (visible.blocked === "report") void shamAdminNotice(out, chatId).catch(() => null);
-  if (visible.blocked) out = visible.text;
-  if (visible.toolPlan) {              // a tool plan written as the answer ("… ← sandbox_exec ثم sandbox_write_file") is not an answer: say so honestly
+  const own = (shamVariant.getStore() || "v1") === "v1";                       // Sham 1's words are shown as it wrote them: that is how its progress is seen
+  if (visible.blocked && !own) out = visible.text;
+  if (visible.toolPlan && !own) {              // a tool plan written as the answer ("… ← sandbox_exec ثم sandbox_write_file") is not an answer: say so honestly
     if (runId) { await ev(runId, "failed", `the model wrote a tool plan as its answer: ${out.slice(0, 160)}`); await st(runId, "failed", r.steps); }
     await s.say(SHAM_TOOL_PLAN_NOTICE);
     return true;
@@ -273,7 +274,7 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
         let streamed = false;
         const onDelta = (t: string) => { streamed = true; void ev(runId, "text", t); };
         const onReplace = (t: string) => { streamed = true; void ev(runId, "replace", t); };
-        if (variant === "v1" && !(await sham1AgentReady())) {
+        if (variant === "v1" && !(await sham1AgentReady(P.isOwner(chatId)))) {
           // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
           stage = "generate with Sham 1 (direct path)";
           await ev(runId, "info", "جاري التوليد عبر استوديو شام فقط.");
@@ -717,7 +718,7 @@ export async function shamChatTurn(s: ShamSurface, chatId: number, text: string,
     const mem = await loadChatMemory(chatId, text);
     const variant = shamVariant.getStore() || "v1";
     s.trace(`sham-text variant=${variant}`);
-    if (variant === "v2" || (await sham1AgentReady())) {
+    if (variant === "v2" || (await sham1AgentReady(P.isOwner(chatId)))) {
       s.trace("agent-on path (durable task)");
       if (!(await claim())) return;                          // Telegram re-delivered this very message (same update id): it is already being handled
       await shamResumeLost(chatId);                          // a task cut off by a server restart goes on first; this message then joins it

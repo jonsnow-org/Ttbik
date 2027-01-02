@@ -252,7 +252,8 @@ describe("the background executor (terminal): the chat and the app are front-end
       const calls: string[] = [];
       const tg: any = { api: { sendMessage: async (_c: number, t: string) => void calls.push(t) } };
       await sendShamReply(tg, 1, { type: "text", text });
-      expect(calls).toEqual([SHAM_NO_ANSWER_USER]);
+      // Sham 1 (owner 2027-01-02): what it wrote is shown, even a call that was never run; only an empty answer gets the plain line
+      expect(calls).toEqual([text.trim() ? text.replace(/</g, "‹") : SHAM_NO_ANSWER_USER]);
     }
     const calls: string[] = [];
     await sendShamReply({ api: { sendMessage: async (_c: number, t: string) => void calls.push(t) } } as any, 1, { type: "text", text: "أهلا بك" });

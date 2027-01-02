@@ -794,19 +794,25 @@ export async function sendShamReply(bot: TelegramBot, chatId: number, reply: Sha
   }
   // Sham's answer that is only tool-call markup (or nothing) used to be dropped silently («if (!full) return»): the chat got NO reply at all. Live 2026-11-29 (chat-live-proof): the old
   // Sham answered «مرحبا، من أنت؟» with `<tool_test>{"path": …}}`, which the guard (rightly) hides, and the owner saw nothing: «شام 1 لا يرد». A reply must always be a message.
+  // Sham 1's words reach the chat as it wrote them; only an empty answer gets the plain line.
+  const sham1Own = (shamVariant.getStore() || "v1") === "v1";
+  if (reply.type === "text" && sham1Own && String(reply.text || "").trim() && !stripToolCallMarkup(String(reply.text)).trim()) {
+    await bot.api.sendMessage(chatId, String(reply.text).replace(/</g, "‹").slice(0, 3800)).catch(() => null);
+    return;
+  }
   if (reply.type === "text" && !stripToolCallMarkup(String(reply.text || "")).trim()) {
     await bot.api.sendMessage(chatId, SHAM_NO_ANSWER_USER).catch(() => null);
     return;
   }
   if (reply.type === "image" && reply.b64) {
-    await bot.api.sendPhoto(chatId, new InputFile(Buffer.from(reply.b64, "base64"), "sham.png")).catch(() => null);
+    await bot.api.sendPhoto(chatId, new InputFile(Buffer.from(reply.b64, "base64"), "sham.png"), reply.text ? { caption: reply.text.slice(0, 1000) } : {}).catch(() => null);
   } else if (reply.type === "audio" && reply.b64) {
     await bot.api.sendDocument(chatId, new InputFile(Buffer.from(reply.b64, "base64"), "sham.wav")).catch(() => null);
   } else if (reply.type === "video" && reply.b64) {
     // a short clip from the model's own image tokens (sham_studio_media, video/mp4); the caption is the Studio's own line
     await bot.api.sendVideo(chatId, new InputFile(Buffer.from(reply.b64, "base64"), "sham.mp4"), reply.text ? { caption: reply.text.slice(0, 1000) } : {}).catch(() => null);
   } else if (reply.text) {
-    if (isTrainingStatusReply(reply.text)) {
+    if (!sham1Own && isTrainingStatusReply(reply.text)) {
       void shamAdminNotice(reply.text, chatId).catch(() => null);
       await bot.api.sendMessage(chatId, STALE_REPLY_USER).catch(() => null);
       return;

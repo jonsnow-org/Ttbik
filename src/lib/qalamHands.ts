@@ -13,7 +13,7 @@ export const QALAM_EXTERNAL_TOOLS = ["computer_run", "computer_read", "computer_
 
 export async function qalamWithHands(
   text: string,
-  o: { history?: { q: string; a: string }[]; user?: string; resume?: { stream: number[]; result: string; ok: boolean } },
+  o: { history?: { q: string; a: string }[]; user?: string; owner?: boolean; resume?: { stream: number[]; result: string; ok: boolean } },
   deps: { needsOk?: (name: string, args: Record<string, unknown>) => boolean; chat?: typeof qalamChat; exec: (name: string, args: Record<string, unknown>) => Promise<string>; onTool?: (name: string) => void },
 ): Promise<QalamAnswer & { handoff?: Handoff; confirm?: { name: string; args: Record<string, unknown> } }> {
   const chat = deps.chat || qalamChat;
@@ -25,7 +25,7 @@ export async function qalamWithHands(
     return got;
   };
   const done = <T extends object>(x: T) => (made.size ? { ...x, files: [...made].map(([name, b64]) => ({ name, b64 })) } : x);
-  let r = await ask(text, { history: o.history, tools, user: o.user, ...(o.resume ? { resume: o.resume } : {}) }, globalThis.fetch); // resume: after the user's tap
+  let r = await ask(text, { history: o.history, tools, user: o.user, ...(o.owner ? { owner: true } : {}), ...(o.resume ? { resume: o.resume } : {}) }, globalThis.fetch); // resume: after the user's tap
   const failed = new Set<string>(); // a call that failed is not run again
   for (let i = 0; i < 16 && r.ok && r.call && r.stream; i++) {
     const { name, args } = r.call;

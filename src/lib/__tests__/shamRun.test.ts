@@ -101,9 +101,10 @@ describe("Sham's run decides; the surface only shows", () => {
     await shamDeliver(s, 7, { kind: "text", text: "مرحبا", ...base }, "q", "b", 0, "run1", true);
     expect(rows.map((r) => r[1])).toEqual(["done"]);
   });
-  it("a tool plan written as the answer is not shown as one", async () => {
+  it("a tool plan written as the answer is not shown as one (Sham Pro)", async () => {
     const { s, calls } = surface();
-    await shamDeliver(s, 7, { kind: "text", text: "← sandbox_exec ثم sandbox_write_file", ...base }, "q", "b", 0, "run1");
+    const { shamVariant } = await import("@/lib/shamStudio");
+    await shamVariant.run("v2", () => shamDeliver(s, 7, { kind: "text", text: "← sandbox_exec ثم sandbox_write_file", ...base }, "q", "b", 0, "run1"));
     expect(calls).toEqual([`say:${SHAM_TOOL_PLAN_NOTICE}`]);
     expect(rows.some((r) => r[1] === "failed")).toBe(true);
     expect(saveChatTurn).not.toHaveBeenCalled();

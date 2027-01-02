@@ -38,6 +38,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
   const { taskEvent, taskStatus } = await import("@/lib/coderTasks");
   const db = a.db;
   const t0 = Date.now();
+  const owner = a.owner ?? (await import("@/lib/coderAuth")).ownerIds().map(String).includes(String(a.chatId));          // Qalam lets its owner see it try what it has not passed yet
   let noticeTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => { void taskEvent(a.runId, "info", QALAM_LOADING_NOTICE, db as never).catch(() => null); }, 6000);
   let r: QalamAnswer;
   const used: string[] = [], failed: string[] = [];
@@ -47,7 +48,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
     const mem = open ? await loadMemory(a.chatId, a.text, sdb(db) as never, scopeKey(a.chatId, QALAM_VARIANT, open)).catch(() => null) : null;
     const { shamNeedsOk } = await import("@/lib/shamExec");
     r = qalamToolsOn() && !a.image && !a.audio                                                 // a picture question is answered from the picture, not with tools
-      ? await qalamWithHands((await import("@/lib/taskLessons").then((L) => L.withMemory(a.chatId, "qalam", a.text))).slice(0, 4000), { user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
+      ? await qalamWithHands((await import("@/lib/taskLessons").then((L) => L.withMemory(a.chatId, "qalam", a.text))).slice(0, 4000), { owner, user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, {
           exec: async (name, args) => {
             used.push(name);
             const { qalamToolContext, shamRunTool } = await import("@/lib/shamExec");
@@ -59,7 +60,7 @@ export async function qalamAnswerTurn(a: { chatId: number; text: string; runId: 
           needsOk: (name, args) => shamNeedsOk({ id: "q", type: "function", function: { name, arguments: JSON.stringify(args) } } as never),
           onTool: (name) => { void taskEvent(a.runId, "tool", name, tdb(db)).catch(() => null); },
         })
-      : await qalamChat(a.text.slice(0, 4000), { image: a.image, audio: a.audio, owner: a.owner, user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
+      : await qalamChat(a.text.slice(0, 4000), { image: a.image, audio: a.audio, owner, user: String(a.chatId), history: mem ? historyWithFacts(mem.history, mem.facts, a.text) || undefined : undefined }, globalThis.fetch);
   } catch (e) {
     r = { ok: false, status: 503, error: String((e as Error)?.message || e).slice(0, 160) };
   }

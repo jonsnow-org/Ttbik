@@ -857,16 +857,16 @@ export async function shamOpenUserPage(url: string, session = "", timeoutMs = 60
   }
 }
 
-let sham1Ready = { at: 0, ready: false };
+let sham1Ready = { at: 0, ready: false, owner: false };
 /** Is Sham 1's agent open? Its host examines each new set of weights itself and says; SHAM1_AGENT=1 forces it on, 0 off. Asked at most every five minutes. */
-export async function sham1AgentReady(): Promise<boolean> {
+export async function sham1AgentReady(owner = false): Promise<boolean> {
   const forced = process.env.SHAM1_AGENT;
   if (forced === "1") return true;
   if (forced === "0" || shamVariant.getStore() === "v2" || !shamStudioEnabled()) return false;
-  if (Date.now() - sham1Ready.at < 300_000) return sham1Ready.ready;
-  const out = await shamCall("sham1_agent", { body_json: JSON.stringify({ ready_check: true }) }, 6000).catch(() => null);
+  if (Date.now() - sham1Ready.at < 300_000 && sham1Ready.owner === owner) return sham1Ready.ready;
+  const out = await shamCall("sham1_agent", { body_json: JSON.stringify({ ready_check: true, ...(owner ? { owner: true } : {}) }) }, 6000).catch(() => null);
   const reply = out ? parseShamReply(out) : null;
-  sham1Ready = { at: Date.now(), ready: reply?.type === "text" && reply.text === "ready" };
+  sham1Ready = { at: Date.now(), ready: reply?.type === "text" && reply.text === "ready", owner };
   return sham1Ready.ready;
 }
 

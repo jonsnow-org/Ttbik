@@ -7,6 +7,7 @@ export type Sham1Move =
   | { type: "call"; name: string; arguments: Record<string, unknown> }
   | { type: "did"; name: string; arguments: Record<string, unknown>; result: string; file?: { name: string; b64: string } } // the model's host did it itself (its own sub-agents, a file from its own computer)
   | { type: "final"; text: string }
+  | { type: "media"; file: { name: string; b64: string }; text?: string } // what it made itself (a picture, a sound, a clip) is the answer
   | { type: "handoff"; arguments: Record<string, unknown>; result: { ok?: boolean; error?: string } } // its screen is the user's now
   | { type: "stuck" | "error" | "notice" | "busy" | "loading"; text: string };
 export type Sham1Step = { name: string; arguments: Record<string, unknown>; result: string };
@@ -87,8 +88,14 @@ export async function sham1AgentRun(opts: {
       steps.push({ name: "computer_handoff", arguments: move.arguments, result: `error: ${String(move.result?.error || "the screen could not be handed over").slice(0, 200)}` });
       continue;
     }
+    if (move?.type === "media") {
+      const sent = opts.sendFile ? await opts.sendFile(move.file.name, Buffer.from(move.file.b64, "base64")).then(() => true, () => false) : false;
+      return { kind: "text", text: sent ? String(move.text || "").trim() || "هذا ما صنعته." : SHAM1_STUCK_LINE, used: used(), steps: steps.length };
+    }
     if (!move || move.type !== "call") {
-      const text = move?.type === "final" ? move.text.trim() : "";
+      // what it really did is shown: its own words, or what it wrote that could not be run
+      const tried = move?.type === "stuck" && move.text?.trim() ? `${SHAM1_STUCK_LINE}\n(ما حدث: ${move.text.trim().slice(0, 300)})` : "";
+      const text = move?.type === "final" ? move.text.trim() : tried;
       return { kind: "text", text: text || SHAM1_STUCK_LINE, used: used(), steps: steps.length };
     }
     if (move.name === "ask_user") return { kind: "ask", question: String(move.arguments.question || "").trim() || SHAM1_STUCK_LINE, used: used(), steps: steps.length };

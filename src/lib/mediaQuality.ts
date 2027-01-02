@@ -124,11 +124,12 @@ export function mediaError(reason: MediaReasonCode, detail = "", keep: Record<st
 export async function vetMedia<T extends MediaLike>(reply: T | null | undefined, opts: { bypassContentHeuristics?: boolean } = {}): Promise<T | MediaLike | null | undefined> {
   if (!reply || !["image", "audio", "video"].includes(String(reply.type))) return reply;
   const keep = Object.fromEntries(Object.entries(reply).filter(([key]) => key === "backend" || key === "route"));
+  const own = reply.own_output === true;            // the model's host already judged it and hands it over as the model made it
   try {
     const encoded = String(reply.b64 || "").split(",").pop() || "";
     const raw = Buffer.from(encoded, "base64");
-    if (reply.type === "image") await checkImage(raw, opts.bypassContentHeuristics ? { allowBlank: true, rejectNoise: false } : {});
-    else if (reply.type === "audio") checkWav(raw, opts.bypassContentHeuristics ? { allowSilent: true } : {});
+    if (reply.type === "image") await checkImage(raw, opts.bypassContentHeuristics || own ? { allowBlank: true, rejectNoise: false } : {});
+    else if (reply.type === "audio") checkWav(raw, opts.bypassContentHeuristics || own ? { allowSilent: true } : {});
     else checkMp4(raw);
     return reply;
   } catch (error) {
