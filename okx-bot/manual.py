@@ -16,6 +16,7 @@ import exchanges
 import prefs
 import regime
 import resmom
+import unlock
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -59,6 +60,7 @@ async def push(store, md, send, sigs: dict, bias, now_ms: int) -> int:
     # One card per coin per weekly book. Long and short together, so the BTC direction filter does not apply.
     book = resmom.book(store)
     signals += [dataclasses.replace(s, bar_ts=book["day"] * resmom.DAY) for s in resmom.signals(book, now_ms)]
+    signals += unlock.signals(unlock.book(store), now_ms)    # only after the paper watch passes
     LATEST.clear()
     LATEST.update({(s.strategy, s.inst, s.side): s for s in signals})
     sent, day = 0, now_ms // 86_400_000
@@ -73,7 +75,7 @@ async def push(store, md, send, sigs: dict, bias, now_ms: int) -> int:
                 break
             if store.seen(uid, "card:" + s.strategy, s.inst, s.bar_ts):
                 continue
-            if s.strategy == resmom.ID and exchanges.of(uid) != exchanges.DEFAULT:
+            if s.strategy in (resmom.ID, unlock.ID) and exchanges.of(uid) != exchanges.DEFAULT:
                 continue                                    # its coin universe is OKX's
             try:
                 await send(uid, s)
@@ -127,7 +129,10 @@ async def open_signal(store, md, notify, uid: int, sid: str, inst: str, side: st
     open_pos = engine._ledger_positions(store, uid, live)
     if any(p["inst"] == inst for p in open_pos):
         return "already_open"
-    if sid == resmom.ID:
+    if sid == unlock.ID:
+        ok = await engine._open(store, md, notify, u, unlock.STRATEGY, sig, live, open_pos,
+                                reserved_exposure=patient.deployed(patient.load(store, uid, ledger)))
+    elif sid == resmom.ID:
         # kept under its own id: the sleeve's size, instrument list and weekly exit apply, as tested
         ok = await engine._open(store, md, notify, u, resmom.STRATEGY, sig, live, open_pos,
                                 reserved_exposure=patient.deployed(patient.load(store, uid, ledger)))
