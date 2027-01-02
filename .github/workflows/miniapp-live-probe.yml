@@ -47,6 +47,6 @@ jobs:
               ok = r.get("ok")
               bad += 0 if ok else 1
               extra = {k: v for k, v in r.items() if k not in ("op", "ok", "s")}
-              print(f"OP | {r['op']:<16} | {'OK ' if ok else 'ERR'} | {r['s']}s | {json.dumps(extra, ensure_ascii=False)[:600]}")
+              print(f"OP | {r['op']:<16} | {'OK ' if ok else 'ERR'} | {r.get('s', '-')}s | {json.dumps(extra, ensure_ascii=False)[:1500]}")
           print("failed ops:", bad)
           PY
