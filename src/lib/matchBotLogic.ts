@@ -1,4 +1,5 @@
 import { normalizeLocalizedDigits } from "@/lib/numberInput";
+import { adminBackKeyboard, isAdminCancel } from "@/lib/adminBack";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { ownerGate } from "@/lib/ownerPanel";
 import { classifyProfile } from "@/lib/profileAutoReview";
@@ -216,7 +217,6 @@ export function upgradesMenuLabels(discount = false): string[] {
   return [
     "💰 رصيدي وإيداع",
     VIP_TRIAL_BUTTON,
-    MATCHMAKER_BUTTON,
     upgradeLabel("boost", discount),
     upgradeLabel("verify", discount),
     upgradeLabel("photos", discount),
@@ -2595,17 +2595,17 @@ async function handleAdminMessage(bot: TelegramBot, botId: string, chatId: numbe
   }
   if (text === "📢 بث جماعي") {
     await setPending(adminId, { mode: "admin_broadcast" });
-    await bot.api.sendMessage(chatId, `📢 أرسل نص الرسالة التي تريد بثّها لجميع المستخدمين المُفعّلين. لإلغاء العملية اضغط أي زر آخر من القائمة.\n\n${BROADCAST_COMPOSE_HINT}`);
+    await bot.api.sendMessage(chatId, `📢 أرسل نص الرسالة التي تريد بثّها لجميع المستخدمين المُفعّلين. لإلغاء العملية اضغط أي زر آخر من القائمة.\n\n${BROADCAST_COMPOSE_HINT}`, { reply_markup: adminBackKeyboard() });
     return;
   }
   if (text === "🔎 بحث عن مستخدم") {
     await setPending(adminId, { mode: "admin_lookup" });
-    await bot.api.sendMessage(chatId, "🔎 أرسل آيدي المستخدم (Telegram ID):");
+    await bot.api.sendMessage(chatId, "🔎 أرسل آيدي المستخدم (Telegram ID):", { reply_markup: adminBackKeyboard() });
     return;
   }
   if (text === "🔓 رفع حظر/كتم") {
     await setPending(adminId, { mode: "admin_unban" });
-    await bot.api.sendMessage(chatId, "🔓 أرسل آيدي المستخدم الذي تريد رفع الحظر/الكتم عنه:");
+    await bot.api.sendMessage(chatId, "🔓 أرسل آيدي المستخدم الذي تريد رفع الحظر/الكتم عنه:", { reply_markup: adminBackKeyboard() });
     return;
   }
   if (text === "📥 الرسائل الواردة") {
@@ -2863,6 +2863,11 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
     // follow-up message) — excluded from all user-facing stats/broadcasts.
     const adminUser = await ensureMatchUser(botRow.id, tgUserId);
     const adminPending = adminUser.pendingAction as PendingAction | null;
+    if (isAdminCancel(adminPending, text)) {
+      await setPending(tgUserId, null);
+      await bot.api.sendMessage(chatId, "تم الإلغاء.", { reply_markup: adminMenu(botRow.id) });
+      return;
+    }
     if (adminPending && !ADMIN_COMMANDS.has(text)) {
       await setPending(tgUserId, null);
       if (adminPending.mode === "admin_broadcast") {
@@ -2885,10 +2890,12 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
       }
       if (adminPending.mode === "admin_lookup") {
         await sendUserLookup(bot, chatId, text);
+        await bot.api.sendMessage(chatId, "🛠 لوحة التحكم:", { reply_markup: adminMenu(botRow.id) });
         return;
       }
       if (adminPending.mode === "admin_unban") {
         await runUnban(bot, chatId, text);
+        await bot.api.sendMessage(chatId, "🛠 لوحة التحكم:", { reply_markup: adminMenu(botRow.id) });
         return;
       }
       if (adminPending.mode === "admin_reply") {

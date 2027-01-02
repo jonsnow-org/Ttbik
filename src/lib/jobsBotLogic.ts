@@ -1,4 +1,5 @@
 import { normalizeLocalizedDigits, parseLocalizedNumber } from "@/lib/numberInput";
+import { adminBackKeyboard, isAdminCancel } from "@/lib/adminBack";
 import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { autoCheckJobPosting } from "@/lib/autoApprove/jobsAuto";
@@ -299,9 +300,7 @@ function ensureJobsAppMenu(botRow: BotRow) {
 function appKeyboard(botId: string): InlineKeyboard {
   return new InlineKeyboard()
     .webApp("📱 افتح التطبيق", appLink(botId, "home")).row()
-    .webApp("🛍 متاجر البائعين", appLink(botId, "shops")).webApp("🛒 المتجر", appLink(botId, "store")).row()
-    .webApp("📂 طلباتي", appLink(botId, "orders")).webApp("🏪 متجري", appLink(botId, "myshop")).row()
-    .webApp("💼 العمل", appLink(botId, "work")).webApp("🏷 المناقصات", appLink(botId, "tenders"));
+    .webApp("🛍 متاجر البائعين", appLink(botId, "shops")).webApp("🏪 متجري", appLink(botId, "myshop"));
 }
 async function sendAppEntry(bot: TelegramBot, chatId: number, botId: string, section?: "shops" | "orders" | "work" | "tenders") {
   if (section === "work" || section === "tenders") {
@@ -1447,6 +1446,11 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
       await bot.api.sendMessage(chatId, "🛠 لوحة تحكم بوت فرص العمل.", { reply_markup: adminMenu() });
       return;
     }
+    if (isAdminCancel(adminPending, text)) {
+      await setPending(tgUserId, null);
+      await bot.api.sendMessage(chatId, "تم الإلغاء.", { reply_markup: adminMenu() });
+      return;
+    }
     if (adminPending?.mode === "admin_broadcast" && text) {
       await setPending(tgUserId, null);
       const recipients = await prisma.jobsUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
@@ -1456,7 +1460,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
         messageText,
         (recipientId, payload) => bot.api.sendMessage(recipientId, payload),
       );
-      await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`);
+      await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`, { reply_markup: adminMenu() });
       return;
     }
     if (adminPending?.mode === "admin_lookup" && text) {
@@ -1465,7 +1469,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
       const profile = await prisma.jobsProfile.findUnique({ where: { userId: targetId } });
       const user = await prisma.jobsUser.findUnique({ where: { id: targetId } });
       if (!user) {
-        await bot.api.sendMessage(chatId, "لم يتم العثور على مستخدم بهذا الآيدي.");
+        await bot.api.sendMessage(chatId, "لم يتم العثور على مستخدم بهذا الآيدي.", { reply_markup: adminMenu() });
         return;
       }
       const [listingsCount, wantedCount, postingsCount, reportsAgainst] = await Promise.all([
@@ -1499,21 +1503,21 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
       await setPending(tgUserId, null);
       const targetId = text.replace(/[^0-9]/g, "");
       await prisma.jobsUser.update({ where: { id: targetId }, data: { isBanned: false, mutedUntil: null } }).catch(() => null);
-      await bot.api.sendMessage(chatId, `✅ تم رفع الحظر/الكتم عن ${targetId}.`);
+      await bot.api.sendMessage(chatId, `✅ تم رفع الحظر/الكتم عن ${targetId}.`, { reply_markup: adminMenu() });
       await bot.api.sendMessage(Number(targetId), "✅ تم رفع الحظر/الكتم عنك من قِبل الإدارة، يمكنك استخدام البوت الآن.").catch(() => null);
       return;
     }
     if (adminPending?.mode === "admin_channel" && text) {
       await setPending(tgUserId, null);
       await prisma.bot.update({ where: { id: botRow.id }, data: { requiredChannel: isSkip(text) ? null : text.replace(/^@/, "") } });
-      await bot.api.sendMessage(chatId, isSkip(text) ? "✅ تم إلغاء اشتراط الاشتراك الإجباري." : `✅ تم تعيين قناة الاشتراك الإجباري: @${text.replace(/^@/, "")}`);
+      await bot.api.sendMessage(chatId, isSkip(text) ? "✅ تم إلغاء اشتراط الاشتراك الإجباري." : `✅ تم تعيين قناة الاشتراك الإجباري: @${text.replace(/^@/, "")}`, { reply_markup: adminMenu() });
       return;
     }
     if (adminPending?.mode === "admin_reply" && text) {
       await setPending(tgUserId, null);
       await bot.api.sendMessage(Number(adminPending.targetUserId), `↩️ رد من الإدارة:\n\n${text}`).catch(() => null);
       await prisma.jobsAdminMessage.update({ where: { id: adminPending.messageId }, data: { status: "READ" } }).catch(() => null);
-      await bot.api.sendMessage(chatId, "✅ تم إرسال ردك.");
+      await bot.api.sendMessage(chatId, "✅ تم إرسال ردك.", { reply_markup: adminMenu() });
       return;
     }
     if (text === "📊 الإحصائيات") return sendAdminStats(bot, botRow.id, chatId);
@@ -1529,7 +1533,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
     }
     if (text === "🔎 بحث عن مستخدم") {
       await setPending(tgUserId, { mode: "admin_lookup" });
-      await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:");
+      await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:", { reply_markup: adminBackKeyboard() });
       return;
     }
     if (text === "📡 قناة الاشتراك الإجباري") {
@@ -1539,12 +1543,12 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
     }
     if (text === "🔓 رفع حظر/كتم") {
       await setPending(tgUserId, { mode: "admin_unban" });
-      await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:");
+      await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:", { reply_markup: adminBackKeyboard() });
       return;
     }
     if (text === "📢 بث جماعي") {
       await setPending(tgUserId, { mode: "admin_broadcast" });
-      await bot.api.sendMessage(chatId, `✍️ اكتب رسالة البث الجماعي — ستُرسل لجميع مستخدمي البوت:\n\n${BROADCAST_COMPOSE_HINT}`);
+      await bot.api.sendMessage(chatId, `✍️ اكتب رسالة البث الجماعي — ستُرسل لجميع مستخدمي البوت:\n\n${BROADCAST_COMPOSE_HINT}`, { reply_markup: adminBackKeyboard() });
       return;
     }
     // anything else the owner sends (typo, sticker, stale button) used to get no reply at all

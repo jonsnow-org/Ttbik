@@ -1,4 +1,5 @@
 import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
+import { adminBackKeyboard, isAdminCancel } from "@/lib/adminBack";
 import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -116,12 +117,17 @@ async function handleCapsuleAdmin(bot: TelegramBot, botRow: BotRow, msg: any): P
     await bot.api.sendMessage(chatId, "🛠 لوحة تحكم بوت كبسولة الزمن.", { reply_markup: adminMenu() });
     return true;
   }
+  if (isAdminCancel(pending, text)) {
+    await setPending(tgUserId, null);
+    await bot.api.sendMessage(chatId, "تم الإلغاء.", { reply_markup: adminMenu() });
+    return true;
+  }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
     const own = await prisma.capsuleUser.findMany({ where: { botId: botRow.id }, select: { id: true } });
     const recipients = await botRecipients(botRow.id, own.map((r) => r.id), SUPER_ADMIN_ID);
     const { sent } = await sendTelegramBroadcast(recipients, formatBroadcastText(text), (id, payload) => bot.api.sendMessage(id, payload));
-    await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`);
+    await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`, { reply_markup: adminMenu() });
     return true;
   }
   if (pending?.mode === "admin_lookup" && text) {
@@ -129,7 +135,7 @@ async function handleCapsuleAdmin(bot: TelegramBot, botRow: BotRow, msg: any): P
     const targetId = text.replace(/[^0-9]/g, "");
     const user = await prisma.capsuleUser.findUnique({ where: { id: targetId } });
     if (!user) {
-      await bot.api.sendMessage(chatId, "لم يتم العثور على مستخدم بهذا الآيدي.");
+      await bot.api.sendMessage(chatId, "لم يتم العثور على مستخدم بهذا الآيدي.", { reply_markup: adminMenu() });
       return true;
     }
     const muted = user.mutedUntil && user.mutedUntil > new Date();
@@ -160,24 +166,24 @@ async function handleCapsuleAdmin(bot: TelegramBot, botRow: BotRow, msg: any): P
   }
   if (text === "🔎 بحث عن مستخدم") {
     await setPending(tgUserId, { mode: "admin_lookup" });
-    await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:");
+    await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:", { reply_markup: adminBackKeyboard() });
     return true;
   }
   if (text === "📡 قناة الاشتراك الإجباري") {
     await setPending(tgUserId, { mode: "admin_channel" });
-    await bot.api.sendMessage(chatId, "أرسل معرّف القناة (@channel)، أو اضغط تخطّي لإلغاء الاشتراط الحالي:", { reply_markup: new Keyboard().text("⏭ تخطّي").resized() });
+    await bot.api.sendMessage(chatId, "أرسل معرّف القناة (@channel)، أو اضغط تخطّي لإلغاء الاشتراط الحالي:", { reply_markup: adminBackKeyboard("⏭ تخطّي") });
     return true;
   }
   if (pending?.mode === "admin_channel" && text) {
     await setPending(tgUserId, null);
     const skip = text === "⏭ تخطّي";
     await prisma.bot.update({ where: { id: botRow.id }, data: { requiredChannel: skip ? null : text.replace(/^@/, "") } });
-    await bot.api.sendMessage(chatId, skip ? "✅ تم إلغاء اشتراط الاشتراك الإجباري." : `✅ تم تعيين قناة الاشتراك الإجباري: @${text.replace(/^@/, "")}`);
+    await bot.api.sendMessage(chatId, skip ? "✅ تم إلغاء اشتراط الاشتراك الإجباري." : `✅ تم تعيين قناة الاشتراك الإجباري: @${text.replace(/^@/, "")}`, { reply_markup: adminMenu() });
     return true;
   }
   if (text === "📢 بث جماعي") {
     await setPending(tgUserId, { mode: "admin_broadcast" });
-    await bot.api.sendMessage(chatId, `✍️ اكتب رسالة البث الجماعي — ستُرسل لجميع مستخدمي البوت:\n\n${BROADCAST_COMPOSE_HINT}`);
+    await bot.api.sendMessage(chatId, `✍️ اكتب رسالة البث الجماعي — ستُرسل لجميع مستخدمي البوت:\n\n${BROADCAST_COMPOSE_HINT}`, { reply_markup: adminBackKeyboard() });
     return true;
   }
   // anything else the owner sends used to get no reply at all

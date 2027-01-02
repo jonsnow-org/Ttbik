@@ -108,7 +108,7 @@ describe("upgrades keyboard is a grid", () => {
     expect(rows[rows.length - 1]).toEqual(["🔙 القائمة الرئيسية"]);
     const flat = rows.flat();
     for (const l of upgradesMenuLabels(false)) expect(flat).toContain(l);
-    expect(flat).toContain(MATCHMAKER_BUTTON);
+    expect(flat).not.toContain(MATCHMAKER_BUTTON); // it is on the main menu already: no duplicate (owner, 2027-01-02)
   });
 });
 
