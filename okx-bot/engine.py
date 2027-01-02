@@ -2620,6 +2620,10 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 if decision.btc_bias is not None:
                     store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)   # judged once, like the backtest
                 continue
+            if is_auto(u) and regime.long_guard_blocks(sid, sig.side, decision.btc_bias):
+                store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+                store.log(uid, "skip_entry", f"{sig.inst}: {sid} buy skipped, BTC is in a downtrend")
+                continue
             if any(p["inst"] == sig.inst for p in open_pos):
                 _log_once_per_bar(store, uid, "skip_inst_busy", sig.inst, int(sig.bar_ts), "skip_entry",
                                   f"{sig.inst}: {sid} signal skipped, instrument already has an open position")
