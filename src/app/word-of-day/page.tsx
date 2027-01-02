@@ -1,3 +1,4 @@
+import ShareRow from "@/components/ShareRow";
 import type { Metadata } from "next";
 import Link from "next/link";
 import AdSlot from "@/components/AdSlot";
@@ -99,6 +100,7 @@ export default function WordOfDayPage() {
           </Link>
         </p>
       </main>
+      <ShareRow />
     </>
   );
 }

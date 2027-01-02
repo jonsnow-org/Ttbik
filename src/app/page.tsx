@@ -19,6 +19,7 @@ import TodayStrip from "@/components/TodayStrip";
 import SectionBackdrop from "@/components/SectionBackdrop";
 import { latestEvent } from "@/lib/eventsIndex";
 import { latestNewsItem } from "@/lib/newsItems";
+import { daysUntil, nextRamadan } from "@/lib/ramadan";
 
 export const revalidate = 30;
 
@@ -38,6 +39,9 @@ const POPULAR = [
 export default async function HomePage() {
   const news = latestNewsItem();
   const event = latestEvent();
+  // the season's pages on the first screen in the two months before Ramadan and during it
+  const ramadan = nextRamadan();
+  const toRamadan = ramadan.days.length ? daysUntil(ramadan.days[0]) : 999;
 
   return (
     <div>
@@ -54,6 +58,11 @@ export default async function HomePage() {
             <p className="mt-4 text-base text-slate-600 sm:text-lg">
               احسب، حوّل، وصمّم مباشرة من المتصفح، بلا تسجيل ولا تحميل — وتصفّح بوتاتنا الجاهزة أدناه.
             </p>
+            {toRamadan <= 60 && (
+              <Link href="/ramadan" className="mt-5 block rounded-2xl bg-gradient-to-l from-indigo-700 to-violet-700 px-4 py-3 text-sm font-bold text-white shadow-md">
+                🌙 {toRamadan > 0 ? `بقي ${toRamadan} يوماً على رمضان ${ramadan.hijriYear}` : `رمضان ${ramadan.hijriYear} مبارك`} — إمساكية مدينتك ←
+              </Link>
+            )}
             <nav aria-label="الأكثر استخداماً" className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {POPULAR.map((t) => (
                 <Link key={t.href} href={t.href} className="rounded-2xl bg-white px-3 py-3 text-sm font-bold text-slate-800 shadow-sm ring-1 ring-brand-200 transition hover:-translate-y-0.5 hover:shadow-md">
