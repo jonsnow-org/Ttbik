@@ -17,3 +17,13 @@ class SmallTalk(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Useless(unittest.TestCase):
+    def test_a_refusal_or_a_copied_page_is_not_an_answer(self):
+        page = "رفع أسي - ويكيبيديا: الرفع الأسي أو الرفع إلى أس هو تكرار ضرب العدد في نفسه عدة مرات"
+        self.assertTrue(sham_grounded.useless("لا أجد الجواب في المراجع التي وصلتني.", [page]))
+        self.assertTrue(sham_grounded.useless(page[:60], [page]))
+        self.assertTrue(sham_grounded.useless("", [page]))
+        self.assertFalse(sham_grounded.useless("دمشق.", ["دمشق عاصمة سوريا وأكبر مدنها"]))
+        self.assertFalse(sham_grounded.useless("عاصمة سوريا هي دمشق، وهي من أقدم المدن المأهولة في العالم.", [page]))

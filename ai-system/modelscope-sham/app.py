@@ -1715,8 +1715,8 @@ def _answer_from_source(question: str, max_new_tokens: float) -> str | None:
             if t < tok.vocab_size:
                 out.append(t)
     text = tok.decode(out).strip()
-    if not text:
-        return None
+    if sham_grounded.useless(text, passages):
+        return None                                   # answered as if no source had been found
     try:                                              # what it read is also what it learns from
         self_learn.record_reading(question, [{"name": "web_search", "result": "\n".join(passages)}])
     except Exception:  # noqa: BLE001
