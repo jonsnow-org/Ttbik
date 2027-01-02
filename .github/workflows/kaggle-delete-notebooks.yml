@@ -25,6 +25,9 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install kaggle six
+      - name: Free disk for a weight file
+        if: ${{ inputs.datasets != '' }}
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc && df -h / | tail -1
       - name: Delete
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
@@ -48,6 +51,27 @@ jobs:
           for d in $DATASETS; do
             case "$d" in sham-archive-*) ;; *) echo "SKIP not an archive: $d"; continue;; esac
             kaggle datasets files "jonsnowjonsnow/$d" 2>&1 | head -30
+            # what it holds, before anyone decides: its own small history and log (never the weights)
+            rm -rf peek; mkdir peek
+            kaggle datasets files "jonsnowjonsnow/$d" --csv 2>/dev/null | cut -d, -f1 | grep -E '\.(json|log)$' | grep -v tokenizer | while read -r f; do
+              kaggle datasets download "jonsnowjonsnow/$d" -f "$f" -p peek --unzip -q >/dev/null 2>&1 || echo "could not read $f"
+            done
+            for f in peek/*; do [ -f "$f" ] && { echo "=== $f"; [ "${f%.zip}" != "$f" ] && unzip -p "$f" | tail -c 5000 || tail -c 5000 "$f"; echo; }; done
+            # are its weights a copy of the ones the kept dataset holds? fingerprint both, one at a time
+            for kept in "$d" sham-v2-checkpoint; do
+              path=final_merged.pt; [ "$kept" = "$d" ] && path=output/for_dataset_upload/final_merged.pt
+              rm -rf w; mkdir w
+              kaggle datasets download "jonsnowjonsnow/$kept" -f "$path" -p w -q >/dev/null 2>&1 || echo "could not download from $kept"
+              for f in w/*; do
+                [ -f "$f" ] || continue
+                if [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' ')" = "504b0304" ] && unzip -l "$f" | grep -q ' final_merged.pt$'; then
+                  echo "WEIGHTS $kept $(unzip -p "$f" final_merged.pt | sha256sum | cut -c1-64) (zipped)"
+                else
+                  echo "WEIGHTS $kept $(sha256sum "$f" | cut -c1-64) $(stat -c %s "$f")"
+                fi
+              done
+              rm -rf w
+            done
             if [ "$CONFIRM" = "DELETE" ]; then
               out=$(kaggle datasets delete "jonsnowjonsnow/$d" -y 2>&1 | tail -2 | tr '\n' ' '); echo "dataset deleted? $d -> $out"
             else
