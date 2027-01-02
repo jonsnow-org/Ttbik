@@ -5,6 +5,7 @@
  */
 import { prisma } from "@/lib/prisma";
 import { moneySummary } from "@/lib/moneyLog";
+import { literiumTotals } from "@/lib/literiumBridge";
 import { OWNER_DOGE, OWNER_TON_RECEIVE, OWNER_USDT_TRC20 } from "@/lib/usdtWallet";
 import { claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
 import { AUTO_AUDIT_THRESHOLD, PLATFORM_DAILY_CAP, USER_DAILY_CAP } from "@/lib/autoApprove/withdrawAuto";
@@ -178,10 +179,10 @@ export async function treasuryText(section: TreasurySection): Promise<string> {
     ].join("\n");
   }
   if (section === "paid") {
-    const [m30, t30, t365] = await Promise.all([moneySummary(30).catch(() => null), provenTotals(30), provenTotals(365)]);
+    const [m30, t30, t365, lit] = await Promise.all([moneySummary(30).catch(() => null), provenTotals(30), provenTotals(365), literiumTotals(30)]);
     const lines = (m30?.byVia || []).map((v) => `• ${v.via}: ${v.count} دفعة · ${usd(v.usd)}${v.unproven ? ` · بلا إثبات ${v.unproven}` : ""}\n  ${v.whereItSits}`);
     const bad = (m30?.paidWithoutRecord || []).map((b) => `⚠️ بانر مدفوع بلا سجل: ${b.code} · ${usd(b.usd)}`);
-    return [`🧾 المدفوعات`, `وصلت وثبتت بإثبات — آخر 30 يومًا: ${usd(t30.proven)} (${t30.provenCount}) · آخر سنة: ${usd(t365.proven)} (${t365.provenCount})`, t30.unprovenCount ? `⚠️ مسجّلة بلا إثبات (لا تُحسب إيرادًا): ${usd(t30.unproven)} (${t30.unprovenCount})` : "", "", ...(lines.length ? lines : ["لا دفعات بعد."]), ...(bad.length ? ["", ...bad] : [])].filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n");
+    return [`🧾 المدفوعات`, `وصلت وثبتت بإثبات — آخر 30 يومًا: ${usd(t30.proven)} (${t30.provenCount}) · آخر سنة: ${usd(t365.proven)} (${t365.provenCount})`, t30.unprovenCount ? `⚠️ مسجّلة بلا إثبات (لا تُحسب إيرادًا): ${usd(t30.unproven)} (${t30.unprovenCount})` : "", `✍️ منها ليتيريوم (30 يومًا): ${usd(lit.usd)} (${lit.count})`, "", ...(lines.length ? lines : ["لا دفعات بعد."]), ...(bad.length ? ["", ...bad] : [])].filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n");
   }
   if (section === "open") {
     const rows = await prisma.$queryRaw<OpenRow[]>`SELECT chain, usd, expires_at FROM chain_deposit_requests WHERE status = 'OPEN' AND expires_at > now() ORDER BY created_at DESC LIMIT 15`.catch(() => [] as OpenRow[]);
