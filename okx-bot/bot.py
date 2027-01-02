@@ -1676,11 +1676,11 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     learning_names_ar = {
         "trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين",
-        "resmom": "الزخم المتبقي", "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
+        "resmom": "الزخم المتبقي", "unlock": "بيع ما قبل الفك", "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "deepdip": "صيّاد الانهيار", "wgrid": "شبكة العطلة", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
     }
     learning_names_en = {
         "trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders",
-        "resmom": "Residual momentum", "grid": "Grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "deepdip": "Crash catcher", "wgrid": "Weekend grid", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)", "indicators": "Daily indicators", "patient": "Patient spot",
+        "resmom": "Residual momentum", "unlock": "Pre-unlock short", "grid": "Grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "deepdip": "Crash catcher", "wgrid": "Weekend grid", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)", "indicators": "Daily indicators", "patient": "Patient spot",
     }
     lines.append("")
     if L == "ar":

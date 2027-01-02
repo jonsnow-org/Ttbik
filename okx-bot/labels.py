@@ -32,6 +32,8 @@ _EXACT = {   # code: (Arabic, English)
     "portfolio risk budget exhausted": ("اكتملت المخاطرة المسموحة للمحفظة", "portfolio risk budget used up"),
 }
 _PATTERNS = (   # regex, (Arabic, English)
+    (r"token unlock window ended", ("انتهت فترة فك التجميد", "unlock window ended")),
+    (r"token unlock", ("قبل فك تجميد كبير", "ahead of a large unlock")),
     (r"copy:.*", ("نسخ متداول محترف", "copying a lead trader")),
     (r"trailing stop .*", ("الوقف المتحرك", "trailing stop")),
     (r"momentum turned .*", ("انعكس الزخم", "momentum reversed")),

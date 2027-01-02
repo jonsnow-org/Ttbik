@@ -157,7 +157,8 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
 # copy/grid were not measured and keep the old rule.
 LOCK_RULES = {"deepdip": None, "trend": None, "lottery": None, "momentum4h": None, "indicators": None, "breakout4h": None, "volume4h": None, "momentum_x": None, "trend_x": None, "breakout_alt": None,
               "trend_x_wide": None, "momentum4h_wide": None, "breakout1h": None,
-              "resmom": None}   # resmom: fixed stop until the weekly rebalance, as tested
+              "resmom": None,   # resmom: fixed stop until the weekly rebalance, as tested
+              "unlock": None}   # unlock: fixed stop until its window ends, as tested
 DEFAULT_LOCK = (1.0, 1.0)
 # Shorts of the tested signal methods lock profit late: break-even plus costs at +2R, then 2.5R behind (RESEARCH.md
 # 2026-12-31). Longs keep running to their own exit: locking them cut 2023-24 badly.
@@ -366,6 +367,15 @@ EXISTING_AUTO_RISK_SCALE = 0.8
 
 def existing_auto_scale(strategy_id: str, auto: bool) -> float:
     return EXISTING_AUTO_RISK_SCALE if auto and strategy_id not in (RESMOM_ID, "manual", "grid", "wgrid") else 1.0
+
+
+def unlock_order_allowed(leverage: float, positions: list[dict], limit: int) -> tuple[bool, str]:
+    """The token-unlock short picks its coins from its own calendar: its own slots, no leverage."""
+    if leverage != 1:
+        return False, "leverage_too_high"
+    if sum(p.get("strategy") == "unlock" for p in positions) >= limit:
+        return False, "too_many_positions"
+    return True, "ok"
 
 
 def resmom_room(allocation: float, positions: list[dict]) -> float:

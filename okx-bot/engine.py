@@ -46,6 +46,7 @@ import labels
 import strategy_governor
 import ws_feed
 import resmom
+import unlock
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -694,6 +695,8 @@ CLOSED_BAR_STRATEGIES = ("deepdip", "trend", "momentum4h", "breakout4h", "breako
 
 async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
     """Fetch what quant.entry_scale needs. Missing data leaves the hard risk limits as the only limits."""
+    if sig.strategy == unlock.ID:          # tested without this overlay
+        return 1.0, "", {}
     if sig.strategy == resmom.ID:          # tested without this overlay; its stop and size already follow volatility
         return 1.0, "", {}
     policy = quant.load_policy()
@@ -1392,6 +1395,13 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                     continue
                 if nxt != pos["last_check_ts"]:
                     store.touch_position(pos["id"], nxt)
+            if pos["strategy"] == unlock.ID:           # fixed stop, then out when the tested window ends
+                if unlock.expired(pos["opened_ts"], int(time.time() * 1000)):
+                    if pos_live:
+                        await _close_live_managed(store, notify, L, pos, unlock.CLOSE_REASON)
+                    else:
+                        await _close(store, notify, L, pos, price, unlock.CLOSE_REASON)
+                continue
             if pos["strategy"] == resmom.ID:           # fixed stop until a later weekly book drops it
                 if resmom.should_exit(resmom.book(store), pos):
                     if pos_live:
@@ -1829,6 +1839,9 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     base_risk = strat.risk_per_trade if fixed is None else fixed
     price = await md.last_price(sig.inst)
     sleeve = strat.id == resmom.ID
+    if strat.id == unlock.ID:                          # the stop is measured from the entry price, as tested
+        sig = _copy.copy(sig)
+        sig.stop = price * (1 + unlock.STOP)
     if sleeve:                                         # the stop distance is measured from the entry price, as tested
         sig = _copy.copy(sig)
         sig.stop = price * (1 - _dir(sig.side) * sig.dist)
@@ -1995,6 +2008,11 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             total_exposure_left = max(0.0, min(total_exposure_left, float(u["amount"]) - risk.gross_exposure_used(open_pos)
                                                - _finite_exposure(reserved_exposure)))
         open_notional = 0.0                            # bounded by the account's gross exposure above
+    if strat.id == unlock.ID:
+        lev = 1
+        min_budget = min_ceiling = (min(float(u["amount"]) * unlock.MIN_CONTRACT_RISK, portfolio_budget)
+                                    * learning_scale * execution_scale)
+        min_exposure = total_exposure_left
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
                                     open_notional, max_total_notional=total_exposure_left,
                                     min_contract_budget=min_budget, min_contract_ceiling=min_ceiling,
@@ -2024,6 +2042,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         return False
     if sleeve:
         ok, gate = risk.resmom_order_allowed(resmom.allowed(store, sig.inst), lev, open_pos, sig.side)
+    elif strat.id == unlock.ID:
+        ok, gate = risk.unlock_order_allowed(lev, open_pos, unlock.MAX_POSITIONS)
     else:
         ok, gate = risk.order_allowed(sig.inst, lev, risk.open_count(open_pos, sig.strategy, is_auto(u)), has_stop_loss=True,
                                       strategy_id=sig.strategy, auto=is_auto(u))
@@ -2511,6 +2531,10 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         if _resmom_on(uid):
             decision.why_ar += resmom.NOTE[0]
             decision.why_en += resmom.NOTE[1]
+        if exchanges.of(uid) == exchanges.DEFAULT:
+            watch_ar, watch_en = unlock.note(unlock.book(store))
+            decision.why_ar += watch_ar
+            decision.why_en += watch_en
         decision_text = decision.why_ar + "|||" + decision.why_en
         if decision_text != u.get("last_decision"):
             store.set(uid, last_decision=decision_text)
@@ -2569,6 +2593,9 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if is_auto(u) and not paid_locked and _resmom_on(uid):
         await _open_resmom(store, md, notify, u, live, open_pos, patient_exposure, now_ms)
         open_pos = _ledger_positions(store, uid, live)
+    if is_auto(u) and not paid_locked and exchanges.of(uid) == exchanges.DEFAULT:
+        await _open_unlock(store, md, notify, u, live, open_pos, patient_exposure, now_ms)
+        open_pos = _ledger_positions(store, uid, live)
     if is_auto(u) and weights:
         active = {p["strategy"] for p in open_pos if p["strategy"] in regime.BASE_WEIGHT}
         for sid in strat_ids:
@@ -2624,6 +2651,30 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 continue
             if opened:
                 open_pos = _ledger_positions(store, uid, live)
+
+async def _open_unlock(store, md, notify: Notify, u: dict, live: bool, open_pos: list[dict],
+                       reserved: float, now_ms: int) -> None:
+    """Today's pre-unlock shorts. Empty until the paper results pass; every account gate has already run."""
+    uid = int(u["tg_id"])
+    for sig in unlock.signals(unlock.book(store), now_ms):
+        if store.seen(uid, sig.strategy, sig.inst, sig.bar_ts) or store.meta_get(f"trade_halt:{uid}"):
+            continue
+        if any(p["inst"] == sig.inst for p in open_pos):
+            continue
+        try:
+            opened = await _open(store, md, notify, u, unlock.STRATEGY, sig, live, open_pos, None, 1.0,
+                                 reserved_exposure=reserved)
+        except Exception as exc:
+            if _is_auth_lost(exc):
+                raise
+            err = _fmt_err(exc)
+            log.warning("open %s %s failed for %s: %s", unlock.ID, sig.inst, uid, err)
+            store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+            _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {err}")
+            continue
+        if opened:
+            open_pos = _ledger_positions(store, uid, live)
+
 
 def _resmom_on(uid: int) -> bool:
     """Permanent live Auto sleeve by owner decision Dec 30 2026; its universe is OKX's."""
@@ -2930,6 +2981,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
             log.warning("open-interest warm-up failed")
     if any(is_auto(u) for u in users) or store.feed_users(config.DISCLAIMER_VERSION):   # manual users get its cards
         resmom.schedule(store, md, now_ms)
+    unlock.schedule(store, md, now_ms)                          # paper watch runs whether or not anyone trades it
     sigs = await gather_signals(md, now_ms, store)
     try:
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)

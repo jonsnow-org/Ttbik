@@ -857,3 +857,24 @@ Thresholds of 5%, 10% and 15% gave the same direction. 500 USDT gave the same di
 higher but removed about a quarter of the trades, so it was not used. A size increase when two methods agree showed no
 portfolio effect (size is capped) and was dropped. Limits: one rule picked from ten on the same history; daily averages in
 the study used UTC days; the replay approximates the live engine. Past results are not a promise.
+
+## 2027-01-01: short before large token unlocks (`unlock.py`), paper watch with automatic activation
+
+Data: DefiLlama emission schedules (public dataset files), OKX daily perpetual candles. Rule tested: a cliff of at least
+5% of circulating supply, at least half to team/investors; short at the daily open 3 days before, cover 7 days after,
+30% stop, 0.14% round trip and 0.03% a day funding.
+
+| Unhedged | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|
+| Trades | 15 | 27 | 37 | 35 |
+| Average per trade, on the position | -0.54% | +5.37% | +5.66% | +4.47% |
+| Profit factor | 0.90 | 2.16 | 2.30 | 1.68 |
+
+Placebo: with BTC hedged, the same rule on random dates of the same coins earned +0.8% (2023-24) and -0.2% (2025-26)
+against +5.4% and +3.0% on real unlock dates (random beat real in 4% and 2% of 200 draws).
+
+Limits that make forward evidence necessary: the schedules are today's documented ones and may have been revised after
+the fact; delisted coins are missing; one coin (STRK) is about a fifth of the trades; the rule was chosen among many
+variants. So it trades on paper first. Real Auto entries start by themselves after 15 closed paper trades with a positive
+average and profit factor >= 1.3 over the latest 30, and stop by themselves when that no longer holds. Expect about three
+qualifying events a month, so activation takes months.
