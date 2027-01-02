@@ -1811,7 +1811,9 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
 
   // ---- Main navigation ----
   const profile = await prisma.jobsProfile.findUnique({ where: { userId: tgUserId } });
-  if (!profile && text !== "ℹ️ معلومات") {
+  // «معلومات» and everything on its keyboard work before there is a profile: someone stuck in onboarding must be able to reach the admin
+  const openToAll = ["ℹ️ معلومات", "💡 اقتراح", "📩 مراسلة الأدمن", "🔗 مشاركة الرابط"].includes(text) || isAskLabel(text);
+  if (!profile && !openToAll) {
     await startProfileWizard(bot, chatId, tgUserId);
     return;
   }
