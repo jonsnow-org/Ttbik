@@ -1044,7 +1044,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       if (!text) throw new AppError(400, "empty");
       if (text.length > 4000) throw new AppError(400, "message too long (max 4000 characters)");
       const { qalamChat } = await import("@/lib/qalamHost");
-      const r = await qalamChat(text, { maxNew: Math.max(1, Math.min(160, Number(body.max_new) || 80)), temperature: Number.isFinite(Number(body.temperature)) ? Math.max(0, Math.min(2, Number(body.temperature))) : 0.7 }, deps.fetchImpl || globalThis.fetch);
+      const r = await qalamChat(text, { owner: user.tier === "owner", maxNew: Math.max(1, Math.min(160, Number(body.max_new) || 80)), temperature: Number.isFinite(Number(body.temperature)) ? Math.max(0, Math.min(2, Number(body.temperature))) : 0.7 }, deps.fetchImpl || globalThis.fetch);
       return r as unknown as Json;
     }
     case "qalam_status": {
