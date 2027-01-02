@@ -51,27 +51,22 @@ jobs:
           for d in $DATASETS; do
             case "$d" in sham-archive-*) ;; *) echo "SKIP not an archive: $d"; continue;; esac
             kaggle datasets files "jonsnowjonsnow/$d" 2>&1 | head -30
-            # what it holds, before anyone decides: its own small history and log (never the weights)
-            rm -rf peek; mkdir peek
-            kaggle datasets files "jonsnowjonsnow/$d" --csv 2>/dev/null | cut -d, -f1 | grep -E '\.(json|log)$' | grep -v tokenizer | while read -r f; do
-              kaggle datasets download "jonsnowjonsnow/$d" -f "$f" -p peek --unzip -q >/dev/null 2>&1 || echo "could not read $f"
+            # what it holds, before anyone decides: its history and log, and whether its weights are a copy of the ones the kept dataset holds (one weight file at a time on disk)
+            rm -rf w; mkdir w
+            kaggle datasets download "jonsnowjonsnow/$d" -p w -q >/dev/null 2>&1 || echo "could not download $d"
+            z=$(ls w/*.zip 2>/dev/null | head -1)
+            if [ -n "$z" ]; then
+              for f in $(unzip -Z1 "$z" | grep -E '\.(json|log)$' | grep -v tokenizer); do echo "=== $f"; unzip -p "$z" "$f" | tail -c 3500; echo; done
+              for f in $(unzip -Z1 "$z" | grep -E '\.pt$'); do echo "WEIGHTS $d:$f $(unzip -p "$z" "$f" | sha256sum | cut -c1-64)"; done
+            fi
+            rm -rf w; mkdir w
+            kaggle datasets download jonsnowjonsnow/sham-v2-checkpoint -f final_merged.pt -p w -q >/dev/null 2>&1 || echo "could not download the kept weights"
+            for f in w/*; do
+              [ -f "$f" ] || continue
+              if [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' ')" = "504b0304" ] && unzip -Z1 "$f" | grep -qx final_merged.pt; then echo "WEIGHTS sham-v2-checkpoint $(unzip -p "$f" final_merged.pt | sha256sum | cut -c1-64)"
+              else echo "WEIGHTS sham-v2-checkpoint $(sha256sum "$f" | cut -c1-64)"; fi
             done
-            for f in peek/*; do [ -f "$f" ] && { echo "=== $f"; [ "${f%.zip}" != "$f" ] && unzip -p "$f" | tail -c 5000 || tail -c 5000 "$f"; echo; }; done
-            # are its weights a copy of the ones the kept dataset holds? fingerprint both, one at a time
-            for kept in "$d" sham-v2-checkpoint; do
-              path=final_merged.pt; [ "$kept" = "$d" ] && path=output/for_dataset_upload/final_merged.pt
-              rm -rf w; mkdir w
-              kaggle datasets download "jonsnowjonsnow/$kept" -f "$path" -p w -q >/dev/null 2>&1 || echo "could not download from $kept"
-              for f in w/*; do
-                [ -f "$f" ] || continue
-                if [ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' ')" = "504b0304" ] && unzip -l "$f" | grep -q ' final_merged.pt$'; then
-                  echo "WEIGHTS $kept $(unzip -p "$f" final_merged.pt | sha256sum | cut -c1-64) (zipped)"
-                else
-                  echo "WEIGHTS $kept $(sha256sum "$f" | cut -c1-64) $(stat -c %s "$f")"
-                fi
-              done
-              rm -rf w
-            done
+            rm -rf w
             if [ "$CONFIRM" = "DELETE" ]; then
               out=$(kaggle datasets delete "jonsnowjonsnow/$d" -y 2>&1 | tail -2 | tr '\n' ' '); echo "dataset deleted? $d -> $out"
             else
