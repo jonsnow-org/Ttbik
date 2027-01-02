@@ -13,37 +13,8 @@
    "kind": "line"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-research-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "confirm",
-  "tag": "auto-01021100-sham-research-track-chec-confirm",
-  "retried": false,
-  "scanned": 124,
-  "selected": [
-   {
-    "layer": 7,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.0001,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "7",
-   "alphas": "0.05"
-  }
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-cpu-track-checkpoint-v2",
-   "note": "APPLIED to the Kaggle live line: 11:mlp:0.1,10:mlp:0.1,0:attn:0.1,9:mlp:0.1,8:mlp:0.1,7:mlp:0.1,5:mlp:0.1,11:attn:0.1,6:mlp:0.1,4:mlp:0.1,0:mlp:0.1 (diff -0.00248); ModelScope Studio sync deferred because provider accounts are blocked",
-   "at": 1797731805,
-   "stage": "compose"
-  },
   {
    "donor": "sham-research-track-checkpoint-v2",
    "note": "not applied: verdict GUARD-FAILED",
@@ -397,6 +368,12 @@
    "note": "APPLIED to the Kaggle live line: 5:mlp:0.05,6:mlp:0.05 (diff -0.00025); ModelScope Studio sync deferred because provider accounts are blocked",
    "at": 1798887616,
    "stage": "compose"
+  },
+  {
+   "donor": "sham-research-track-checkpoint-v2",
+   "note": "selection did not replicate (1 selected)",
+   "at": 1798900394,
+   "stage": "confirm"
   }
  ],
  "last_error": {
