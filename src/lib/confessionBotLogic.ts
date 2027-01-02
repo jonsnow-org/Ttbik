@@ -1,4 +1,5 @@
 import { isChatMember } from "@/lib/tgMember";
+import { adminBackKeyboard, isAdminCancel } from "@/lib/adminBack";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { ownerGate } from "@/lib/ownerPanel";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
@@ -246,6 +247,11 @@ async function handleConfessionAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
     await bot.api.sendMessage(chatId, "🛠 لوحة تحكم بوت الاعترافات.", { reply_markup: adminMenu() });
     return true;
   }
+  if (isAdminCancel(pending, text)) {
+    await setPending(tgUserId, null);
+    await bot.api.sendMessage(chatId, "تم الإلغاء.", { reply_markup: adminMenu() });
+    return true;
+  }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
     // This bot's own people only (BotVisit rows, as the streak-reminders cron does) plus its own user rows that predate BotVisit tracking.
@@ -260,7 +266,7 @@ async function handleConfessionAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
       messageText,
       (recipientId, payload) => bot.api.sendMessage(recipientId, payload),
     );
-    await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`);
+    await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`, { reply_markup: adminMenu() });
     return true;
   }
   if (pending?.mode === "admin_lookup" && text) {
@@ -268,7 +274,7 @@ async function handleConfessionAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
     const targetId = text.replace(/[^0-9]/g, "");
     const user = await prisma.confessionUser.findUnique({ where: { id: targetId } });
     if (!user) {
-      await bot.api.sendMessage(chatId, "لم يتم العثور على مستخدم بهذا الآيدي.");
+      await bot.api.sendMessage(chatId, "لم يتم العثور على مستخدم بهذا الآيدي.", { reply_markup: adminMenu() });
       return true;
     }
     const [sentCount, receivedCount] = await Promise.all([
@@ -287,7 +293,7 @@ async function handleConfessionAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
     await setPending(tgUserId, null);
     const skip = text === "⏭ تخطّي";
     await prisma.bot.update({ where: { id: botRow.id }, data: { requiredChannel: skip ? null : text.replace(/^@/, "") } });
-    await bot.api.sendMessage(chatId, skip ? "✅ تم إلغاء اشتراط الاشتراك الإجباري." : `✅ تم تعيين قناة الاشتراك الإجباري: @${text.replace(/^@/, "")}`);
+    await bot.api.sendMessage(chatId, skip ? "✅ تم إلغاء اشتراط الاشتراك الإجباري." : `✅ تم تعيين قناة الاشتراك الإجباري: @${text.replace(/^@/, "")}`, { reply_markup: adminMenu() });
     return true;
   }
   if (text === "📊 الإحصائيات") {
@@ -296,17 +302,17 @@ async function handleConfessionAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
   }
   if (text === "🔎 بحث عن مستخدم") {
     await setPending(tgUserId, { mode: "admin_lookup" });
-    await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:");
+    await bot.api.sendMessage(chatId, "أرسل آيدي المستخدم:", { reply_markup: adminBackKeyboard() });
     return true;
   }
   if (text === "📡 قناة الاشتراك الإجباري") {
     await setPending(tgUserId, { mode: "admin_channel" });
-    await bot.api.sendMessage(chatId, "أرسل معرّف القناة (@channel)، أو اضغط تخطّي لإلغاء الاشتراط الحالي:", { reply_markup: new Keyboard().text("⏭ تخطّي").resized() });
+    await bot.api.sendMessage(chatId, "أرسل معرّف القناة (@channel)، أو اضغط تخطّي لإلغاء الاشتراط الحالي:", { reply_markup: adminBackKeyboard("⏭ تخطّي") });
     return true;
   }
   if (text === "📢 بث جماعي") {
     await setPending(tgUserId, { mode: "admin_broadcast" });
-    await bot.api.sendMessage(chatId, `✍️ اكتب رسالة البث الجماعي — ستُرسل لجميع مستخدمي البوت:\n\n${BROADCAST_COMPOSE_HINT}`);
+    await bot.api.sendMessage(chatId, `✍️ اكتب رسالة البث الجماعي — ستُرسل لجميع مستخدمي البوت:\n\n${BROADCAST_COMPOSE_HINT}`, { reply_markup: adminBackKeyboard() });
     return true;
   }
   // anything else the owner sends used to get no reply at all
