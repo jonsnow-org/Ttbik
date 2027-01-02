@@ -85,6 +85,20 @@ export function normTargetSettings(t: any): Partial<Pick<Target, "allowLinks" | 
   return out;
 }
 
+/** The retired name «NOVA AI» taken out of a saved text, with the separator or brackets it leaves behind. Text without it is returned as it is. */
+export function dropRetiredName(text: string): string {
+  const NAME = /nova[\s_-]*ai(?![a-z0-9_])|نوفا(?:\s+للذكاء(?:\s+الاصطناعي)?)?/i;
+  const s = String(text ?? "");
+  if (!NAME.test(s)) return s;
+  const n = NAME.source;
+  return s
+    .replace(new RegExp(`\\s*[(（\\[«"]\\s*(?:${n})\\s*[)）\\]»"]`, "gi"), "")
+    .replace(new RegExp(`(?<![a-z0-9_@/.])(?:${n})\\s*[:：\\-—–|·،,+&/]*\\s*`, "gi"), "")
+    .replace(/\s*[:：\-—–|·،,+&/]+\s*$/, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 /** Phrases in a group's description that mean "no links / no ads". Such a group is never posted to. */
 const NO_LINKS = [
   /no\s+(links?|ads|advertis\w*|promo\w*|spam)/i, /links?\s+(are\s+)?(not\s+allowed|forbidden|prohibited)/i,
