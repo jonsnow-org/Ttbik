@@ -4,6 +4,8 @@
 (function () {
   function plural(n, one, few, many) { n = Math.abs(n) % 100; var d = n % 10; if (n > 10 && n < 20) return many; if (d === 1) return one; if (d >= 2 && d <= 4) return few; return many; }
   var exact = {
+ "Explore public creator collections and the coins they have launched.": "Коллекции авторов и монеты, которые они запустили.",
+ "Browse creators": "Смотреть авторов",
  "📊 Most active": "📊 Самые активные",
  "Latest trades": "Последние сделки",
  "Volume 24h": "Объём за 24ч",

@@ -3,6 +3,8 @@
 // Machine-assisted first version: a native reader should review the wording before this is promoted.
 (function () {
   var exact = {
+ "Explore public creator collections and the coins they have launched.": "استكشف مجموعات صنّاع العملات والعملات التي أطلقوها.",
+ "Browse creators": "تصفّح الصنّاع",
  "📊 Most active": "📊 الأكثر نشاطاً",
  "Latest trades": "آخر الصفقات",
  "Volume 24h": "حجم 24 ساعة",
