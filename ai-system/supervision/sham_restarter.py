@@ -337,14 +337,8 @@ def cpu_hold(slug: str, accel: dict) -> bool:
 
 
 def wants_gpu(slug: str, accel: dict) -> bool:
-    """Owner's order 2026-12-11: Sham 1 first, then Sham Pro's tools. Sham 1 always asks for the GPU; the 4B tools stage asks only while Sham 1's own last push got the GPU (its
-    accelerator memory has no quota fallback), so it never takes the weekly hours before Sham 1 does."""
-    if slug in GPU_FIRST:
-        return True
-    if slug == SHAM_PRO_4B_TOOLS:
-        one = dict.get(accel, _key(SHAM_ONE)) or {}
-        return bool(one) and not one.get("gpu_fallback_since")
-    return False
+    """Owner 2027-01-02: Sham Pro's tools notebook runs on the CPU; the weekly GPU is Sham 1's (and Qalam's ten hours). Only Sham 1 asks for it here."""
+    return slug in GPU_FIRST
 
 
 class _RepoMetaApi:
@@ -438,7 +432,7 @@ def main() -> int:
             return out
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
-                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=wants_gpu(slug, accel))   # GPU when free, else CPU; see wants_gpu
+                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=wants_gpu(slug, accel), force_cpu=slug == SHAM_PRO_4B_TOOLS)   # GPU when free, else CPU; see wants_gpu
         return resume_kernel(slug, None, work_dir=work / _key(slug), api=api, auto_accelerator=True, state=accel,
                              runtime_fixes=True, prefer_gpu=slug in gpu_slugs, force_cpu=bool(gpu_slugs) and slug not in gpu_slugs)  # SHAM_SECRETS_FALLBACK (2026-10-15); GPU only for the important ones (2026-10-26)
 
@@ -681,7 +675,7 @@ def _self_test() -> None:
     assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                                                        # Sham 1 is on CPU for lack of quota: the tools stage stays off the GPU
     assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                        # ... and trains on the CPU meanwhile (float32, owner's «use CPU»)
     acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
-    assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
+    assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                    # even then the tools stage stays on the CPU (owner 2027-01-02)
     assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold("x/other", acc)                       # ... and is pushed again
     assert SHAM_PRO_4B_TOOLS in EXTRA_KERNELS and SHAM_PRO_4B_TOOLS not in PAUSED
     # a GPU request still QUEUED after QUEUED_GPU_MAX_MIN minutes is pushed again on the CPU (once), never inside the limit
@@ -715,7 +709,7 @@ def _self_test() -> None:
     kst: dict = {"notebooks": {_key(SHAM_ONE): {"last_push": qt0}}, "accelerator": {_key(SHAM_ONE): {"gpu_machine_shape": "NvidiaTeslaT4"}}}
     run([SHAM_ONE], QApi(), kst, q_kept, now=qt0 + (QUEUED_GPU_MAX_MIN + 5) * 60, log=lambda *_: None, grace_s=0)
     assert q_pushed == [SHAM_ONE] and not kst["accelerator"][_key(SHAM_ONE)].get("gpu_fallback_since"), kst
-    assert wants_gpu(SHAM_PRO_4B_TOOLS, kst["accelerator"])                                             # the tools stage is not held for a fallback that never happened
+    assert not wants_gpu(SHAM_PRO_4B_TOOLS, kst["accelerator"])
     run([SHAM_ONE], QApi(), kst, q_kept, now=qt0 + (QUEUED_GPU_MAX_MIN + 20) * 60, log=lambda *_: None, grace_s=0)
     assert q_pushed == [SHAM_ONE], q_pushed                                                              # not tried again for the same queued session
     print("sham_restarter self-test OK")
