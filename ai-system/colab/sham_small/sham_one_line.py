@@ -813,5 +813,7 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
                 groups["video"] = (batch_examples(v_ex, 2, seed=start_step + 2), S["video"])
         except Exception as exc:
             log(f"media in dialogue skipped this session: {type(exc).__name__}: {str(exc)[:160]}")
+    from sham_isolation import fingerprints, isolate
+    groups = isolate(groups, fingerprints(), log=log)                                   # never train on the windows that judge the merge
     mixed = mix_groups(groups, total, seed=start_step, log=log)
     return mixed, holdout_rows + held_media[:48], progress
