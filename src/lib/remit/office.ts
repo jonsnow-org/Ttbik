@@ -97,7 +97,12 @@ type Kb = { text: string; callback_data?: string; url?: string; web_app?: { url:
 async function tg(ctx: Ctx, method: string, body: Record<string, unknown>) {
   await fetch(`https://api.telegram.org/bot${ctx.token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
 }
-const say = (ctx: Ctx, chatId: string, text: string, kb?: Kb) => tg(ctx, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true, ...(kb ? { reply_markup: { inline_keyboard: kb } } : {}) });
+// every office screen ends with a way back (owner, 2027-01-02): to the office menu, and from the menu to the bot's main keyboard
+const BACK = [{ text: "⬅️ رجوع", callback_data: "ro:menu" }];
+const withBack = (kb: Kb = []): Kb => (kb.some((row) => row.some((b) => b.callback_data === "ro:menu" || b.callback_data === "menu:home")) ? kb : [...kb, BACK]);
+const say = (ctx: Ctx, chatId: string, text: string, kb?: Kb) => tg(ctx, "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true, reply_markup: { inline_keyboard: withBack(kb) } });
+/** «⬅️ القائمة الرئيسية» leaves the office: a half-filled transfer must not swallow the next thing typed. */
+export const cancelOfficeDraft = (chatId: string) => setDraft(chatId, null);
 const grid = (items: readonly (readonly [string, string])[], prefix: string, per = 2): Kb => {
   const rows: Kb = [];
   items.forEach(([id, label], i) => { if (i % per === 0) rows.push([]); rows[rows.length - 1].push({ text: label, callback_data: `ro:${prefix}:${id}` }); });
@@ -112,6 +117,7 @@ export async function officeMenu(ctx: Ctx, chatId: string): Promise<void> {
     [{ text: "📜 حوالاتي", callback_data: "ro:hist" }, { text: "🔁 كرّر آخر حوالة", callback_data: "ro:again" }],
     [{ text: "👥 المستلمون المحفوظون", callback_data: "ro:book" }],
     [{ text: "🌐 نافذة التبديل", web_app: { url: `${ctx.site.replace(/\/$/, "")}/remit?bot=site&src=tg` } }],
+    [{ text: "⬅️ القائمة الرئيسية", callback_data: "menu:home" }],
   ];
   await say(ctx, chatId, key
     ? "💸 مكتب الحوالات\nأرسل لأهلك USDT (TRC20) خلال دقائق، تدفع من محفظتك بأي عملة رقمية، ويصل للمستلم مباشرة. المنصة لا تستلم أموالك ولا تحتفظ بها."

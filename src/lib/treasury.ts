@@ -40,7 +40,7 @@ export function treasuryKeyboard(current: TreasurySection): TgKeyboard {
       [b("💳 محافظ البوتات", "wal")],
       [b("⚙️ الأتمتة", "auto")],
       [b("🔄 تحديث", current)],
-      ...(current === "home" ? [] : [[b("⬅️ الرئيسية", "home")]]),
+      current === "home" ? [{ text: "⬅️ القائمة الرئيسية", callback_data: "menu:home" }] : [b("⬅️ الرئيسية", "home")],
     ],
   };
 }

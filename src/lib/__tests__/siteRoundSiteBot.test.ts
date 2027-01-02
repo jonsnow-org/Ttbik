@@ -61,7 +61,7 @@ describe("site bot: help, balance, groups", () => {
   });
   it("the owner's help names the owner's buttons", async () => {
     await call(msg(OWNER, "مرحبا"));
-    expect(sent()[0].text).toContain("«الرصيد»");
+    expect(sent()[0].text).toContain("«🏦 الخزينة»");
   });
   it("the owner's «الرصيد» during an open remittance draft shows the balance, not an amount step", async () => {
     officeText.mockResolvedValue(true);

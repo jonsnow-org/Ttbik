@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { activateAd, checkSiteAdUsdt, adStars, bannerBalance, findSiteBot, markSiteAdPaid, SITE_AD_STARS_PREFIX, siteAdStarsEnabled, siteBotUsername } from "@/lib/siteAds";
+import { activateAd, checkSiteAdUsdt, adStars, findSiteBot, markSiteAdPaid, SITE_AD_STARS_PREFIX, siteAdStarsEnabled, siteBotUsername, bannerBalance } from "@/lib/siteAds";
 import { adReportUrl } from "@/lib/adStats";
 import { creditStarsDeposit, depositPreCheckoutOk, isDepositKind, notifyDepositInOwnBot } from "@/lib/starsDeposits";
 import { parseStarsPayload } from "@/lib/starsPayment";
@@ -11,7 +11,7 @@ import { assetSalePaymentIsAvailable } from "@/lib/channels/assetMarket";
 import { SPONSOR_STARS_PREFIX, markSponsorPaid, sponsorByCode } from "@/lib/khatma/khatma";
 import { REMIT_STARS_PREFIX, linkCompanyChat, listingByCode, markListingPaid, reviewListing } from "@/lib/remit/listings";
 import { parseRefCommand, runRefCommand } from "@/lib/remit/refLinks";
-import { officeCallback, officeStart, officeText, OFFICE_BUTTON } from "@/lib/remit/office";
+import { officeCallback, officeStart, officeText, OFFICE_BUTTON, cancelOfficeDraft } from "@/lib/remit/office";
 import { BOT_PAID_USD, BOTBUY_STARS_PREFIX, GETBOT_BUTTON, botOrder, codeMessage, manualCode, markBotOrderPaid, parseCodeCommand } from "@/lib/botSales";
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, type Tg } from "@/lib/botSalesChat";
 import { TPL_STARS_PREFIX, markOrderPaid, orderById, renewedMessage, tplCodeMessage } from "@/lib/templateSales";
@@ -22,14 +22,15 @@ import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeybo
 
 const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the standby hosts automatically
 // The site bot (بوت الموقع), webhook set by bindSiteBot. A standalone bot: not part of the ads & earn builder (no Bot-table row, no AD_BOT role).
-// Public keyboard: only what every visitor can use. The platform's banner balance («الرصيد») is the owner's, so it lives in ownerKeyboard (owner, 2026-12-24).
-const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
-const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: "الرصيد" }], [{ text: TREASURY_BUTTON }]] });
+// Two per row (owner, 2027-01-02). The public keyboard holds only what every visitor can use; the owner gets the treasury, which also
+// answers «الرصيد» (a separate balance message counted banners that were never proven paid).
+const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }, { text: SERVICES_BUTTON }], [{ text: "🌐 الموقع", web_app: { url: SITE } }]], resize_keyboard: true };
+const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: TREASURY_BUTTON }]] });
 const isOwnerChat = (id: unknown) => !!process.env.SUPER_ADMIN_TELEGRAM_ID && String(id ?? "") === String(process.env.SUPER_ADMIN_TELEGRAM_ID);
 // The help names only what the reader's keyboard has: «الرصيد» and the treasury are the owner's; the wallet and purchases live in the Mini App.
 const helpText = (owner: boolean) => owner
-  ? `بوت المنصة: 💸 حوالات USDT، زر الموقع، «${SERVICES_BUTTON}»، «الرصيد» و«${TREASURY_BUTTON}».`
-  : `بوت المنصة: 💸 حوالات USDT، زر الموقع، و«${SERVICES_BUTTON}».`;
+  ? `بوت المنصة: 💸 حوالات USDT، «${SERVICES_BUTTON}»، زر الموقع، و«${TREASURY_BUTTON}».`
+  : `بوت المنصة: 💸 حوالات USDT، «${SERVICES_BUTTON}»، وزر الموقع.`;
 
 export async function POST(req: NextRequest) {
   const secret = req.headers.get("x-telegram-bot-api-secret-token");
@@ -280,7 +281,7 @@ async function handleUpdate(update: any) {
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: SERVICES_TEXT, reply_markup: siteBotServicesKeyboard(SITE) }),
+        body: JSON.stringify({ chat_id: chatId, text: SERVICES_TEXT, reply_markup: siteBotServicesKeyboard(SITE).row().text("⬅️ القائمة الرئيسية", "menu:home") }),
       }).catch(() => null);
       return NextResponse.json({ ok: true });
     }
@@ -291,11 +292,14 @@ async function handleUpdate(update: any) {
     return NextResponse.json({ ok: true });
   }
 
-  if (callback.data === "balance") {
-    if (!isOwner(callback.from?.id)) { await answer(callback.id, "للمالك فقط"); return NextResponse.json({ ok: true }); }
-    const balance = await bannerBalance();
-    await answer(callback.id, `${balance.total}$`);
-    await send(callback.message?.chat?.id, `رصيد البنر: ${balance.total}$`);
+  // ⬅️ back to the main keyboard from any inline screen; an unfinished transfer draft is dropped
+  if (callback.data === "menu:home") {
+    await answer(callback.id, "");
+    const chat = callback.message?.chat?.id;
+    if (chat) {
+      await cancelOfficeDraft(String(chat)).catch(() => null);
+      await send(chat, helpText(isOwner(callback.from?.id)));
+    }
     return NextResponse.json({ ok: true });
   }
 
