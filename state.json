@@ -1,100 +1,7 @@
 {
  "queue": [],
- "current": {
-  "donor": {
-   "id": "sham-multimodal-checkpoint",
-   "kind": "line"
-  },
-  "stage": "confirm",
-  "tag": "auto-01011416-sham-multimodal-checkpoi-confirmr",
-  "retried": true,
-  "scanned": 70,
-  "selected": [
-   {
-    "layer": 6,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00036,
-    "se": 7e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 5,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00034,
-    "se": 7e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00031,
-    "se": 5e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 7,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00027,
-    "se": 7e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.00021,
-    "se": 5e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00018,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00015,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 3,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00013,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 2,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00012,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "0,1,2,3,5,6,7,8,9",
-   "alphas": "0.02,0.05,0.1"
-  }
- },
+ "current": null,
  "history": [
-  {
-   "donor": "HuggingFaceTB/SmolLM2-135M",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1797685894,
-   "stage": "compose"
-  },
   {
    "donor": "Qwen/Qwen3-0.6B",
    "note": "not applied: verdict GUARD-FAILED",
@@ -448,6 +355,12 @@
    "note": "not applied: verdict BETTER (the line moved)",
    "at": 1798812947,
    "stage": "compose"
+  },
+  {
+   "donor": "sham-multimodal-checkpoint",
+   "note": "failed twice",
+   "at": 1798869050,
+   "stage": "confirm"
   }
  ],
  "last_error": {
