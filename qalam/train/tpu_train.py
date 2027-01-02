@@ -415,6 +415,16 @@ def publish(out_dir: Path) -> str:
     return "published" if ok else "publish failed: " + text[-300:]
 
 
+def check_ids(domains: dict, vocab: int) -> None:
+    """Every token id is checked here, once, on the CPU (the TPU twin skips the per-step check). The media paths have only rows to measure with (their
+    training rows join the chat rows): the first GPU session of the week died on the missing «train» before it trained a step (2027-01-02)."""
+    for d, v in domains.items():
+        for k in ("train", "held"):
+            if k in v:
+                ids = v[k]["ids"]
+                assert int(ids.min()) >= 0 and int(ids.max()) < vocab, f"{d}/{k}: token id outside the vocabulary"
+
+
 def main() -> int:
     import selfimprove as si
     src, out = WORK / "live", WORK / "copy"
@@ -432,10 +442,7 @@ def main() -> int:
     domains = si.build_domains(tok, live.cfg)
     si.add_vision(tok, live.cfg, domains, rounds)          # the media paths too (they were trained on the CPU round only): the pinned codecs come with the live state
     si.add_media(tok, live.cfg, domains, rounds)
-    for d, v in domains.items():                                           # the ids are checked here, once, on the CPU (the TPU twin skips the per-step check)
-        for k in ("train", "held"):
-            ids = v[k]["ids"]
-            assert int(ids.min()) >= 0 and int(ids.max()) < live.cfg.vocab_size, f"{d}/{k}: token id outside the vocabulary"
+    check_ids(domains, live.cfg.vocab_size)
     paths = [d for d in si.DOMAINS] + ["long"]
     before = {d: si.mean_loss(live, domains[d]["held"]) for d in paths}
     say("held-out loss before: " + " ".join(f"{d}={v:.3f}" for d, v in before.items()))
