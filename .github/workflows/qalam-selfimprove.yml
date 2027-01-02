@@ -11,6 +11,9 @@ on:
     - cron: "17 */5 * * *"
   workflow_dispatch:
     inputs:
+      mode:
+        description: "round kind: direct (default), donor (pieces of an open donor, taken apart and repaired) or take-apart"
+        default: "direct"
       budget_min:
         description: "minutes the copy may train (the runner limit is 360; measuring after it takes about an hour)"
         default: "200"
@@ -116,6 +119,7 @@ jobs:
           QALAM_REFINER_DIR: /tmp/qalam_refiner
           QALAM_AUDIO_CODEC_DIR: /tmp/qalam_audio_codec
           QALAM_TPU_COPY_DIR: /tmp/qalam_tpu_copy,/tmp/qalam_gpu_copy
+          QALAM_MODE: ${{ inputs.mode || 'direct' }}
           QALAM_BUDGET_MIN: ${{ inputs.budget_min || '150' }}        # the full size spends about 50 minutes measuring before and again after
           QALAM_ARTICLES: ${{ inputs.articles || '3000' }}
           QALAM_PER_TOOL: ${{ inputs.per_tool || '24' }}
