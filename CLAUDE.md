@@ -10,12 +10,12 @@
 ## ⛔ RED LINE: Sham 1 and its training notebooks come first (owner's standing order, 2026-11-29)
 - **Sham 1 (the model built from scratch) and its Kaggle training notebooks are the top priority.** Every notebook that is stopped, failed, cancelled or blocked by the restarter's circuit breaker is read (`kaggle-kernel-logs`, `kaggle-full-inventory`, `sham-restarter` log), fixed and brought back to the cycle, by name, without being asked.
 - **Never answer «I don't know» about a notebook, a model, a log or a state that can be fetched.** Fetch it (the workflows above print real names; the logs are private), then act. If a tool truly cannot reach it, say exactly which call failed and what you did instead.
-- Nothing foreign goes into Sham 1. Owner 2027-01-02: anything that would make us credit someone (Apache, MIT, CC BY weights) is refused, taken apart or not. CPU only, free (no GPU).
+- Nothing foreign goes into Sham 1 as it is. Owner 2027-01-02 (latest): a donor's weights may be used only taken apart, repaired and merged by our own gates (Sham 1 and Qalam); never a weight or block as it is. CPU only, free (no GPU).
 
 ## ⛔ خط أحمر: شام 1 ودفاتر تدريبه أولًا (أمر المالك الدائم، 2026-11-29)
 - **شام 1 (النموذج المبني من الصفر) ودفاتر تدريبه على كاكل هي الأولوية القصوى.** كل دفتر متوقف أو فاشل أو ملغى أو أوقفه قاطع حماية المراقب يُقرأ سجله ويُصلح ويُعاد إلى التناوب، باسمه، دون انتظار طلب.
 - **ممنوع قول «لا أعلم» عن دفتر أو نموذج أو سجل أو حالة يمكن جلبها.** اجلبها (السجلات خاصة وتطبع الأسماء الحقيقية) ثم تصرّف. وإن تعذّر الوصول فعلًا فاذكر النداء الذي فشل بالضبط وما فعلته بدلًا منه.
-- لا يدخل شام 1 شيء غريب. أمر المالك 2027-01-02: كل ما يُلزمنا بذكر حقوق لأحد (أوزان Apache أو MIT أو CC BY) مرفوض، ولو مفكّكًا. CPU فقط ومجاني (لا GPU).
+- لا يدخل شام 1 شيء غريب كما هو. أمر المالك 2027-01-02 (الأحدث): أوزان المانح تُستعمل فقط مفكّكة ومُصلَحة ومدمجة بمقاييسنا (شام 1 وقلم)، لا وزن ولا قطعة كما هي. CPU فقط ومجاني (لا GPU).
 
 ## ⛔ RED LINE: model logic lives in the model's own code, never in the bot or the Mini App (owner's standing order, 2026-11-29)
 - The Telegram bot and the Mini App are **transports**: they receive the message, call the model, show the result. Memory, thinking, agents, tools, chat, generation, media routing, T-LDM, speed lanes and the computer are **the model's own code** — for **every** model (Sham 1, Sham Pro, Nova). Plan and inventory: `docs/MODEL_CODE_BOUNDARY.md`.
