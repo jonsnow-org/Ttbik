@@ -54,7 +54,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install numpy pyyaml "tokenizers<1" pytest pillow kaggle opencv-python-headless
+          pip install numpy pyyaml "tokenizers<1" pytest pillow kaggle opencv-python-headless "transformers>=4.56"          # transformers: a donor round only
           pip install -e "qalam[files]"        # the file tools Qalam itself offers: their tests are part of the gate before training
 
       - name: The image codec's latest weights (for the vision rows; absent = a round without them)
