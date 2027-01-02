@@ -1,6 +1,7 @@
 // The second promotion channel: Athar, Zenobia (the old coin ZNB and the new ZNBt) and the Palmyra Launch platform.
 // The general channel (channelRotation.ts) stays site-wide; this one only carries the owner's own projects.
 // The poster is the old Zenobia bot (admin of that channel); the platform bot is the fallback. No hard-coded host: links come from SITE_URL and the gate.
+import ZNBT from "@/lib/znbtBase.json";
 import { prisma } from "@/lib/prisma";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isSafeForChannel } from "@/lib/channelPublisher";
@@ -44,8 +45,7 @@ type Item = { id: string; title: string; text: string; url: string; cta: string;
 export function isEnglishOnlyCoinsItem(it: Item): boolean {
   return isEnglishOnlyPublicText(it.title, it.text, it.url, it.cta, it.target?.url || "", it.target?.label || "", it.tags);
 }
-const ZNB_BUY = "https://t.me/blum/app?startapp=memepadjetton_ZNB_gMTPq-ref_GcJK8kBUGD";
-const ZNB_CONTRACT = "EQDai9iDv4fDlQHUDxx59QUZMGvTm9uzUL867c_Lxi4cDuCN";
+const ZNBT_PAGE = `${HOSTING.gateUrl}/zenobia/trade.html?c=${ZNBT.curve}`; // the one coin we promote (owner, 2027-01-02)
 const ZENOBIA_BOT = "https://t.me/Zenobia_Palmyrabot";
 const ATHAR_BOT = (process.env.NEXT_PUBLIC_ATHAR_BOT_URL || "https://t.me/AtharDaysBot").trim();
 const PLATFORM_BOT = (process.env.NEXT_PUBLIC_PLATFORM_BOT_URL || "https://t.me/PalmyraLaunchBot").trim();
@@ -61,9 +61,9 @@ export function featureItems(): Item[] {
 export function coinsPool(flags: { znbt: boolean; platform: boolean }): Item[] {
   const G = HOSTING.gateUrl;
   const items: Item[] = [
-    { id: "znb:intro", title: "Zenobia (ZNB)", text: "A community coin inspired by the queen of Palmyra and the Silk Road. Not financial advice; crypto is risky.", url: `${G}/zenobia/hall.html?lang=en`, cta: "🏆 Caravan board", target: { url: ZNB_BUY, label: "🛒 Buy ZNB" }, tags: "#Zenobia #ZNB #TON", repeatDays: 3 },
-    { id: "znb:how-to-buy", title: "How to buy ZNB", text: `Open the coin's page on Blum from the button, connect your wallet, choose the amount and confirm. Check the contract address first: ${ZNB_CONTRACT}. Only use what you can afford to lose.`, url: ZNB_BUY, cta: "🛒 Open on Blum", tags: "#ZNB #TON", repeatDays: 6 },
-    { id: "passport", title: "Silk Road Passport from Palmyra", text: "Only 2,500 exist. It grows with its age (child, then queen, then warrior), stays locked for 30 days, then it is free to trade. For holders of ZNB or ZNBt. A keepsake only, with no promise of any return.", url: `${G}/zenobia/silk.html?lang=en`, cta: "🪪 Get your passport", target: { url: ZENOBIA_BOT, label: "🤖 Zenobia bot" }, tags: "#Zenobia #NFT #TON", repeatDays: 4 },
+    { id: "znb:intro", title: "Zenobia of Tadmor (ZNBt)", text: "A community coin inspired by the queen of Palmyra and the Silk Road, on our own launch platform. Not financial advice; crypto is risky.", url: `${G}/zenobia/hall.html?lang=en`, cta: "🏆 Caravan board", target: { url: ZNBT_PAGE, label: "🛒 Buy ZNBt" }, tags: "#Zenobia #ZNBt #TON", repeatDays: 3 },
+    { id: "znb:how-to-buy", title: "How to buy ZNBt", text: `Open the coin's page from the button, connect your wallet, choose the amount and confirm. Each trade pays a 3% fee and the contracts are not audited. Coin address: ${ZNBT.curve}. Only use what you can afford to lose.`, url: ZNBT_PAGE, cta: "🛒 Open ZNBt", tags: "#ZNBt #TON", repeatDays: 6 },
+    { id: "passport", title: "Silk Road Passport from Palmyra", text: "Only 2,500 exist. It grows with its age (child, then queen, then warrior), stays locked for 30 days, then it is free to trade. For holders of ZNBt. A keepsake only, with no promise of any return.", url: `${G}/zenobia/silk.html?lang=en`, cta: "🪪 Get your passport", target: { url: ZENOBIA_BOT, label: "🤖 Zenobia bot" }, tags: "#Zenobia #NFT #TON", repeatDays: 4 },
     { id: "board", title: "The Caravan Board", text: "Who held longest? The board shows ranks and titles only, not profit. Join Zenobia's caravan from the bot.", url: `${G}/zenobia/hall.html?lang=en`, cta: "🏆 Open the board", target: { url: ZENOBIA_BOT, label: "🤖 Zenobia bot" }, tags: "#Zenobia #TON", repeatDays: 5 },
     { id: "athar:days", title: "Athar · a living token for every day", text: "Every day of the calendar has one token: your birthday, your anniversary, a day you love. Its picture is alive and matures the longer you hold it. A keepsake on TON, not an investment.", url: ATHAR_BOT, cta: "🕰 Open Athar", tags: "#Athar #TON", repeatDays: 4 },
     { id: "athar:today", title: "Today's token in Athar", text: "A new date every day could become your token. Open Athar, see today's token and claim it if it is free. A keepsake only.", url: ATHAR_BOT, cta: "📅 Today's token", tags: "#Athar #TON", repeatDays: 7 },
@@ -74,7 +74,7 @@ export function coinsPool(flags: { znbt: boolean; platform: boolean }): Item[] {
   return items.filter(isEnglishOnlyCoinsItem);
 }
 // The contract address is set in <code> so it copies with one tap; a short nudge points at the buttons.
-const fmtPost = (it: Item) => `<b>${esc(it.title)}</b>\n\n${esc(it.text).replace(new RegExp(ZNB_CONTRACT, "g"), `<code>${ZNB_CONTRACT}</code>`)}\n\n👇 Tap a button below\n${it.tags}`;
+const fmtPost = (it: Item) => `<b>${esc(it.title)}</b>\n\n${esc(it.text).replace(new RegExp(ZNBT.curve, "g"), `<code>${ZNBT.curve}</code>`)}\n\n👇 Tap a button below\n${it.tags}`;
 
 export async function publishCoinsChannel(opts: { dry?: boolean } = {}): Promise<CoinsResult> {
   const cfg = await getConfig().catch(() => null);

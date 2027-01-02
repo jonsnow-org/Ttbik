@@ -30,3 +30,10 @@ export function appSection(v: unknown): AppSection {
   const s = String(Array.isArray(v) ? v[0] : v ?? "");
   return (APP_SECTIONS as readonly string[]).includes(s) ? (s as AppSection) : "home";
 }
+
+// Channel owners bring their own audience, so they are the ones offered a coin of their own (owner, 2027-01-02). The platform fee is ours.
+export const CREATOR_COIN_BUTTON = "🪙 أطلق عملة لجمهورك";
+export const creatorCoinUrl = (from: "channels" | "exchange") => `https://t.me/PalmyraLaunchBot?start=n_${from}`;
+export const CREATOR_COIN_PITCH =
+  "صاحب قناة أو مجتمع؟ أطلق عملة لجمهورك على تدمر لانش بلا برمجة، وتختار رسوم المنشئ (0 إلى 2%) من كل تداول لها. " +
+  "إنشاؤها يكلف نحو 1 TON، والعقود تجريبية وغير مدققة، ولا وعد بربح.";

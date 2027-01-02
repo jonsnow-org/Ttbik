@@ -1,4 +1,5 @@
 import { FREE_TOOLS } from "@/lib/freeTools";
+import ZNBT from "@/lib/znbtBase.json";
 import { BOT_LANDINGS, TON_PROJECT_SLUGS } from "@/lib/botLanding";
 import { NEWS_ITEMS } from "@/lib/newsItems";
 import { EVENT_ITEMS } from "@/lib/eventsIndex";
@@ -31,7 +32,7 @@ export type PoolItem = {
 };
 
 // The owner's own projects (Zenobia, Athar): fixed wording, written once here, never left to a model. No promise of any return, ever.
-const ZENOBIA_BUY = "https://t.me/blum/app?startapp=memepadjetton_ZNB_gMTPq-ref_GcJK8kBUGD";
+const ZENOBIA_BUY = `${SITE_URL}/zenobia/trade.html?c=${ZNBT.curve}`; // ZNBt, on our platform (owner, 2027-01-02)
 const ZENOBIA_BOT = "https://t.me/Zenobia_Palmyrabot";
 const ZENOBIA_CHANNEL = "https://t.me/Zenobiaton";
 const LITERIUM = (process.env.NEXT_PUBLIC_LITERIUM_URL || "https://literium.ai.studio/").trim();
@@ -125,49 +126,48 @@ export function buildPool(flags: PoolFlags = { znbt: false, platform: false }): 
     tags: ["#مقالات", "#شام_AI"],
     repeatDays: 3650,
   }));
-  const ZNB_CONTRACT = "EQDai9iDv4fDlQHUDxx59QUZMGvTm9uzUL867c_Lxi4cDuCN";
   const coinPosts: PoolItem[] = [
     {
-      kind: "coin", id: "coin:intro", title: "زنوبيا (ZNB): عملة تحمل اسم ملكة تدمر", emoji: "👑",
-      en: "Zenobia (ZNB) on TON · Not financial advice; crypto is risky.",
+      kind: "coin", id: "coin:intro", title: "زنوبيا (ZNBt): عملة تحمل اسم ملكة تدمر", emoji: "👑",
+      en: "Zenobia (ZNBt) on TON · Not financial advice; crypto is risky.",
       blurb: "عملة مجتمعية على شبكة TON مستوحاة من زنوبيا ملكة تدمر وقوافل طريق الحرير. ليست نصيحة مالية، والعملات الرقمية محفوفة بالمخاطر.",
-      url: `${SITE_URL}/zenobia/hall.html`, cta: "🏆 لوحة القافلة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNB" },
-      tags: ["#زنوبيا", "#ZNB", "#TON"], repeatDays: 2,
+      url: `${SITE_URL}/zenobia/hall.html`, cta: "🏆 لوحة القافلة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNBt" },
+      tags: ["#زنوبيا", "#ZNBt", "#TON"], repeatDays: 2,
     },
     {
-      kind: "coin", id: "coin:how-to-buy", title: "كيف تشتري ZNB في ثلاث خطوات", emoji: "🧭",
-      en: "How to buy ZNB · Check the contract first.",
-      blurb: `1️⃣ افتح صفحة العملة على Blum من الزر\n2️⃣ اربط محفظتك واختر المبلغ\n3️⃣ أكّد العملية\n\nتحقق من عنوان العقد قبل الشراء:\n<code>${ZNB_CONTRACT}</code>\nلا تستخدم إلا ما تتحمل خسارته.`,
-      url: ZENOBIA_CHANNEL, cta: "📢 قناة زنوبيا", target: { url: ZENOBIA_BUY, label: "🛒 افتح ZNB على Blum" },
-      tags: ["#ZNB", "#TON", "#Blum"], repeatDays: 3,
+      kind: "coin", id: "coin:how-to-buy", title: "كيف تشتري ZNBt في ثلاث خطوات", emoji: "🧭",
+      en: "How to buy ZNBt · Check the contract first.",
+      blurb: `1️⃣ افتح صفحة العملة على تدمر لانش من الزر\n2️⃣ اربط محفظتك واختر المبلغ\n3️⃣ أكّد العملية (على كل صفقة رسوم 3%)\n\nالعقود تجريبية وغير مدققة. عنوان العملة:\n<code>${ZNBT.curve}</code>\nلا تستخدم إلا ما تتحمل خسارته.`,
+      url: ZENOBIA_CHANNEL, cta: "📢 قناة زنوبيا", target: { url: ZENOBIA_BUY, label: "🛒 افتح ZNBt" },
+      tags: ["#ZNBt", "#TON"], repeatDays: 3,
     },
     {
       kind: "coin", id: "coin:palmyra", title: "تدمر: واحة على طريق الحرير", emoji: "🏛",
       en: "Palmyra · An oasis on the Silk Road",
-      blurb: "كانت تدمر واحة في قلب الصحراء السورية ومحطة كبرى على طريق الحرير، تلتقي فيها القوافل بين الشرق والغرب. وعملة ZNB تحمل اسمها اليوم.",
-      url: ZENOBIA_CHANNEL, cta: "📢 المزيد في القناة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNB" },
-      tags: ["#تدمر", "#طريق_الحرير", "#ZNB"], repeatDays: 5,
+      blurb: "كانت تدمر واحة في قلب الصحراء السورية ومحطة كبرى على طريق الحرير، تلتقي فيها القوافل بين الشرق والغرب. وعملة ZNBt تحمل اسمها اليوم.",
+      url: ZENOBIA_CHANNEL, cta: "📢 المزيد في القناة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNBt" },
+      tags: ["#تدمر", "#طريق_الحرير", "#ZNBt"], repeatDays: 5,
     },
     {
       kind: "coin", id: "coin:zenobia", title: "زنوبيا: الملكة التي تحدّت روما", emoji: "👑",
       en: "Zenobia · Queen of Palmyra (267–272 CE)",
       blurb: "حكمت زنوبيا تدمر نحو 267 إلى 272م وصيّةً على ابنها بعد وفاة زوجها أذينة، وامتد نفوذها إلى مصر وأجزاء من الأناضول، حتى هزمها الإمبراطور أورليان عام 272م.",
-      url: ZENOBIA_CHANNEL, cta: "📢 قصتها في القناة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNB" },
-      tags: ["#زنوبيا", "#تدمر", "#ZNB"], repeatDays: 6,
+      url: ZENOBIA_CHANNEL, cta: "📢 قصتها في القناة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNBt" },
+      tags: ["#زنوبيا", "#تدمر", "#ZNBt"], repeatDays: 6,
     },
     {
       kind: "coin", id: "coin:quote", title: "من أقوال زنوبيا", emoji: "📜",
       en: "“A fine thing is a fetter on the wrist of a free, noble person.” — Zenobia",
       blurb: "«نِعْمَ مَا قَيْدٌ فِي مِعْصَمِ حُرٍّ أَبِيٍّ، وَبِئْسَ مَا تَاجٌ عَلَى رَأْسِ خَانِعٍ ذَلِيلٍ»",
-      url: ZENOBIA_CHANNEL, cta: "📢 قناة زنوبيا", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNB" },
-      tags: ["#زنوبيا", "#ZNB"], repeatDays: 8,
+      url: ZENOBIA_CHANNEL, cta: "📢 قناة زنوبيا", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNBt" },
+      tags: ["#زنوبيا", "#ZNBt"], repeatDays: 8,
     },
     {
       kind: "coin", id: "coin:board", title: "لوحة القافلة: من احتفظ أطول؟", emoji: "🏆",
       en: "Caravan Board · Rankings only, no reward.",
-      blurb: "تعرض لوحة القافلة من احتفظ بعملة ZNB أطول مدة. اربط محفظتك وشاهد مكانك في القافلة. ترتيب فقط بلا مكافأة.",
-      url: `${SITE_URL}/zenobia/hall.html`, cta: "🏆 افتح اللوحة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNB" },
-      tags: ["#ZNB", "#TON"], repeatDays: 7,
+      blurb: "تعرض لوحة القافلة من احتفظ بعملة ZNBt أطول مدة. اربط محفظتك وشاهد مكانك في القافلة. ترتيب فقط بلا مكافأة.",
+      url: `${SITE_URL}/zenobia/hall.html`, cta: "🏆 افتح اللوحة", target: { url: ZENOBIA_BUY, label: "🛒 شراء ZNBt" },
+      tags: ["#ZNBt", "#TON"], repeatDays: 7,
     },
   ];
   const projects: PoolItem[] = [
@@ -186,7 +186,7 @@ export function buildPool(flags: PoolFlags = { znbt: false, platform: false }): 
     {
       kind: "project", id: "project:zenobia-passport", title: "جواز مرور طريق الحرير", emoji: "🪪",
       en: "Silk Road Passport · 2,500 only, a keepsake",
-      blurb: "جواز محدود بـ2,500 نسخة لحاملي ZNB، يكبر بعمره من طفلة إلى ملكة ثم محاربة. يُقفل 30 يوماً ثم يُتداول بحرية. للاقتناء فقط وبلا أي وعد.",
+      blurb: "جواز محدود بـ2,500 نسخة لحاملي ZNBt، يكبر بعمره من طفلة إلى ملكة ثم محاربة. يُقفل 30 يوماً ثم يُتداول بحرية. للاقتناء فقط وبلا أي وعد.",
       url: `${SITE_URL}/zenobia/silk.html`, cta: "🪪 احصل على جوازك", target: { url: ZENOBIA_BOT, label: "🤖 بوت زنوبيا" },
       tags: ["#زنوبيا", "#NFT", "#TON"], repeatDays: 4,
     },
@@ -256,7 +256,7 @@ export const EN_KICKER: Record<PoolKind, string> = {
   event: "Dates · Sham AI",
   article: "Guide · Sham AI",
   project: "Sham AI projects",
-  coin: "Zenobia (ZNB) · TON",
+  coin: "Zenobia (ZNBt) · TON",
 };
 
 /** One short line on what the reader gets, per kind (true for every item of that kind). */

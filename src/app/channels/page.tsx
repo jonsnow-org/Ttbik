@@ -4,6 +4,7 @@ import { GRADE_LABEL, normalizeChannel, type Grade } from "@/lib/channels/auditR
 import { JoinForm, OrderForm } from "@/components/channels/ExchangeClient";
 import AuditForm from "@/components/channels/AuditForm";
 import { SITE_URL } from "@/lib/siteUrl";
+import { CREATOR_COIN_BUTTON, CREATOR_COIN_PITCH, creatorCoinUrl } from "@/lib/botApp/buttons";
 import { exchangeShowcase } from "@/lib/liveContent/channelShowcase";
 
 export const metadata: Metadata = {
@@ -84,6 +85,11 @@ export default async function ChannelsExchange({ searchParams }: { searchParams:
         <h2 className="text-lg font-extrabold">صاحب قناة؟ اعرضها مجاناً</h2>
         <p className="mb-3 mt-1 text-sm text-slate-600">حدد سعر منشورك، أثبت ملكيتك بكود صغير في الوصف، واستلم طلبات مدفوعة مسبقاً. تستلم 85% بعد التحقق من النشر.</p>
         <JoinForm initialChannel={initialChannel} />
+      </section>
+      <section className="mt-4 rounded-2xl border bg-white p-4">
+        <h2 className="text-lg font-extrabold">🪙 عملة لجمهورك</h2>
+        <p className="mb-3 mt-1 text-sm leading-7 text-slate-600">{CREATOR_COIN_PITCH}</p>
+        <a href={creatorCoinUrl("channels")} className="inline-block rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white">{CREATOR_COIN_BUTTON}</a>
       </section>
     </main>
   );

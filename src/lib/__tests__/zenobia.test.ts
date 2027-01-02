@@ -131,7 +131,7 @@ describe("Zenobia bot", () => {
   it("replies to menu buttons do not resend the keyboard (so Back can collapse it); the welcome does", async () => {
     const bot = fakeBot();
     await handleZenobiaBotUpdate(bot, row, msg(7, "/start"));
-    for (const label of ["🛒 Buy ZNB", "🏆 Caravan Board", "📢 Channel", "ℹ️ About", "🪪 Passport"]) {
+    for (const label of ["🛒 Buy ZNBt", "🏆 Caravan Board", "📢 Channel", "ℹ️ About", "🪪 Passport"]) {
       await handleZenobiaBotUpdate(bot, row, msg(7, label));
       expect(bot.sent.at(-1)!.kb.keyboard).toBeUndefined(); // inline link buttons, never the menu again
     }
@@ -144,7 +144,7 @@ describe("Zenobia bot", () => {
     const bot = fakeBot();
     await handleZenobiaBotUpdate(bot, row, msg(7, "/start"));
     const press = async (label: string) => { await handleZenobiaBotUpdate(bot, row, msg(7, label)); return bot.sent.at(-1)!; };
-    expect(JSON.stringify((await press("🛒 Buy ZNB")).kb)).toContain("memepadjetton_ZNB");
+    expect(JSON.stringify((await press("🛒 Buy ZNBt")).kb)).toContain("/zenobia/trade.html?c=");
     const pass = await press("🪪 Passport");
     expect(pass.text).toMatch(/Silk Road Passport/); expect(pass.text).toMatch(/1, then 2, then 3 GRAM/);
     expect(JSON.stringify(pass.kb)).toContain("/zenobia/silk.html");

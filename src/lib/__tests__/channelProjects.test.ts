@@ -26,7 +26,7 @@ describe("the owner's projects in the channel rotation", () => {
   });
   it("the coin post carries the buy button and the risk warning", () => {
     const coin = projects.find((p) => p.id === "coin:intro")!;
-    expect(coin.target?.url).toContain("memepadjetton_ZNB");
+    expect(coin.target?.url).toContain("/zenobia/trade.html?c=");
     expect(coin.en).toMatch(/Not financial advice/);
     expect(coin.blurb).toMatch(/ليست نصيحة مالية/);
   });

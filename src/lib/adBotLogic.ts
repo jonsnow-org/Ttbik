@@ -2,7 +2,7 @@ import { parseLocalizedNumber } from "@/lib/numberInput";
 import { isChatMember } from "@/lib/tgMember";
 import { youtubeStartUrl, hasYoutubeLink } from "./youtubeLink";
 import { isServicesRequest } from "@/lib/servicesInTelegram";
-import { APP_BUTTON, APP_INTRO, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload } from "@/lib/botApp/buttons";
+import { APP_BUTTON, APP_INTRO, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload, CREATOR_COIN_BUTTON, CREATOR_COIN_PITCH, creatorCoinUrl } from "@/lib/botApp/buttons";
 import { GETBOT_BUTTON, codeMessage, creatorPct, freeCode, splitCreatorCut } from "@/lib/botSales";
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, isGetbotRequest, sendPlans, type Tg } from "@/lib/botSalesChat";
 import { isRenewRequest, isTemplatesRequest, sendCatalog, sendRenewMenu } from "@/lib/templateSalesChat";
@@ -917,7 +917,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   }
   if (isExchangeRequest(text)) {
     if (pending) await setPending(user.id, null);
-    await bot.api.sendMessage(chatId, EXCHANGE_INTRO, { reply_markup: new InlineKeyboard().webApp(EXCHANGE_BUTTON, botAppUrl(gateUrl(), botRow.id, "exchange")) }).catch(() => null);
+    await bot.api.sendMessage(chatId, `${EXCHANGE_INTRO}\n\n${CREATOR_COIN_PITCH}`, { reply_markup: new InlineKeyboard().webApp(EXCHANGE_BUTTON, botAppUrl(gateUrl(), botRow.id, "exchange")).row().url(CREATOR_COIN_BUTTON, creatorCoinUrl("exchange")) }).catch(() => null);
     return;
   }
   if (text === APP_BUTTON || isServicesRequest(text)) {
