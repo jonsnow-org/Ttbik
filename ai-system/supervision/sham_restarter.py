@@ -466,7 +466,9 @@ def main() -> int:
         pass
     # owner 2026-12-09: Sham Pro's own notebooks (sham-v2-tools-train, sham-v2-media-train) waited for days behind Sham 1's five because they sat last in the list. They take
     # the next free slots first (with the GPU tracks); Sham 1's notebooks keep the rest and restart as before. Both models are the top priority (owner's standing order).
-    first = set(gpu_slugs) | {w for w in watch if "sham-v2" in w} | {SHAM_ONE}
+    # 2027-01-02: Qalam's weekly GPU session waited behind every notebook that finished (all five slots refilled by priority ones) although 10 GPU hours are
+    # Qalam's by the owner's order. It takes a free slot with the others; its two starts a week keep it from holding one the rest of the time.
+    first = set(gpu_slugs) | {w for w in watch if "sham-v2" in w} | {SHAM_ONE, QALAM_GPU}
     # owner 2026-12-09: Sham Pro's self-evolution kernel (evolve-push.yml -> jonsnowjonsnow/sham-pro-evolve) waits for a free Kaggle slot (it polls every 5 min) but this watcher refilled every
     # freed slot at its next tick, so the kernel could starve. While an evolve-push run is waiting, the watcher leaves ONE slot free for it (and counts the kernel once it runs).
     evolve = "jonsnowjonsnow/sham-pro-evolve"
