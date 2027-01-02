@@ -1,7 +1,9 @@
 name: channel-post
 on:
   schedule:
-    - cron: "0 5,7,9,11,13,15,17,19 * * *"
+    # Hourly at an off-peak minute, 07:23-22:23 Istanbul: GitHub drops or delays many scheduled runs in this repo (Jan 1 fired 2 of 8,
+    # one at 00:37 Istanbul, inside quiet hours). The route keeps 90 minutes between posts, so the cadence stays about every 2 hours.
+    - cron: "23 4-19 * * *"
   workflow_dispatch:
     inputs:
       dry:
