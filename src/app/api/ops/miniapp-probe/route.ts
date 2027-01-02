@@ -45,7 +45,16 @@ export async function GET(req: NextRequest) {
   const out: Record<string, unknown>[] = [];
   // Qalam (owner t140u): `?qalam_say=<text>` sends ONE message to Qalam through the op the Mini App's Qalam screen uses (qalam_chat) and reports its words, step and timing. Writes nothing.
   const say = (req.nextUrl.searchParams.get("qalam_say") || "").slice(0, 300);
-  const ops: [string, Record<string, unknown>][] = say ? [...PROBE_OPS, ["qalam_chat", { text: say }]] : PROBE_OPS;
+  const ops: [string, Record<string, unknown>][] = say && model !== "sham" ? [...PROBE_OPS, ["qalam_chat", { text: say }]] : PROBE_OPS;
+  if (say && model === "sham") {
+    // Sham 1's own words, as a chat gets them (up to five messages split by «|»): the only way to see whether new weights answer better. Writes nothing.
+    const { shamChatAuto, shamVariant } = await import("@/lib/shamStudio");
+    for (const text of say.split("|").map((t) => t.trim()).filter(Boolean).slice(0, 5)) {
+      const t0 = Date.now();
+      const r = await shamVariant.run("v1", () => shamChatAuto(text, 60, 60_000)).catch(() => null);
+      out.push({ op: "sham_say", ok: Boolean(r), s: Math.round((Date.now() - t0) / 100) / 10, asked: text.slice(0, 80), reply: r ? String((r as { text?: unknown }).text ?? (r as { type?: unknown }).type ?? "").slice(0, 300) : "no answer" });
+    }
+  }
   if (only.includes("shampro_ready")) {
     // Diagnostic (booleans and host suffixes only, never a value): why is Sham Pro "not ready" for the owner?
     const t0 = Date.now();

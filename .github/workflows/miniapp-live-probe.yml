@@ -11,7 +11,7 @@ on:
         description: "which model's screens: sham, qalam or sham_v2 (empty = sham_v2)"
         default: ""
       qalam_say:
-        description: "send this ONE message to Qalam through the Mini App's own op (qalam_chat) and print its reply, checkpoint step and timing (empty = skip)"
+        description: "send this message to Qalam (model qalam) or up to five «|» messages to Sham 1 (model sham) and print the replies (empty = skip)"
         default: ""
 permissions:
   contents: read
