@@ -678,12 +678,37 @@ def donor_due(ledger: Path) -> bool:
     return DONOR_EVERY > 0 and SIZE == "base" and rounds % DONOR_EVERY == DONOR_EVERY - 1
 
 
-def donor_copy(live: Qalam, domains: dict, tok, source=None) -> Qalam:
+def donors_tried(ledger: Path) -> list[str]:
+    """The donors earlier rounds already measured, oldest first."""
+    out: list[str] = []
+    try:
+        for line in open(ledger, encoding="utf-8"):
+            one = json.loads(line).get("donor_id")
+            if one:
+                out.append(one)
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def find_donor(live: Qalam) -> str:
+    """Qalam searches for its own donor by its own shape (qalam/donor_search.py); when every compatible one has been measured, the oldest comes round again."""
+    from qalam import donor_search  # noqa: PLC0415
+    attn = live.blocks[0].attn
+    tried = donors_tried(STATE / "selfimprove_ledger.jsonl")
+    found = donor_search.discover(attn.hd, attn.h // attn.kv, exclude=tried, limit=1) or donor_search.discover(attn.hd, attn.h // attn.kv, exclude=tried[-1:], limit=1)
+    if not found:
+        raise RuntimeError("the search found no compatible open donor")
+    say(f"donor search: {found[0]['id']} ({found[0]['fit']} fit, {found[0]['downloads']} downloads)")
+    return found[0]["id"]
+
+
+def donor_copy(live: Qalam, domains: dict, tok, source=None) -> tuple[Qalam, str]:
     """A copy of the live model with a donor's pieces rewritten into it and repaired on Qalam's own rows (qalam/donor.py); the ordinary merge gates judge it next."""
     from qalam import donor as donor_mod  # noqa: PLC0415
     if source is None:
         from donor_source import HFDonor  # noqa: PLC0415
-        source = HFDonor()
+        source = HFDonor(find_donor(live))
     rng = random.Random(17)
     rows = [r for d in ("ar", "en", "code") if d in domains for r in domains[d]["train"]["ids"].tolist()]
     rng.shuffle(rows)
@@ -695,7 +720,7 @@ def donor_copy(live: Qalam, domains: dict, tok, source=None) -> Qalam:
 
     steps = int(os.environ.get("QALAM_DONOR_REPAIR_STEPS", "60"))
     batches = [torch.tensor([rows[(k * 2 + i) % len(rows)][:256] for i in range(2)]) for k in range(steps)]
-    return donor_mod.build_candidate(live, source, texts, offsets, batches, steps=steps, log=say)
+    return donor_mod.build_candidate(live, source, texts, offsets, batches, steps=steps, log=say), getattr(source, "id", "?")
 
 
 def main() -> int:
@@ -737,10 +762,10 @@ def main() -> int:
     say(f"held-out loss before: " + " ".join(f"{d}={v:.3f}" for d, v in before.items()) + f" | tool choice {tool_acc_before:.2f}")
 
     max_steps = int(os.environ["QALAM_MAX_STEPS"]) if os.environ.get("QALAM_MAX_STEPS") else None
-    cand = None
+    cand, donor_id = None, None
     if MODE == "donor" or (MODE == "direct" and donor_due(STATE / "selfimprove_ledger.jsonl")):
         try:
-            cand = donor_copy(live, domains, tok)
+            cand, donor_id = donor_copy(live, domains, tok)
         except Exception as exc:  # noqa: BLE001 - no donor this time: the ordinary round runs
             say(f"donor round skipped ({type(exc).__name__}: {str(exc)[:160]})")
     if cand is None and MODE in ("direct", "donor"):
@@ -754,7 +779,7 @@ def main() -> int:
     policy = Policy(alphas=tuple(float(x) for x in alphas.split(",")), max_components=int(os.environ.get("QALAM_MAX_COMPONENTS", "24")))
     rnd, bl = decompose_round(live, cand.state_dict(), slices, guards, policy, candidate=what, log=say)
     say(f"round: {rnd.decision} ({rnd.reason})")
-    extra: dict = {"donor": n_steps == 0, "copy_steps": n_steps, "step_before": step, "live_before": weights_hash(live)[:16]}
+    extra: dict = {"donor": n_steps == 0, "donor_id": donor_id, "copy_steps": n_steps, "step_before": step, "live_before": weights_hash(live)[:16]}
     merged = False
     if rnd.decision == "candidate":
         new_hash, snap = merge(live, bl, rnd)

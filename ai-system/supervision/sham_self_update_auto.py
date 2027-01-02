@@ -38,11 +38,11 @@ DEFAULT_QUEUE = [
     {"id": "sham-checkpoint", "kind": "line"},
     {"id": "sham-chat-checkpoint", "kind": "line"},
     {"id": "sham-multimodal-checkpoint", "kind": "line"},
-    # Owner 2027-01-02 (evening): outside donors, decomposed, REPAIRED and measured by our own gates before any merge, never a weight as it is.
-    {"id": "HuggingFaceTB/SmolLM2-135M", "kind": "hf"},
-    {"id": "Qwen/Qwen3-0.6B", "kind": "hf"},
 ]
 HF_REPAIR_STEPS = "60"          # a short training of the donor's pieces alone, before they are measured
+# Owner 2027-01-02: outside donors are SEARCHED for (sham_donor_search.py), never named here; each is taken apart, repaired and measured before any merge.
+HEAD_DIM, HEAD_GROUP = 64, 3    # Sham 1's line: d768, 12 heads, 4 key/value groups (the trial itself re-reads the real config and skips what does not fit)
+DONORS_PER_ROUND = 2
 LINE_RE = re.compile(r"layer\s+(\d+)\s+(mlp|attn)\s+alpha\s+([0-9.]+)\s*: diff\s+([+-][0-9.]+) \(SE\s+([0-9.]+).*-> (BETTER|WORSE|no detectable change)")
 
 
@@ -203,18 +203,34 @@ def finish(state: dict, note: str) -> None:
     state["current"] = None
 
 
+def add_found_donors(state: dict, discover=None) -> None:
+    """New compatible donors go to the front of the queue; a hub that cannot be reached leaves the round as it is and the search is tried again."""
+    if discover is None:
+        from sham_donor_search import discover
+    try:
+        found = discover(HEAD_DIM, HEAD_GROUP, exclude=state.get("donors_tried", []), limit=DONORS_PER_ROUND)
+    except Exception as exc:  # noqa: BLE001
+        print(f"donor search failed: {type(exc).__name__}: {str(exc)[:160]}", flush=True)
+        return
+    if not found:
+        return
+    state["searched"] = True
+    queued = {q["id"] for q in state["queue"]}
+    state["queue"][:0] = [{"id": f["id"], "kind": "hf"} for f in found if f["id"] not in queued]
+    print("donor search found: " + ", ".join(f"{f['id']} ({f['fit']})" for f in found), flush=True)
+
+
 def tick(state: dict) -> str:
     cur = state.get("current")
     if not cur:
         if not state["queue"]:
             state["queue"] = [dict(d) for d in DEFAULT_QUEUE]          # a full round is done: start the next (each donor is re-measured on the new head; blends accumulate only where they still win)
-        state.setdefault("added", [])
-        for d in DEFAULT_QUEUE:                                   # a donor added to the defaults joins a round already under way, once
-            if d["kind"] == "hf" and f"{d['id']}@repair" not in state["added"]:
-                state["added"].append(f"{d['id']}@repair")
-                if all(q["id"] != d["id"] for q in state["queue"]):
-                    state["queue"].insert(0, dict(d))
+            state["searched"] = False
+        if not state.get("searched"):                                   # once per round of the queue
+            add_found_donors(state)
         donor = state["queue"].pop(0)
+        if donor["kind"] == "hf":
+            state.setdefault("donors_tried", []).append(donor["id"])      # measured once: the next search brings new ones
         stamp = time.strftime("%m%d%H%M")
         cur = state["current"] = {"donor": donor, "stage": "scan", "tag": f"auto-{stamp}-{donor['id'].split('/')[-1][:24]}-scan", "retried": False}
         for chunk in layer_chunks():
