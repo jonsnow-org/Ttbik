@@ -326,10 +326,16 @@ def _train_worker(index: int, plan: dict) -> None:
     xm.rendezvous("saved")
 
 
+def diverged(recent: list, best: float) -> bool:
+    """The copy has blown up: the mean of the last steps is far above the best it reached (batches of different kinds differ a lot, so only a large jump counts)."""
+    return len(recent) >= 20 and sum(recent[-20:]) / 20 > max(3.0 * best, 15.0)
+
+
 def train_gpu(plan: dict) -> None:
     """The same recipe on one CUDA device (mixed precision), for the free Kaggle GPU; also runs on the CPU (tests). Same output file as the TPU cores write."""
     dev = torch.device(plan.get("device") or "cuda")
-    amp = dev.type == "cuda"
+    # float32 by default: with float16 autocast the session of 2027-01-02 went from loss 4 to 130 between steps 150 and 300 and ended non-finite (hours of GPU lost)
+    amp = dev.type == "cuda" and os.environ.get("QALAM_GPU_AMP") == "1"
     import selfimprove as si
     domains = torch.load(plan["domains"], map_location="cpu", weights_only=False)
     model, _side = load_checkpoint(plan["ckpt"])
@@ -342,6 +348,7 @@ def train_gpu(plan: dict) -> None:
     tgen = torch.Generator().manual_seed(17)
     params = [p for p in model.parameters() if p.requires_grad]
     n, log, t0 = 0, [], time.time()
+    recent, best, good = [], float("inf"), None
     while n < plan["max_steps"] and time.time() < plan["t_end"]:
         if plan["long_every"] and (n + 1) % plan["long_every"] == 0:
             row = si._take(domains["long"]["train"], [rng.randrange(domains["long"]["train"]["ids"].shape[0])])
@@ -360,9 +367,17 @@ def train_gpu(plan: dict) -> None:
             ahead_opt.zero_grad(set_to_none=True)
         with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
             loss, terms = static_joint_loss(model, ids, cyc, pick_split(rng, ids.shape[1]), tgen, tldm_weight=tl, segments=seg, loss_mask=lm * (seg >= 0), next_latent=ahead)
-        if not torch.isfinite(loss):
-            say("non-finite loss: the copy stops here")
+        if torch.isfinite(loss):
+            recent = (recent + [float(terms["causal"])])[-20:]
+        if not torch.isfinite(loss) or diverged(recent, best):
+            say(f"the copy diverged at step {n}: it stops here" + (" and the last good weights are kept" if good else ""))
+            if good:
+                model.load_state_dict(good)
             break
+        if len(recent) == 20:
+            best = min(best, sum(recent) / 20)
+            if n % 100 == 0 and sum(recent) / 20 <= 1.2 * best:
+                good = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         scaler.scale(loss).backward()
         scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(params, 1.0)
@@ -375,7 +390,7 @@ def train_gpu(plan: dict) -> None:
             log.append({"step": n, "causal": round(float(terms["causal"]), 4), "tldm": round(float(terms["tldm"]), 4), "lr": lr_now, "t": round(time.time() - t0)})
             say(f"gpu step {n} causal {log[-1]['causal']:.3f} tldm {log[-1]['tldm']:.3f} lr {lr_now:.2e} ({(time.time() - t0) / n:.2f} s/step)")
     torch.save({"state": {k: v.detach().cpu() for k, v in model.state_dict().items()}, "steps": n, "log": log, "world": 1,
-                "device": torch.cuda.get_device_name(0) if amp else "cpu"}, plan["out"])
+                "device": torch.cuda.get_device_name(0) if dev.type == "cuda" else "cpu"}, plan["out"])
 
 
 def _launch(plan: dict) -> None:

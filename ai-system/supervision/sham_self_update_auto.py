@@ -38,8 +38,11 @@ DEFAULT_QUEUE = [
     {"id": "sham-checkpoint", "kind": "line"},
     {"id": "sham-chat-checkpoint", "kind": "line"},
     {"id": "sham-multimodal-checkpoint", "kind": "line"},
+    # Owner 2027-01-02 (evening): outside donors, decomposed, REPAIRED and measured by our own gates before any merge, never a weight as it is.
+    {"id": "HuggingFaceTB/SmolLM2-135M", "kind": "hf"},
+    {"id": "Qwen/Qwen3-0.6B", "kind": "hf"},
 ]
-HF_REPAIR_STEPS = "60"          # used only by a hand-run trial of an outside model: the automatic cycle takes none
+HF_REPAIR_STEPS = "60"          # a short training of the donor's pieces alone, before they are measured
 LINE_RE = re.compile(r"layer\s+(\d+)\s+(mlp|attn)\s+alpha\s+([0-9.]+)\s*: diff\s+([+-][0-9.]+) \(SE\s+([0-9.]+).*-> (BETTER|WORSE|no detectable change)")
 
 
@@ -205,7 +208,12 @@ def tick(state: dict) -> str:
     if not cur:
         if not state["queue"]:
             state["queue"] = [dict(d) for d in DEFAULT_QUEUE]          # a full round is done: start the next (each donor is re-measured on the new head; blends accumulate only where they still win)
-        state["queue"] = [d for d in state["queue"] if d.get("kind") != "hf"] or [dict(d) for d in DEFAULT_QUEUE]      # owner 2027-01-02: nothing whose licence asks us to credit anyone
+        state.setdefault("added", [])
+        for d in DEFAULT_QUEUE:                                   # a donor added to the defaults joins a round already under way, once
+            if d["kind"] == "hf" and f"{d['id']}@repair" not in state["added"]:
+                state["added"].append(f"{d['id']}@repair")
+                if all(q["id"] != d["id"] for q in state["queue"]):
+                    state["queue"].insert(0, dict(d))
         donor = state["queue"].pop(0)
         stamp = time.strftime("%m%d%H%M")
         cur = state["current"] = {"donor": donor, "stage": "scan", "tag": f"auto-{stamp}-{donor['id'].split('/')[-1][:24]}-scan", "retried": False}
