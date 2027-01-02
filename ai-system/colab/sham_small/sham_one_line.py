@@ -672,6 +672,46 @@ def crawl_texts(seed: int, max_bytes: int = CRAWL_MAX_BYTES, names=None, fetch=N
     return docs
 
 
+BANK_URL = "https://github.com/jonsnow-org/Ttbik/releases/download/sham-bank/bank.tar.gz"
+
+
+def bank_texts(seed: int, max_bytes: int, folder=None, log=print) -> list[str]:
+    """Passages of the central knowledge bank (sham_bank.py: what the crawlers and notebooks collected, cleaned and de-duplicated) for TRAINING, a different random
+    draw each session (owner 2027-01-02: the bank trains, it is not only searched). Nothing is written back to the bank."""
+    import tarfile
+    import tempfile
+    import urllib.request
+    import zlib
+    from pathlib import Path
+
+    import numpy as np
+    if folder is None:
+        folder = Path(tempfile.mkdtemp())
+        archive = folder / "bank.tar.gz"
+        urllib.request.urlretrieve(BANK_URL, archive)
+        with tarfile.open(archive) as tar:
+            for member in tar:
+                name = member.name.rsplit("/", 1)[-1]
+                if name in ("chunks.bin", "chunks.off.npy") and member.isfile():
+                    (folder / name).write_bytes(tar.extractfile(member).read())
+        archive.unlink()
+    folder = Path(folder)
+    off = np.load(folder / "chunks.off.npy")
+    blob = np.memmap(folder / "chunks.bin", dtype=np.uint8, mode="r")
+    order = list(range(len(off) - 1))
+    random.Random(seed).shuffle(order)
+    docs, used = [], 0
+    for i in order:
+        if used >= max_bytes:
+            break
+        text = zlib.decompress(bytes(blob[off[i]:off[i + 1]])).decode("utf-8")
+        used += len(text.encode("utf-8"))
+        docs.append(text)
+    docs, dropped = sham_clean.clean_documents(docs)
+    log(f"knowledge bank passages: {len(docs):,} kept of {len(off) - 1:,} ({used / 1e6:.1f} MB), dropped {dropped}")
+    return docs
+
+
 def crawl_batches(encode, docs: list, batch: int, max_len: int = 512, max_windows: int = CRAWL_MAX_WINDOWS) -> list:
     """Plain-text windows of `max_len` tokens from the crawled documents, stacked `batch` at a time (the shape of the text group)."""
     stream, windows = [], []
@@ -801,6 +841,13 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
         if crawled:
             groups["crawl"] = (crawled, S["crawl"])
         log(f"crawled code / web batches: {len(crawled):,}")
+        if S.get("crawl", 0) > 0:
+            try:                                  # the bank's passages train too, a third as many again, inside the crawl share
+                banked = crawl_batches(enc, bank_texts(start_step + 13, CRAWL_MAX_BYTES * wide // 3, log=log), chat_batch, max_len=max_len, max_windows=CRAWL_MAX_WINDOWS * wide // 3)
+                groups["crawl"] = (crawled + banked, S["crawl"])
+                log(f"knowledge bank batches: {len(banked):,}")
+            except Exception as exc:              # noqa: BLE001 - a bank that cannot be read leaves the crawl group as it was
+                log(f"knowledge bank skipped this session ({type(exc).__name__}: {str(exc)[:120]})")
     except Exception as exc:
         log(f"crawled data skipped this session ({type(exc).__name__}: {str(exc)[:120]})")
     held_media: list = []
