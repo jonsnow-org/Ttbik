@@ -8,7 +8,7 @@ import { trackEvent } from "@/lib/trackEvent";
 
 export default function ToolSupportBar({ en = false }: { en?: boolean }) {
   const [copied, setCopied] = useState(false);
-  const share = (net: "whatsapp" | "telegram" | "x" | "copy") => {
+  const share = (net: "whatsapp" | "telegram" | "facebook" | "x" | "copy") => {
     const url = window.location.href.split("#")[0];
     const title = document.title.split("|")[0].trim() || (en ? "Free tool" : "أداة مجانية");
     const text = en ? `${title}: free, no signup:` : `${title} — أداة مجانية بلا تسجيل:`;
@@ -20,6 +20,7 @@ export default function ToolSupportBar({ en = false }: { en?: boolean }) {
     const href =
       net === "whatsapp" ? `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`
       : net === "telegram" ? `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`
+      : net === "facebook" ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`
       : `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
     window.open(href, "_blank", "noopener,noreferrer");
   };
@@ -31,6 +32,7 @@ export default function ToolSupportBar({ en = false }: { en?: boolean }) {
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={() => share("whatsapp")} className={btn}>{en ? "WhatsApp" : "واتساب"}</button>
           <button type="button" onClick={() => share("telegram")} className={btn}>{en ? "Telegram" : "تيليجرام"}</button>
+          <button type="button" onClick={() => share("facebook")} className={btn}>{en ? "Facebook" : "فيسبوك"}</button>
           <button type="button" onClick={() => share("x")} className={btn}>X</button>
           <button type="button" onClick={() => share("copy")} className={btn}>{copied ? (en ? "✓ Link copied" : "✓ نُسخ الرابط") : en ? "Copy link" : "نسخ الرابط"}</button>
         </div>

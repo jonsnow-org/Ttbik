@@ -3,12 +3,12 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-// WhatsApp / Telegram share for the current page — daily pages like prayer
-// times spread mostly through these two apps in the Arab world.
+// Share the current page: WhatsApp and Telegram (how pages spread in the Arab world), Facebook (our largest referrer) and copy-link.
 export default function ShareRow({ text }: { text?: string }) {
   const pathname = usePathname();
   const [href, setHref] = useState("");
   const [title, setTitle] = useState(text ?? "");
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
     setHref(window.location.origin + pathname);
     if (!text) setTitle(document.title.split("|")[0].trim());
@@ -34,6 +34,21 @@ export default function ShareRow({ text }: { text?: string }) {
       >
         تليجرام
       </a>
+      <a
+        href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(href)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="rounded-full bg-blue-700 px-3 py-1 font-bold text-white hover:bg-blue-800"
+      >
+        فيسبوك
+      </a>
+      <button
+        type="button"
+        onClick={() => { navigator.clipboard?.writeText(href).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }).catch(() => null); }}
+        className="rounded-full border border-slate-300 px-3 py-1 font-bold text-slate-700 hover:bg-slate-50"
+      >
+        {copied ? "✓ نُسخ الرابط" : "نسخ الرابط"}
+      </button>
     </div>
   );
 }

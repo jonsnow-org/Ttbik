@@ -259,7 +259,7 @@ function Key({ label, state, onClick }: { label: string; state?: LetterState; on
     <button
       type="button"
       onClick={onClick}
-      className={`h-11 min-w-[1.9rem] rounded-md px-1 text-sm font-bold transition ${KEY_STYLE[state ?? "unused"]}`}
+      className={`h-11 min-w-[1.65rem] rounded-md px-0.5 sm:min-w-[1.9rem] sm:px-1 text-sm font-bold transition ${KEY_STYLE[state ?? "unused"]}`}
     >
       {label}
     </button>
