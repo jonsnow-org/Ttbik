@@ -27,8 +27,8 @@ def test_it_meets_the_frozen_contract_and_feeds_the_language_model():
 def test_a_session_learns_saves_and_resumes(tmp_path):
     tones = [(torch.sin(torch.arange(T.CLIP * 2) * 2 * math.pi * f / RATE) * 12000).to(torch.int16) for f in (220, 330, 440, 550)]
     torch.manual_seed(0)
-    first = T.train(tmp_path, hours=1, audio=tones, held=tones[:2], max_steps=12, batch=2, width=8, device="cpu", log=lambda *a: None)
-    assert first["step"] == 12 and first["after"]["si_sdr_db"] > first["before"]["si_sdr_db"]
+    first = T.train(tmp_path, hours=1, audio=tones, held=tones[:2], max_steps=40, batch=2, width=8, device="cpu", log=lambda *a: None)
+    assert first["step"] == 40 and first["after"]["si_sdr_db"] > first["before"]["si_sdr_db"] + 10          # at 12 steps the difference was noise near -87 dB
     second = T.train(tmp_path, hours=1, audio=tones, held=tones[:2], max_steps=2, batch=2, device="cpu", log=lambda *a: None)
-    assert second["step"] == 14
+    assert second["step"] == 42
     assert len([json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]) == 2
