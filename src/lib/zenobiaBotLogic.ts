@@ -4,7 +4,7 @@ import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordBotVisit } from "@/lib/botVisit";
-import { recordArrival } from "@/lib/netArrivals";
+import { recordArrival, arrivalsReport } from "@/lib/netArrivals";
 import { lifeStage, titleFor, type Stage } from "@/lib/zenobiaScore";
 import { Address } from "@ton/core";
 import { STAGE_IMG } from "@/lib/zenobiaPassport";
@@ -300,6 +300,10 @@ export async function handleZenobiaBotUpdate(bot: TelegramBot, botRow: BotRow, b
     if (!user) return;
   }
   if (!cq && text.startsWith("/start")) await recordArrival("zenobia", id, text.split(/\s+/)[1] || "");
+  if (!cq && id === ownerId && /^\/sources(@\w+)?$/i.test(text)) {
+    await bot.api.sendMessage(chatId, await arrivalsReport().catch(() => "تعذّرت القراءة الآن."));
+    return;
+  }
   const l: Lang = user.lang === "ar" ? "ar" : "en";
   const t = T[l];
   const panel = (p: Panel) => reply(bot, chatId, l, p);

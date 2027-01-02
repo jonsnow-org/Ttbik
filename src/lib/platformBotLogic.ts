@@ -7,7 +7,7 @@ import { handlePlatformCallback, platformKeyboard, platformText } from "@/lib/ho
 
 export const PLATFORM_COMMANDS = [{ command: "start", description: "Open Palmyra Launch" }];
 
-const HELP = "🪙 Palmyra Launch owner bot · بوت مالك تدمر لانش\n\n/sources — من أين وصل الناس إلى بوتي العملات\n/referrals — invite rewards: log, payout wallet, on/off, pay, withdraw · سجل المكافآت والمحفظة والصرف\n/platform — open or close the platform, ZNBt status, reports\n/platform — فتح/إغلاق المنصة وحالة ZNBt والبلاغات\n\nOnly the owner can use this bot. · للمالك فقط.";
+const HELP = "🪙 Palmyra Launch owner bot · بوت مالك تدمر لانش\n\n/referrals — invite rewards: log, payout wallet, on/off, pay, withdraw · سجل المكافآت والمحفظة والصرف\n/platform — open or close the platform, ZNBt status, reports\n/platform — فتح/إغلاق المنصة وحالة ZNBt والبلاغات\n\nOnly the owner can use this bot. · للمالك فقط.";
 
 type Lang = "en" | "ar" | "ru";
 const appUrl = (lang: Lang = "en") => `${HOSTING.gateUrl}/zenobia/coins.html${lang === "en" ? "" : `?lang=${lang}`}`;
@@ -59,16 +59,12 @@ export async function handlePlatformBotUpdate(bot: TelegramBot, botRow: BotRow, 
   if (/^\/start(@\w+)?(\s+\S+)?$/i.test(text)) {
     const ref = /^\/start(?:@\w+)?\s+ref_(\d{3,15})$/i.exec(text);
     if (ref && !isOwner) await import("@/lib/znbtEngage").then((m) => m.recordReferral(from, ref[1])).catch(() => null);   // invite counting only
-    if (!isOwner) await import("@/lib/netArrivals").then((m) => m.recordArrival("palmyra", from, text.split(/\s+/)[1] || "")).catch(() => null);
     const first = startLang((body.message?.from as { language_code?: string } | undefined)?.language_code);
     await bot.api.setChatMenuButton({ chat_id: chatId, menu_button: { type: "web_app", text: "Palmyra Launch", web_app: { url: appUrl(isOwner ? "ar" : first) } } }).catch(() => null);
     await bot.api.sendMessage(chatId, isOwner ? `${WELCOME.en}\n\n${WELCOME.ar}\n\n${OWNER_BUTTONS}` : WELCOME[first], { reply_markup: appKeyboard(isOwner ? "ar" : first, isOwner) });
   } else if (/^\/platform(@\w+)?$/i.test(text) && isOwner) {
     const p = await platformText();
     await bot.api.sendMessage(chatId, p.text, { reply_markup: platformKeyboard(p.open), link_preview_options: { is_disabled: true } });
-  } else if (/^\/sources(@\w+)?$/i.test(text) && isOwner) {
-    const report = await import("@/lib/netArrivals").then((m) => m.arrivalsReport()).catch(() => "تعذّرت القراءة الآن.");
-    await bot.api.sendMessage(chatId, report);
   } else if (/^\/referrals(@\w+)?(\s|$)/i.test(text) && isOwner) {
     await handleReferralsCommand(bot, chatId, text);
   } else if (text.startsWith("/") && isOwner) {
