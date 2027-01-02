@@ -59,10 +59,12 @@ export ATHAR_ADMIN_PATH="$(cat "$STATE/athar_admin_path" 2>/dev/null)" ATHAR_TUR
 export ATHAR_META_BASE="$(tr -d ' \r\n' < "$OR/agent/ATHAR_META_BASE" 2>/dev/null)" ATHAR_ADMIN="$(tr -d ' \r\n' < "$OR/agent/ATHAR_ADMIN" 2>/dev/null)"
 case "$SVC" in *athar-web*) [ -n "$ATHAR_META_BASE" ] || { echo "$(now) ATHAR_META_BASE missing: Athar not rebuilt" >> "$LOG"; echo "$HEAD_NOW $(date +%s)" > "$STATE/instabox-failed-athar-web"; SVC=${SVC/athar-web/}; };; esac
 cd "$OR"
-# Docker keeps images and the build cache on the 16 GB system disk (containerd); a Next.js build needs several GB, so make room first.
-[ "$(df --output=avail -k / | tail -1)" -lt 6000000 ] && docker builder prune -af >/dev/null 2>&1
+# Docker keeps images and the build cache on the 16 GB system disk (containerd); a Next.js build needs several GB, so make room before
+# EACH build, not once: 2027-01-02 the site build left too little room and Athar's image export failed "write /var/lib/containerd".
+make_room() { [ "$(df --output=avail -k / | tail -1)" -lt 6000000 ] && { docker builder prune -af >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; }; return 0; }
 DC="docker compose -f docker-compose.yml -f ../instabox/docker-compose.instabox.yml --profile site --profile athar"
 for s in $SVC; do   # one at a time: the machine has 8 GB
+  make_room
   echo "$(now) $(git -C "$R" rev-parse --short HEAD) $s building" >> "$LOG"
   if $DC build "$s" >> "$LOG" 2>&1 && $DC up -d --no-deps "$s" >> "$LOG" 2>&1; then echo "$(now) $(git -C "$R" rev-parse --short HEAD) $s OK" >> "$LOG"
     echo "$HEAD_NOW" > "$STATE/instabox-built-$s"; rm -f "$STATE/instabox-failed-$s"
