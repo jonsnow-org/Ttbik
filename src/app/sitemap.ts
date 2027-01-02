@@ -18,6 +18,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: base, changeFrequency: "daily", priority: 1 },
+    { url: `${base}/map`, changeFrequency: "weekly", priority: 0.5 },
+    { url: `${base}/en/map`, changeFrequency: "weekly", priority: 0.4 },
     { url: `${base}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
     // Public pages linked from the site that were missing from the sitemap (brand, support, creator hub, sponsorships, English markets).
     { url: `${base}/brand`, changeFrequency: "monthly", priority: 0.4 },

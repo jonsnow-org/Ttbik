@@ -191,6 +191,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <a href="/en/articles" className="hover:text-brand-700">Guides</a>
                   <a href="/en/events" className="hover:text-brand-700">Dates</a>
                   <a href="/en/advertise" className="hover:text-brand-700">Advertise</a>
+                  <a href="/en/map" className="font-bold hover:text-brand-700">Site map</a>
                   <a href="/" className="hover:text-brand-700">Arabic site</a>
                 </p>
               </div>
@@ -297,6 +298,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-6 text-xs text-slate-400 sm:flex-row">
               <p>© {new Date().getFullYear()} شام AI — جميع الحقوق محفوظة.</p>
               <p className="flex items-center gap-4">
+                <a href="/map" className="font-bold hover:text-brand-700">🗺 دليل الموقع</a>
                 <a href="/terms" className="hover:text-brand-700">الشروط وسياسة الاسترجاع</a>
                 <a href="/privacy" className="hover:text-brand-700">سياسة الخصوصية</a>
               </p>
