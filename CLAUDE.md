@@ -25,6 +25,11 @@
 - البوت والتطبيق المصغر **ناقلان فقط**: يستلمان الرسالة ويستدعيان النموذج ويعرضان النتيجة. الذاكرة والتفكير والوكلاء والأدوات والدردشة والتوليد وتوجيه الوسائط وT-LDM والمسارات السريعة والحاسوب هي **كود النموذج نفسه**، وينطبق ذلك على **كل** النماذج (شام 1 وشام برو ونوفا). الخطة والجرد في `docs/MODEL_CODE_BOUNDARY.md`.
 - سطر يقرر ما يقوله النموذج يوضع في كود النموذج، وسطر يقرر أين يُعرض يوضع في الناقل. لا العكس.
 
+## ✅ Switches ship ON (owner's standing order, 2027-01-02)
+- «كل إعداد افتراضي في مشاريعنا يجب أن يكون قيد التشغيل؛ أنا أنسى». A new switch or feature is **on by default**, never waiting for the owner to remember a command.
+- If one cannot be on (it needs funding, a key, a user's own consent, or it is Athar's), do not leave it silently off: tell the owner in that same session what it is and what it needs.
+- Users' own opt-ins (their reminders, their notifications) stay the user's choice.
+
 ## Branch model (owner's order, 2026-11-09: this replaces every older statement below about `main` and sync PRs)
 - The protected default branch `claude/free-services-marketplace-h6rwk2` is the **canonical code branch**: every PR (any session) targets it and is squash-merged there after green CI.
 - `main` is an **automatic deployment mirror** (Oracle's updater and the gate follow it). `.github/workflows/sync-main.yml` fast-forwards it to the same commit after CI passes on the canonical branch. Nobody pushes to `main`, nobody opens a routine `main → canonical` sync PR. If `main` ever holds a commit the canonical branch lacks, the workflow fails without changing anything: recover with one reviewed PR from `main` into the canonical branch.
