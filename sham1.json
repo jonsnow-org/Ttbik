@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://builders-pro-identifies-propose.trycloudflare.com", "t": 1798851167, "started": 1798842942, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798851176, "started": 1798851175, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
