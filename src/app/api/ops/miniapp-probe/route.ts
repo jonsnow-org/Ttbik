@@ -55,6 +55,19 @@ export async function GET(req: NextRequest) {
       out.push({ op: "sham_say", ok: Boolean(r), s: Math.round((Date.now() - t0) / 100) / 10, asked: text.slice(0, 80), reply: r ? String((r as { text?: unknown }).text ?? (r as { type?: unknown }).type ?? "").slice(0, 300) : "no answer" });
     }
   }
+  // Owner 2027-01-02: «NOVA AI» is a retired project, take it out of the saved promo descriptions. `promo_nova_dry` shows, `promo_nova_drop` writes.
+  if (only.includes("promo_nova_dry") || only.includes("promo_nova_drop")) {
+    const { sqlStore, dropRetiredName } = await import("@/lib/promoSupervisor");
+    for (const m of ["coder", "sham_v2"] as const) {
+      const store = sqlStore(undefined, m);
+      for (const p of await store.projects().catch(() => [])) {
+        const title = dropRetiredName(p.title) || p.title, pitch = dropRetiredName(p.pitch);
+        if (title === p.title && pitch === p.pitch) continue;
+        if (only.includes("promo_nova_drop")) await store.updateProject(p.id, { ...p, title, pitch });
+        out.push({ op: "promo_nova", ok: true, store: m, id: p.id, written: only.includes("promo_nova_drop"), before: `${p.title} | ${p.pitch}`.slice(0, 600), after: `${title} | ${pitch}`.slice(0, 600) });
+      }
+    }
+  }
   if (only.includes("shampro_ready")) {
     // Diagnostic (booleans and host suffixes only, never a value): why is Sham Pro "not ready" for the owner?
     const t0 = Date.now();

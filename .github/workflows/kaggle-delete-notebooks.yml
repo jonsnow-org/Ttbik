@@ -8,6 +8,9 @@ on:
       slugs:
         description: "space-separated notebook slugs under jonsnowjonsnow"
         default: "netbook1 note1 noteb-1 noteb5 notebo-2 notebook-82c notebook070a85ff37 notebook180970a442 notebook191ae3482b notebook2f4c6f2435 notebook4891fd4182 notebook7ea3068ad4 notebook8 notebook9dd95599ae notebookb85993aa78 notebookc notebookc888d4c48c notebookd02c43afba notebooke notebooke5 notebookff914258b5"
+      datasets:
+        description: "space-separated sham-archive-* datasets (old outputs nothing reads); empty = none"
+        default: ""
       confirm:
         description: "type DELETE to actually delete; anything else is a dry run that only prints"
         default: "dry-run"
@@ -27,6 +30,7 @@ jobs:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           SLUGS: ${{ inputs.slugs }}
+          DATASETS: ${{ inputs.datasets }}
           CONFIRM: ${{ inputs.confirm }}
         run: |
           for s in $SLUGS; do
@@ -38,5 +42,15 @@ jobs:
               sleep 4
             else
               echo "dry-run would delete: $s ($st)"
+            fi
+          done
+          # Only archives of already deleted notebooks (owner 2027-01-02): every other dataset is read by training or serving.
+          for d in $DATASETS; do
+            case "$d" in sham-archive-*) ;; *) echo "SKIP not an archive: $d"; continue;; esac
+            kaggle datasets files "jonsnowjonsnow/$d" 2>&1 | head -30
+            if [ "$CONFIRM" = "DELETE" ]; then
+              out=$(kaggle datasets delete "jonsnowjonsnow/$d" -y 2>&1 | tail -2 | tr '\n' ' '); echo "dataset deleted? $d -> $out"
+            else
+              echo "dry-run would delete dataset: $d"
             fi
           done
