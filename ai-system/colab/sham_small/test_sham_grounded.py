@@ -32,3 +32,15 @@ class GroundedTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Cite(unittest.TestCase):
+    def test_the_page_that_was_read_is_named_under_the_answer(self):
+        import sham_grounded as G
+        from types import SimpleNamespace
+        links: list = []
+        hit = SimpleNamespace(title="Damascus", body="Damascus is the capital of Syria", href="https://example.org/damascus")
+        got = G.find("capital of Syria", None, lambda q: [hit], links)
+        self.assertEqual(len(got), 1)
+        self.assertEqual(G.cite("Damascus", links), "Damascus\n\nالمصدر: https://example.org/damascus")
+        self.assertEqual(G.cite("Damascus", []), "Damascus")

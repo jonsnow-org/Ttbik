@@ -565,6 +565,8 @@ class Engine:
                 self.memory.keep_turn(user, open_task["request"], reply)
                 if user:
                     reply = self.take_results(user) + reply
+            if source and source[1] and reply.strip() and not paused:
+                reply = f"{reply}\n\nالمصدر: {source[1]}"          # where it was read, said in the answer itself: any place that shows its words shows it
             self.last_used = time.time()
             return {"ok": True, **(paused or {}), **({"files": made} if made else {}), **({"sources": [source[1]]} if source and source[1] else {}), "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
                     "why": (side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
