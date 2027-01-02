@@ -17,55 +17,8 @@
    "kind": "line"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-cpu-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-01020551-sham-cpu-track-checkpoin-compose",
-  "retried": false,
-  "scanned": 125,
-  "selected": [
-   {
-    "layer": 7,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00023,
-    "se": 6e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 5,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00013,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 6,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00012,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "5,6",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "5:mlp:0.05,6:mlp:0.05"
-  },
-  "spec": "5:mlp:0.05,6:mlp:0.05"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "Qwen/Qwen3-0.6B",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1797706882,
-   "stage": "compose"
-  },
   {
    "donor": "sham-cpu-track-checkpoint-v2",
    "note": "APPLIED to the Kaggle live line: 11:mlp:0.1,10:mlp:0.1,0:attn:0.1,9:mlp:0.1,8:mlp:0.1,7:mlp:0.1,5:mlp:0.1,11:attn:0.1,6:mlp:0.1,4:mlp:0.1,0:mlp:0.1 (diff -0.00248); ModelScope Studio sync deferred because provider accounts are blocked",
@@ -419,6 +372,12 @@
    "note": "failed twice",
    "at": 1798869050,
    "stage": "confirm"
+  },
+  {
+   "donor": "sham-cpu-track-checkpoint-v2",
+   "note": "APPLIED to the Kaggle live line: 5:mlp:0.05,6:mlp:0.05 (diff -0.00025); ModelScope Studio sync deferred because provider accounts are blocked",
+   "at": 1798887616,
+   "stage": "compose"
   }
  ],
  "last_error": {
