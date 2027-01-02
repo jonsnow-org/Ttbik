@@ -4,7 +4,7 @@ import { toTonConnect, flushFees, withdrawProtocolFees } from '../../sdk/dist/in
 import { client, sdk, OWNER, $, loadConfig, fmt } from './common';
 import { scanCoins, hiddenSet, Coin } from './registry';
 
-interface Row extends Coin { features?: { shape: number; maxBuyBps: number; buyback: boolean; split: boolean }; minter?: string; state?: number; raisedNano?: string; thresholdNano?: string; tokensPerTon?: string; chg24?: number | null; raised24?: string | null; mcTon?: number | null }
+interface Row extends Coin { features?: { shape: number; maxBuyBps: number; buyback: boolean; split: boolean }; minter?: string; state?: number; raisedNano?: string; thresholdNano?: string; tokensPerTon?: string; chg24?: number | null; raised24?: string | null; mcTon?: number | null; vol24?: string; trades24?: number; traders24?: number }
 type Sort = 'new' | 'progress' | 'raised';
 const WATCH = 'znbt-watch-v1';
 const watch = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(WATCH) || '[]')); } catch { return new Set(); } };
@@ -12,7 +12,7 @@ const saveWatch = (w: Set<string>) => { try { localStorage.setItem(WATCH, JSON.s
 let rows: Row[] = [];
 let reports = new Map<string, { n: number; reason: string }>();
 let q = '';
-type View = 'trending' | 'new' | 'closest' | 'top' | 'grad' | 'watch';
+type View = 'trending' | 'active' | 'new' | 'closest' | 'top' | 'grad' | 'watch';
 let view: View = new URLSearchParams(location.search).get('tab') === 'watch' ? 'watch' : 'trending';
 let featured = new Set<string>();
 async function loadFeatured() {
@@ -50,6 +50,7 @@ function visible(): Row[] {
   const live = (c: Row) => c.state === undefined || c.state === 1;
   const h24 = (c: Row) => (c.raised24 ? Number(BigInt(c.raised24)) : 0);
   if (view === 'trending') list = list.filter(live).sort((a, b) => h24(b) - h24(a) || (pct(b) ?? -1) - (pct(a) ?? -1));
+  else if (view === 'active') list = [...list].sort((a, b) => Number(BigInt(b.vol24 || '0') - BigInt(a.vol24 || '0')) || (b.trades24 ?? 0) - (a.trades24 ?? 0));
   else if (view === 'new') list = [...list].sort((a, b) => b.createdAt - a.createdAt);
   else if (view === 'closest') list = list.filter(live).sort((a, b) => (pct(b) ?? -1) - (pct(a) ?? -1));
   else if (view === 'top') list = [...list].sort((a, b) => Number(BigInt(b.raisedNano || '0') - BigInt(a.raisedNano || '0')));
@@ -64,7 +65,7 @@ function toolbar() {
   const input = el('input', { type: 'search', placeholder: '🔍 Search name, symbol or address · بحث', value: q, ariaLabel: 'Search' }) as HTMLInputElement;
   input.oninput = () => { q = input.value; render(); };
   const chips = el('div', { className: 'chips' });
-  for (const [v, t] of [['trending', '🔥 Trending'], ['new', '🆕 New'], ['closest', '🎯 Closest to graduation'], ['top', '💰 Top'], ['grad', '🎓 Graduated'], ['watch', '★ Watchlist']] as const) {
+  for (const [v, t] of [['trending', '🔥 Trending'], ['active', '📊 Most active'], ['new', '🆕 New'], ['closest', '🎯 Closest to graduation'], ['top', '💰 Top'], ['grad', '🎓 Graduated'], ['watch', '★ Watchlist']] as const) {
     chips.append(el('button', { className: 'chip' + (view === v ? ' on' : ''), textContent: t, onclick: () => { view = v; toolbar(); render(); } }));
   }
   box.append(input, chips);
@@ -101,11 +102,12 @@ function sections() {
 
 function stats() {
   const shown = rows.filter((c) => admin || !hidden.has(key(c)));
-  let raised = 0n;
-  for (const c of shown) raised += BigInt(c.raisedNano || '0');
+  let raised = 0n, volume = 0n;
+  for (const c of shown) { raised += BigInt(c.raisedNano || '0'); volume += BigInt(c.vol24 || '0'); }
   const box = $('stats');
   box.textContent = '';
-  for (const [v, l] of [[String(shown.length), 'Coins · عملات'], [fmt(raised, 9, 1), 'GRAM raised'], ['1.5%+≤2%', 'Fees']]) box.append(el('div', { className: 'stat' }, el('b', { textContent: v }), el('span', { textContent: l })));
+  box.style.gridTemplateColumns = 'repeat(2,1fr)';
+  for (const [v, l] of [[String(shown.length), 'Coins · عملات'], [fmt(raised, 9, 1), 'GRAM raised'], [fmt(volume, 9, 1), 'Volume 24h'], ['1.5%+≤2%', 'Fees']]) box.append(el('div', { className: 'stat' }, el('b', { textContent: v }), el('span', { textContent: l })));
 }
 
 function render() {
@@ -141,7 +143,9 @@ function render() {
     const mc = c.mcTon ? 'MC ' + (c.mcTon >= 1000 ? (c.mcTon / 1000).toFixed(1) + 'K' : c.mcTon.toFixed(0)) + ' GRAM' : 'creator fee ' + (c.creatorFeeBps / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
     body.append(t);
     if (bd.childElementCount) body.append(bd);
-    body.append(el('div', { className: 'd', textContent: (c.symbol || '?') + ' · ' + mc + icons }));
+    const vol = c.trades24 ? ' · Vol ' + fmt(BigInt(c.vol24 || '0'), 9, 1) + ' (' + c.trades24 + ')' : '';
+    body.append(el('div', { className: 'd', textContent: (c.symbol || '?') + ' · ' + mc + vol + icons }));
+    row.dataset.sym = c.symbol || '';
     const p = pct(c);
     if (p !== null) {
       body.append(el('div', { className: 'bar' }, el('div', { style: 'width:' + p + '%' })));
@@ -164,6 +168,45 @@ function render() {
       box.append(adm);
     }
   }
+}
+
+// ---- activity: the platform's latest confirmed trades, and the "new coin" alert ----
+const ago = (ts: number) => { const s = Math.max(0, Date.now() / 1000 - ts); return s < 3600 ? Math.max(1, Math.round(s / 60)) + 'm' : s < 86400 ? Math.round(s / 3600) + 'h' : Math.round(s / 86400) + 'd'; };
+async function activity() {
+  const box = $('activity');
+  try {
+    const j = await (await fetch('/api/zenobia/coins/trades?limit=8', { cache: 'no-store' })).json();
+    box.textContent = '';
+    if (!j.trades?.length) return;
+    box.append(el('h2', { className: 'sec', textContent: 'Latest trades' }));
+    const card = el('div', { className: 'card' });
+    for (const t of j.trades) {
+      const buy = t.side === 'buy';
+      card.append(el('a', { className: 'trow', href: '/zenobia/trade.html?c=' + encodeURIComponent(t.curve) },
+        el('b', { className: buy ? 'up' : 'down', textContent: buy ? 'Buy' : 'Sell' }), el('span', { textContent: t.symbol || '?' }),
+        el('span', { textContent: fmt(BigInt(t.ton), 9, 2) + ' GRAM' }), el('span', { className: 'mut', textContent: ago(t.ts) })));
+    }
+    box.append(card);
+  } catch {}
+}
+async function newCoinAlert() {
+  const init: string = (window as any).Telegram?.WebApp?.initData || '';
+  if (!init) return;
+  const hdr = { 'content-type': 'application/json', 'x-tg-init': init };
+  let on = false;
+  try { const j = await (await fetch('/api/zenobia/alerts', { headers: hdr })).json(); on = (j.alerts || []).some((a: any) => a.kind === 'new'); } catch { return; }
+  const i = el('input', { type: 'checkbox', checked: on }) as HTMLInputElement;
+  i.onchange = async () => {
+    i.disabled = true;
+    try {
+      const l = localStorage.getItem('znbtLang') || 'en';
+      const r = await (await fetch('/api/zenobia/alerts', { method: 'POST', headers: hdr, body: JSON.stringify({ kind: 'new', on: i.checked, lang: l }) })).json();
+      if (r.error) { i.checked = !i.checked; say(r.error); } else if (i.checked) (window as any).ZJ?.done('alert');
+    } catch { i.checked = !i.checked; } finally { i.disabled = false; }
+  };
+  const box = $('newAlert');
+  box.textContent = '';
+  box.append(el('label', { className: 'card chk' }, i, el('span', { textContent: '🔔 Tell me about new coins' })));
 }
 
 async function setHidden(c: Coin, hide: boolean, reason: string) {
@@ -258,11 +301,11 @@ async function mine() {
   await loadFeatured();
   // the server index first (fast, carries live numbers). An old index is still shown (and refreshed in the background);
   // the chain itself is read only when the index has no coins at all.
-  let usedIndex = false, stale = false;
+  let usedIndex = false, old = false;
   const readIndex = async () => {
     const j = await (await fetch('/api/zenobia/coins/index', { cache: 'no-store' })).json();
     hidden = new Set<string>(j.hidden || []);
-    stale = !!j.stale;
+    old = !j.updatedAt || Date.now() / 1000 - j.updatedAt > 180;
     if (Array.isArray(j.coins) && j.coins.length) { rows = j.coins.map((c: any) => ({ ...c, supply: BigInt(c.supply) })); return true; }
     return false;
   };
@@ -274,7 +317,7 @@ async function mine() {
       say('Showing coins read directly from the chain (live numbers are on each coin page).');
     } catch { say('Could not load the coins right now. Please try again in a moment.'); }
   }
-  if (stale) void fetch('/api/zenobia/coins/refresh', { method: 'POST' }).then(async () => { try { if (await readIndex()) { stats(); render(); } } catch {} }).catch(() => {});
+  if (old) void fetch('/api/zenobia/coins/refresh', { method: 'POST' }).then(async () => { try { if (await readIndex()) { stats(); render(); void activity(); } } catch {} }).catch(() => {});
   if (admin) {
     try {
       const r = await fetch('/api/zenobia/coins/report', { cache: 'no-store' });
@@ -285,6 +328,8 @@ async function mine() {
   stats();
   sections();
   render();
+  void activity();
+  void newCoinAlert();
   mine();
 })().catch((e) => say('Error: ' + (e.message || e)));
 void client;

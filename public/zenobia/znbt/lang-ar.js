@@ -3,6 +3,14 @@
 // Machine-assisted first version: a native reader should review the wording before this is promoted.
 (function () {
   var exact = {
+ "📊 Most active": "📊 الأكثر نشاطاً",
+ "Latest trades": "آخر الصفقات",
+ "Volume 24h": "حجم 24 ساعة",
+ "Trades": "الصفقات",
+ "No trades yet.": "لا صفقات بعد.",
+ "🔔 Tell me about new coins": "🔔 أعلمني بالعملات الجديدة",
+ "Confirmed trades read from the chain. They appear a few minutes after they happen.": "صفقات مؤكدة مقروءة من الشبكة. تظهر بعد دقائق من حدوثها.",
+ "Trade history is not available right now.": "سجل الصفقات غير متاح الآن.",
  "Launch your coin": "أطلق عملتك",
  "in a few taps": "بضع نقرات فقط",
  "Fixed fees you can see before you confirm. Every launch is an open contract on TON.": "رسوم ثابتة تراها قبل التأكيد. كل إطلاق عقد مفتوح على شبكة TON.",

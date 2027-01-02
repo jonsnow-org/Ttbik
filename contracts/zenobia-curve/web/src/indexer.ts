@@ -6,6 +6,9 @@ import { TonClient } from '@ton/ton';
 import { LaunchpadV2 } from '../../sdk/dist/index.js';
 import { CreateLaunch } from '../../sdk/dist/generated/BondingCurveMasterV2.gen.js';
 import { readMeta } from './meta';
+import { tradesOf, Trade } from './trades';
+export type { Trade } from './trades';
+export { tradesOf, TOPIC_BUY, TOPIC_SELL } from './trades';
 
 export interface IndexedCoin {
   curve: string; creator: string; salt: string; name: string; symbol: string; description: string; image: string;
@@ -14,8 +17,12 @@ export interface IndexedCoin {
   minter?: string;           // the coin's jetton minter (for holders and portfolio)
   state?: number;            // 1 = on the curve, 2+ = graduated
   raisedNano?: string; thresholdNano?: string; tokensPerTon?: string; statsAt?: number;
+  tradeLt?: string;          // newest transaction of the curve already read for trades
+  tradesFor?: string;        // the reserve at that read: trades are read again only when it changes
 }
-export interface Snapshot { coins: IndexedCoin[]; updatedAt: number; scannedTo?: string }
+export interface Snapshot { coins: IndexedCoin[]; updatedAt: number; scannedTo?: string; newTrades?: Trade[] }
+
+const PAGE = 50, MAX_PAGES = 6;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -54,6 +61,27 @@ export async function refreshIndex(opts: { master: string; prev: Snapshot | null
     coins.set(key, { curve: curve.toString({ bounceable: true }), creator, salt: body.salt.toString(), ...readMeta(body.metadata), features: { shape: Number(o.reserveRatio), maxBuyBps: Number(o.maxBuyBps), buyback: !!o.buybackBurn, split: !!o.beneficiaries }, supply: o.supply.toString(), creatorFeeBps: Number(o.creatorFeeBps), createdAt: tx.now });
   }
 
+  const newTrades: Trade[] = [];
+  // the curve's transactions since the last read, newest first
+  const readTrades = async (c: IndexedCoin, curve: Address) => {
+    const until = BigInt(c.tradeLt ?? '0');
+    const found: Trade[] = [];
+    let page: { lt: string; hash: string } | undefined, newest = until;
+    for (let n = 0; n < MAX_PAGES; n++) {
+      const list = await call(() => client.getTransactions(curve, { limit: PAGE, archival: true, ...page }));
+      for (const tx of list) {
+        if (tx.lt <= until) continue;
+        if (tx.lt > newest) newest = tx.lt;
+        found.push(...tradesOf(c.curve, tx));
+      }
+      const last = list[list.length - 1];
+      if (list.length < PAGE || !last || last.lt <= until) break;
+      page = { lt: last.lt.toString(), hash: last.hash().toString('base64') };
+    }
+    newTrades.push(...found);
+    c.tradeLt = newest.toString();
+  };
+
   // 2. live numbers, oldest statistics first, within the time budget
   const order = [...coins.values()].sort((a, b) => (a.statsAt ?? 0) - (b.statsAt ?? 0));
   for (const c of order) {
@@ -63,7 +91,8 @@ export async function refreshIndex(opts: { master: string; prev: Snapshot | null
       const d = await call(() => sdk.getCurveData(curve));
       const q = Number(d.state) === 1 ? await call(() => sdk.quoteBuy(curve, 1_000_000_000n)) : 0n;
       Object.assign(c, { minter: d.jettonMinter ? d.jettonMinter.toString({ bounceable: true }) : c.minter, state: Number(d.state), raisedNano: d.realTonReserve.toString(), thresholdNano: d.graduationThreshold.toString(), tokensPerTon: q.toString(), statsAt: Math.floor(Date.now() / 1000) });
+      if (c.tradesFor !== c.raisedNano) { await readTrades(c, curve); c.tradesFor = c.raisedNano; }
     } catch { /* keep the previous numbers; the next run tries again */ }
   }
-  return { coins: [...coins.values()].sort((a, b) => b.createdAt - a.createdAt), updatedAt: Math.floor(Date.now() / 1000) };
+  return { coins: [...coins.values()].sort((a, b) => b.createdAt - a.createdAt), updatedAt: Math.floor(Date.now() / 1000), newTrades };
 }

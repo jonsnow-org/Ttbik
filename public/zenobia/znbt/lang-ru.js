@@ -4,6 +4,16 @@
 (function () {
   function plural(n, one, few, many) { n = Math.abs(n) % 100; var d = n % 10; if (n > 10 && n < 20) return many; if (d === 1) return one; if (d >= 2 && d <= 4) return few; return many; }
   var exact = {
+ "📊 Most active": "📊 Самые активные",
+ "Latest trades": "Последние сделки",
+ "Volume 24h": "Объём за 24ч",
+ "Trades": "Сделки",
+ "Buy": "Покупка",
+ "Sell": "Продажа",
+ "No trades yet.": "Сделок пока нет.",
+ "🔔 Tell me about new coins": "🔔 Сообщать о новых монетах",
+ "Confirmed trades read from the chain. They appear a few minutes after they happen.": "Подтверждённые сделки из блокчейна. Появляются через несколько минут.",
+ "Trade history is not available right now.": "История сделок сейчас недоступна.",
     // coins list
     "Launch your coin": "Запустите свою монету", "in a few taps": "в несколько касаний",
     "Fixed fees you can see before you confirm. Every launch is an open contract on TON.": "Фиксированные комиссии видны до подтверждения. Каждый запуск — открытый контракт в сети TON.",
