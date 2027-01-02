@@ -22,6 +22,16 @@ def relevant(question: str, passage: str) -> bool:
     return bool(want) and len(want & _words(passage)) * 2 >= len(want) and (len(want) >= 2 or len(max(want, key=len)) >= 4)
 
 
+def useless(answer: str, passages: list[str]) -> bool:
+    """An answer read off a source that helps nobody: «the references do not say», or the page copied from its first words. The model then answers on its
+    own instead (live 2027-01-02: «3 زائد 4» came back as the opening of an encyclopaedia page about exponentiation)."""
+    from sham_rag_data import NO_ANSWER
+    said = " ".join(str(answer or "").split())
+    if not said or any(said.startswith(n[:16]) for n in NO_ANSWER):
+        return True
+    return len(said) >= 40 and any(" ".join(p.split()).startswith(said[:40]) for p in passages)
+
+
 def find(question: str, bank=None, search=None) -> list[str]:
     """Up to three passages about the question: from the bank, else from `search(question)` -> hits with .title and .body."""
     got: list[str] = []
