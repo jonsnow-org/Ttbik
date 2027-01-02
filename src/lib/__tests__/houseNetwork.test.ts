@@ -1,5 +1,6 @@
 import { networkPromos, pickPromo } from "@/lib/houseNetwork";
 import { withPromoRow } from "@/lib/botCrossPromo";
+import { arrivalSource } from "@/lib/netArrivals";
 
 describe("house network", () => {
   it("never shows the surface itself and rotates", () => {
@@ -58,5 +59,18 @@ describe("bot cross-promotion", () => {
       const out = withPromoRow("AD_BOT", chat, text, undefined, 0, new Map());
       expect(out!.inline_keyboard![0][0].url).not.toContain("Sham_test0_bot");
     }
+  });
+});
+
+describe("coins: measured, and kept out of sensitive surfaces", () => {
+  it.each(["match", "medical", "confession"])("no coin promo inside %s", (self) => {
+    for (let seed = 0; seed < 40; seed++) expect(["palmyra", "zenobia"]).not.toContain(pickPromo({ self, prefer: ["palmyra"], seed })!.id);
+  });
+  it("a coin link names the project that sent the person", () => {
+    const p = pickPromo({ self: "ads", prefer: ["palmyra"], seed: 0 })!;
+    expect(p.url).toBe("https://t.me/PalmyraLaunchBot?start=n_ads");
+    expect(arrivalSource("n_ads")).toBe("ads");
+    expect(arrivalSource("ref_12345")).toBeNull();
+    expect(arrivalSource("n_Ads<script>")).toBeNull();
   });
 });
