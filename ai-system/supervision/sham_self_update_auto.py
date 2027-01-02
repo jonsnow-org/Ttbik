@@ -38,7 +38,11 @@ DEFAULT_QUEUE = [
     {"id": "sham-checkpoint", "kind": "line"},
     {"id": "sham-chat-checkpoint", "kind": "line"},
     {"id": "sham-multimodal-checkpoint", "kind": "line"},
+    # Owner 2027-01-02: outside donors again, decomposed, REPAIRED and measured before any merge, never a weight as it is. Open-licence (Apache-2.0) models only.
+    {"id": "HuggingFaceTB/SmolLM2-135M", "kind": "hf"},
+    {"id": "Qwen/Qwen3-0.6B", "kind": "hf"},
 ]
+HF_REPAIR_STEPS = "60"          # a short training of the donor's pieces alone, before they are measured
 LINE_RE = re.compile(r"layer\s+(\d+)\s+(mlp|attn)\s+alpha\s+([0-9.]+)\s*: diff\s+([+-][0-9.]+) \(SE\s+([0-9.]+).*-> (BETTER|WORSE|no detectable change)")
 
 
@@ -93,6 +97,7 @@ def trial_inputs(donor: dict, layers: str, alphas: str, offset: int, windows: in
         d["donors"] = "none"
     else:
         d["donors"] = donor["id"]
+        d["repair_steps"] = HF_REPAIR_STEPS
     if compose:
         d["compose"] = compose
         d["frozen"] = "0"
@@ -203,7 +208,12 @@ def tick(state: dict) -> str:
     if not cur:
         if not state["queue"]:
             state["queue"] = [dict(d) for d in DEFAULT_QUEUE]          # a full round is done: start the next (each donor is re-measured on the new head; blends accumulate only where they still win)
-        state["queue"] = [d for d in state["queue"] if d.get("kind") != "hf"] or [dict(d) for d in DEFAULT_QUEUE]      # an outside model saved in an old queue is never tried
+        state.setdefault("added", [])
+        for d in DEFAULT_QUEUE:                                   # a donor added to the defaults joins a round already under way, once
+            if d["kind"] == "hf" and d["id"] not in state["added"]:
+                state["added"].append(d["id"])
+                if all(q["id"] != d["id"] for q in state["queue"]):
+                    state["queue"].append(dict(d))
         donor = state["queue"].pop(0)
         stamp = time.strftime("%m%d%H%M")
         cur = state["current"] = {"donor": donor, "stage": "scan", "tag": f"auto-{stamp}-{donor['id'].split('/')[-1][:24]}-scan", "retried": False}

@@ -58,4 +58,5 @@ def test_inputs_line_and_hf_and_chunks():
     a = A.trial_inputs({"id": "sham-chat-checkpoint", "kind": "line"}, "0", "0.02", 0, 512, "t")
     assert a["donor_dataset"] == "sham-chat-checkpoint" and a["donors"] == "none" and "apply_live" not in a
     b = A.trial_inputs({"id": "Qwen/Qwen3-0.6B", "kind": "hf"}, "0", "0.02", 1536, 512, "t", "0:mlp:0.02", True)
+    assert b["repair_steps"] == A.HF_REPAIR_STEPS and a["repair_steps"] == "0"                  # outside pieces are repaired before they are measured
     assert b["donors"] == "Qwen/Qwen3-0.6B" and b["apply_live"] == "1" and b["compose"] == "0:mlp:0.02" and b["frozen"] == "0"

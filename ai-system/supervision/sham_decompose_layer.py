@@ -403,6 +403,18 @@ def _guard_row(r: dict) -> dict:
     return r
 
 
+def repair_candidates(base, s_idx, cands, slot_masks, steps: int, lr: float, batches, eval_fn) -> dict:
+    """The repair stage BEFORE anything is measured for merging (owner 2027-01-02: «تفكيك وإصلاح وقياس قبل الدمج»): the pieces that came from the donor, and only
+    they, train for a short while inside Sham's own layers (Sham's weights stay frozen); the repaired layers are the candidates the gates then judge."""
+    model = copy.deepcopy(base)
+    for k, j in enumerate(s_idx):
+        model.layers[j] = copy.deepcopy(cands["both"][k])
+    best, at = repair(model, {j: slot_masks[j] for j in s_idx}, batches, eval_fn, steps, lr, every=max(1, min(25, steps)), log=lambda m: print(m, flush=True))
+    print(f"REPAIR before measuring: best held-out {best:.4f} at step {at} of {steps}", flush=True)
+    mended = [model.layers[j] for j in s_idx]
+    return {"mlp": mended, "attn": mended, "both": mended}          # blend_family takes only the asked family out of a repaired layer
+
+
 def compose_main(base, s_idx, cands, donor_id) -> int:
     """The winners together. COMPOSE = "j:family:alpha,..." (j 0-based Sham layer, family attn|mlp). Applies every blend to ONE copy of Sham 1 and compares it PAIRED with Sham 1 on a slice of the frozen windows
     that no earlier selection used (FROZEN_OFFSET / FROZEN_WINDOWS), one test, no selection left. Saves only the changed layers (a small delta file) as /tmp/sham1_donor_candidate.pt: the live checkpoint is never touched."""
@@ -752,6 +764,16 @@ def main(argv: list[str]) -> int:
                 slot_masks[j] = mk
     print("per layer pair (Sham state -> donor state R2, donor contribution -> Sham contribution R2):", maps, flush=True)
 
+    steps = int(os.environ.get("REPAIR_STEPS", "0") or 0)
+    if steps > 0 and (os.environ.get("COMPOSE") or os.environ.get("FROZEN") == "1"):
+        from sham_transplant_trial import training_windows
+        wins = training_windows(tok, per_lang_docs=int(os.environ.get("REPAIR_DOCS", "300")))
+        pool = [w for k in ("ar", "en") for w in wins.get(k, [])]
+        order = torch.randperm(len(pool), generator=torch.Generator().manual_seed(0)).tolist()
+        batches = [torch.tensor([pool[order[(b * 4 + i) % len(pool)]] for i in range(4)]) for b in range(steps)]
+        held = V.heldout_text()
+        cands = repair_candidates(base, s_idx, cands, slot_masks, steps, float(os.environ.get("REPAIR_LR", "2e-4")), batches,
+                                  lambda m: text_loss(m, tok, held, "cpu", windows=8))
     if os.environ.get("COMPOSE"):
         return compose_main(base, s_idx, cands, donor_id)
     if os.environ.get("FROZEN") == "1":
