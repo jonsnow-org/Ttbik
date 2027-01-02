@@ -32,9 +32,8 @@ def useless(answer: str, passages: list[str]) -> bool:
     return len(said) >= 40 and any(" ".join(p.split()).startswith(said[:40]) for p in passages)
 
 
-def find(question: str, bank=None, search=None, links: list | None = None) -> list[str]:
-    """Up to three passages about the question: from the bank, else from `search(question)` -> hits with .title, .body and .href. The addresses of the
-    pages used are added to `links`."""
+def find(question: str, bank=None, search=None) -> list[str]:
+    """Up to three passages about the question: from the bank, else from `search(question)` -> hits with .title and .body."""
     got: list[str] = []
     if bank is not None:
         try:
@@ -43,18 +42,10 @@ def find(question: str, bank=None, search=None, links: list | None = None) -> li
             got = []
     if not got and search is not None and len(_words(question)) >= 2:
         try:
-            used = [h for h in search(question) if relevant(question, f"{h.title} {h.body}")][:RESULTS]
-            got = [f"{h.title}: {h.body}" for h in used]
-            if links is not None:
-                links += [h.href for h in used if str(getattr(h, "href", "")).startswith("http")]
+            got = [f"{h.title}: {h.body}" for h in search(question) if relevant(question, f"{h.title} {h.body}")][:RESULTS]
         except Exception:  # noqa: BLE001
             got = []
     return got
-
-
-def cite(answer: str, links: list[str] | None) -> str:
-    """The answer with where it was read (a page the person can open), said by the model itself so every place that shows its words shows it."""
-    return f"{answer}\n\nالمصدر: {links[0]}" if answer and links else answer
 
 
 def prompt_ids(encode, question: str, passages: list[str]) -> list[int]:

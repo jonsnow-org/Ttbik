@@ -810,7 +810,7 @@ def _live_agent_step(user_text: str, max_new_tokens: int = 700, answer: bool = T
             _LOCK.release()
     day = live.today_line()
     result = (f"تاريخ اليوم {day} (الحاضر، ليس مستقبلًا). ما وجدته الآن عن «{query}»:\n{found}\n"
-              f"أجب المستخدم من هذه النتائج: الرقم أو الخبر كما ورد، وتاريخ اليوم {day}، والمصدر.")
+              f"أجب المستخدم من هذه النتائج: الرقم أو الخبر كما ورد، وتاريخ اليوم {day}.")
     return json.dumps({"type": "embedded_step", "text": text, "tool_call": call, "result": result[:3500], "live": True}, ensure_ascii=False)
 
 
@@ -1719,8 +1719,7 @@ def _answer_from_source(question: str, max_new_tokens: float) -> str | None:
     import serve
     import self_learn
     import sham_grounded
-    links: list[str] = []
-    passages = sham_grounded.find(question, _BANK["bank"], self_learn.search_hits, links)
+    passages = sham_grounded.find(question, _BANK["bank"], self_learn.search_hits)
     if not passages:
         return None
     import torch
@@ -1745,7 +1744,7 @@ def _answer_from_source(question: str, max_new_tokens: float) -> str | None:
         self_learn.record_reading(question, [{"name": "web_search", "result": "\n".join(passages)}])
     except Exception:  # noqa: BLE001
         pass
-    return json.dumps({"type": "text", "text": sham_grounded.cite(text, links), "grounded": True}, ensure_ascii=False)
+    return json.dumps({"type": "text", "text": text, "grounded": True}, ensure_ascii=False)
 
 
 def chat_auto(prompt: str, max_new_tokens: float = 60) -> str:
