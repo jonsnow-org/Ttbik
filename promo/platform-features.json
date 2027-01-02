@@ -71,6 +71,7 @@
       "cta": "👛 Open Portfolio",
       "tags": "#PalmyraLaunch #TON",
       "repeatDays": 12
-    }
+    },
+    {"id": "feature:linked-days", "pages": ["trade.html"], "title": "Every coin has a birthday", "text": "Each coin page now shows the day it was launched and links to that date in Athar, the calendar of day-tokens. Your portfolio brings together your coins, Athar days and Zenobia pages. Not financial advice.", "path": "coins.html", "cta": "🪙 Explore coins", "tags": "#PalmyraLaunch #TON", "repeatDays": 14}
   ]
 }

@@ -22,6 +22,13 @@ export const DICT = {
   "nav.mine": r("رموزي", "Mine", "Мои", "Benim", "من"),
   "brand.by": r("من شام AI", "by Sham AI", "от Sham AI", "Sham AI'dan", "از Sham AI"),
 
+  "palmyra.born": r("🪙 عملات وُلدت في هذا اليوم", "🪙 Coins born on this day", "🪙 Монеты, рождённые в этот день", "🪙 Bu gün doğan coinler", "🪙 سکه‌های زاده‌شده در این روز"),
+  "palmyra.mine": r("عالمك في تدمر", "Your Palmyra world", "Ваш мир Palmyra", "Palmyra dünyan", "دنیای Palmyra شما"),
+  "palmyra.held": r("عملات تملكها", "Coins you hold", "Ваши монеты", "Sahip olduğun coinler", "سکه‌هایی که دارید"),
+  "palmyra.created": r("عملات أطلقتها", "Coins you launched", "Запущенные вами монеты", "Çıkardığın coinler", "سکه‌هایی که ساخته‌اید"),
+  "palmyra.open": r("محفظتي الموحدة", "My Palmyra page", "Моя страница Palmyra", "Palmyra sayfam", "صفحه Palmyra من"),
+  "palmyra.coins": r("تدمر لانش: العملات", "Palmyra Launch coins", "Монеты Palmyra Launch", "Palmyra Launch coinleri", "سکه‌های Palmyra Launch"),
+  "palmyra.hall": r("زنوبيا: قاعة القافلة", "Zenobia Caravan Hall", "Зал каравана Зенобии", "Zenobia Kervan Salonu", "تالار کاروان زنوبیا"),
   "kind.0": r("عادي", "Normal", "Обычный", "Normal", "معمولی"),
   "kind.1": r("فضي", "Silver", "Серебряный", "Gümüş", "نقره‌ای"),
   "kind.2": r("ذهبي", "Gold", "Золотой", "Altın", "طلایی"),

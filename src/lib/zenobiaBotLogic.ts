@@ -7,6 +7,7 @@ import { recordBotVisit } from "@/lib/botVisit";
 import { lifeStage, titleFor, type Stage } from "@/lib/zenobiaScore";
 import { Address } from "@ton/core";
 import { STAGE_IMG } from "@/lib/zenobiaPassport";
+import { ATHAR_APP } from "@/lib/palmyraNetwork";
 import { makeLinkToken } from "@/lib/zenobiaTonProof";
 
 /**
@@ -336,7 +337,9 @@ export async function handleZenobiaBotUpdate(bot: TelegramBot, botRow: BotRow, b
     .url(lang === "ar" ? "🛒 شراء ZNB (Blum)" : "🛒 Buy ZNB (Blum)", BUY_URL).row()
     .url(lang === "ar" ? "📢 قناة زنوبيا" : "📢 Zenobia channel", CHANNEL_URL).row()
     .url(lang === "ar" ? "🏆 لوحة القافلة" : "🏆 Caravan Board", `${SITE}/zenobia/hall.html`).row()
-    .url(lang === "ar" ? "🪪 جواز طريق الحرير" : "🪪 Silk Road Passport", `${SITE}/zenobia/silk.html`);
+    .url(lang === "ar" ? "🪪 جواز طريق الحرير" : "🪪 Silk Road Passport", `${SITE}/zenobia/silk.html`).row()
+    .url(lang === "ar" ? "🪙 تدمر لانش" : "🪙 Palmyra Launch", `${SITE}/zenobia/coins.html`).url(lang === "ar" ? "📅 أيام أثر" : "📅 Athar days", ATHAR_APP).row()
+    .url(lang === "ar" ? "👛 محفظتي" : "👛 My Palmyra", `${SITE}/zenobia/portfolio.html`);
 
   if (act === "zn:start") {
     if (!commandsSet) {

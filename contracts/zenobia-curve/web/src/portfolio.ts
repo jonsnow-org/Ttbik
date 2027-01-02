@@ -41,10 +41,14 @@ async function load() {
       ap.style.display = '';
       ap.append(el('h2', { textContent: 'Athar passport' }), el('div', { className: 'mut', textContent: 'You hold ' + athar.count + (athar.count === 1 ? ' Athar day-token.' : ' Athar day-tokens.') }));
       const chips = el('div', { className: 'chips', style: 'margin-top:8px;flex-wrap:wrap' });
-      for (const it of athar.items) chips.append(el('span', { className: 'chip', textContent: it.name }));
+      for (const it of athar.items) chips.append(el('a', { className: 'chip', textContent: it.name, href: it.url }));
       ap.append(chips);
-    } else ap.style.display = 'none';
+    } else {
+      ap.style.display = '';
+      ap.append(el('h2', { textContent: 'Athar passport' }), el('div', { className: 'mut', textContent: 'No Athar day-token in this wallet yet.' }), el('a', { className: 'btn alt', href: 'https://athar-meta.jonsnowx1r.workers.dev/date', textContent: 'Find your day in Athar' }));
+    }
   }
+  void zenobiaCard(w.toString({ bounceable: false }), my);
   // creator card: only for a wallet that launched at least one coin
   const mine = coins.filter((c) => { try { return Address.parse(c.creator).equals(w); } catch { return false; } });
   if (mine.length) {
@@ -58,5 +62,26 @@ async function load() {
     ow.append(el('h2', { textContent: 'Platform owner · المالك' }), el('div', { className: 'mut', textContent: 'Platform fees and the owner tools are here.' }), el('a', { className: 'btn', href: '/zenobia/earnings.html', textContent: 'Collect platform fees' }), el('a', { className: 'btn alt', href: '/zenobia/coins.html#admin', textContent: 'Owner tools' }));
   }
 }
-ui.onStatusChange(() => { void load(); });
+// The Zenobia side of the same wallet: place on the Caravan Board and Silk Road Passports.
+async function zenobiaCard(wallet: string, my: number) {
+  const box = document.getElementById('zenobia');
+  if (!box) return;
+  let place: any = null, passports: any[] = [];
+  await Promise.all([
+    fetch('/api/zenobia/board?wallet=' + encodeURIComponent(wallet)).then((r) => r.json()).then((b) => { place = b.me; }).catch(() => {}),
+    fetch('/api/zenobia/silk/mine?wallet=' + encodeURIComponent(wallet)).then((r) => r.json()).then((m) => { passports = m.passports || []; }).catch(() => {}),
+  ]);
+  if (my !== seq) return;
+  box.textContent = ''; box.style.display = '';
+  box.append(el('h2', { textContent: 'Zenobia' }));
+  box.append(el('div', { className: 'mut', textContent: place ? 'Caravan Board place: #' + place.rank + ' (' + place.days + ' days).' : 'Not on the Caravan Board yet.' }));
+  for (const p of passports) box.append(el('div', { textContent: 'Silk Road Passport #' + p.idx + ' · ' + p.stage }));
+  box.append(el('div', { className: 'chips', style: 'margin-top:8px;flex-wrap:wrap' },
+    el('a', { className: 'chip', textContent: 'Caravan Board', href: '/zenobia/hall.html' }), el('a', { className: 'chip', textContent: 'Silk Road Passport', href: '/zenobia/silk.html' }), el('a', { className: 'chip', textContent: 'Journey quests', href: '/zenobia/journey.html' })));
+}
+ui.onStatusChange(() => {
+  // the Journey page checks its cross-project quests against this address (kept on this device only)
+  try { ui.account ? localStorage.setItem('znbtWallet', Address.parse(ui.account.address).toString({ bounceable: false })) : localStorage.removeItem('znbtWallet'); } catch {}
+  void load();
+});
 void load();

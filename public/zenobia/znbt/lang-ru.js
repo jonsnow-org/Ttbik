@@ -4,6 +4,25 @@
 (function () {
   function plural(n, one, few, many) { n = Math.abs(n) % 100; var d = n % 10; if (n > 10 && n < 20) return many; if (d === 1) return one; if (d >= 2 && d <= 4) return few; return many; }
   var exact = {
+ "Trade": "Торговать",
+ "My Palmyra": "Мой Palmyra",
+ "Born on": "Дата рождения",
+ "See this day in Athar": "Этот день в Athar",
+ "Athar days": "Дни Athar",
+ "No Athar day-token in this wallet yet.": "В этом кошельке пока нет токенов Athar.",
+ "Find your day in Athar": "Найдите свой день в Athar",
+ "Zenobia": "Зенобия",
+ "Not on the Caravan Board yet.": "Вас пока нет на доске каравана.",
+ "Caravan Board": "Доска каравана",
+ "Silk Road Passport": "Паспорт Шёлкового пути",
+ "Journey quests": "Задания",
+ "Own an Athar day-token": "Получите токен дня Athar",
+ "Hold a Palmyra Launch coin": "Держите монету Palmyra Launch",
+ "Own a Silk Road Passport": "Получите паспорт Шёлкового пути",
+ "Athar": "Athar",
+ "Passport": "Паспорт",
+ "📅 Athar holder": "📅 Владелец Athar",
+ "👑 ZNBt holder": "👑 Держатель ZNBt",
  "Explore public creator collections and the coins they have launched.": "Коллекции авторов и монеты, которые они запустили.",
  "Browse creators": "Смотреть авторов",
  "📊 Most active": "📊 Самые активные",
@@ -164,5 +183,6 @@
   rx.push([/^(\d+) points$/, "$1 очков"], [/^\+(\d+) points$/, "+$1 очков"], [/^(\d+) points to (.+)$/, function (m) { var n = { Caravaneer: "Караванщик", Merchant: "Купец", Governor: "Наместник", "Queen of the desert": "Царица пустыни" }[m[2]] || m[2]; return "До ранга «" + n + "» — " + m[1] + " очков"; }], [/^Friends who joined with your link: (\d+)$/, "Друзей по вашей ссылке: $1"], [/^(\d+) coins?$/, function (m) { return m[1] + " " + plural(+m[1], "монета", "монеты", "монет"); }], [/^([\d.]+) GRAM raised$/, "Собрано $1 GRAM"]);
   Object.assign(exact, {"Athar passport": "Паспорт Athar"}); rx.push([/^You hold (\d+) Athar day-tokens?\.$/, "У вас токенов дней Athar: $1."]);
   Object.assign(exact, {"Credited": "Начислено", "Link wallet": "Привязать кошелёк", "Link a different wallet": "Привязать другой кошелёк", "Credited rewards are paid out to your linked wallet automatically while payouts are active (minimum 0.25 GRAM, daily limits apply). Until then your balance keeps accumulating here.":"Начисленные награды выплачиваются на привязанный кошелёк автоматически, пока выплаты активны (минимум 0.25 GRAM, действуют дневные лимиты). До этого баланс копится здесь.", "Link your wallet so rewards can be credited to you and, if you were invited, so your buys are counted for the person who invited you.": "Привяжите кошелёк, чтобы вам начислялись награды и, если вас пригласили, чтобы ваши покупки учитывались для пригласившего."}); rx.push([/^You are credited ([\d.]+)% of the platform fee on their buys for (\d+) days after they link their wallet\. A share of fees, not of their trades\.$/, "Вам начисляется $1% комиссии платформы с их покупок в течение $2 дн. после привязки кошелька. Это доля комиссии, а не их сделок."], [/^([\d.]+) GRAM$/, "$1 GRAM"], [/^Your linked wallet: (.+)$/, "Ваш привязанный кошелёк: $1"], [/^Could not link: (.+)$/, "Не удалось привязать: $1"]);
+  rx.push([/^Caravan Board place: #(\d+) \((\d+) days\)\.$/, "Место на доске каравана: #$1 ($2 дн.)."]);
   window.ZNBT_RU = { exact: exact, rx: rx, plural: plural };
 })();

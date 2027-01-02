@@ -49,3 +49,14 @@ The platform stays non-custodial; the trading bot stays out until the platform h
 
 Servers: every server builds the same code and shares one database; the new tables create themselves and no new setting is needed.
 Limits: history starts from the first read after this release plus whatever the chain returns then; a coin with more than 300 trades between two reads loses the older ones of that gap.
+
+## 2027-01-02: the projects linked (owner's order)
+Read-only links, no new contract. `src/lib/palmyraNetwork.ts` and `/api/zenobia/network` (public, CORS open) hold the shared logic.
+
+| Link | Where |
+|---|---|
+| A coin's birth date opens that day in Athar; Athar date and token pages list the coins born that day | coin page, `athar/web/components/Palmyra.tsx` |
+| One page per wallet: coins, Athar days (asked from the Athar app), Caravan Board place, Silk Road Passports | `portfolio.html` ("My Palmyra"), Athar "Mine" tab |
+| Quests checked on chain: Athar day, platform coin, Silk Road Passport (points stay a progress score, not money) | `journey.html` |
+| Badges for creators who hold Athar days or the official coin, used as a tie-break in the creator list | `creators.html` |
+| Buttons between the projects | Zenobia bot, Athar bot, Caravan Hall and Passport pages |
