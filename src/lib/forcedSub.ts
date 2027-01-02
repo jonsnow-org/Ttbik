@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { passesChannelGate } from "@/lib/tgMember";
 import { detectCrisis } from "@/lib/hub/safety";
 
-const TEMPLATES = new Set(["MARRIAGE_BOT", "NOVA_BOT", "MEDICAL_BOT", "FADAA_BOT", "FAQ_BOT", "ZNBT_PLATFORM_BOT"]);
+const TEMPLATES = new Set(["MARRIAGE_BOT", "NOVA_BOT", "MEDICAL_BOT", "FADAA_BOT", "FAQ_BOT", "ZNBT_PLATFORM_BOT", "SITE_BOT"]);
 export const needsSharedForcedSub = (template: string) => TEMPLATES.has(template) || template.startsWith("HUB_");
 
 export const FSUB_BUTTON = "📡 قناة الاشتراك الإجباري";
@@ -19,7 +19,8 @@ export const normChannel = (x: string) =>
 export const isMemberOf = (bot: TelegramBot, channel: string, tgId: string) =>
   passesChannelGate(() => bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId)));
 
-type Row = { id: string; template: string; ownerId: string | null; requiredChannel: string | null };
+/** `save` is for a bot that has no Bot row of its own (the platform bot); the others write Bot.requiredChannel. */
+type Row = { id: string; template: string; ownerId: string | null; requiredChannel: string | null; save?: (channel: string | null) => Promise<void> };
 const isOwner = (row: Row, id: string) => id === row.ownerId || (!!process.env.SUPER_ADMIN_TELEGRAM_ID && id === process.env.SUPER_ADMIN_TELEGRAM_ID);
 
 /** true = the update is fully handled here and must not reach the bot's own handler. Private chats only; payments are never held back. */
@@ -31,6 +32,7 @@ export async function handleForcedSub(bot: TelegramBot, row: Row, update: any): 
   const from = cq?.from ?? msg?.from;
   if (!chat || chat.type !== "private" || !from) return false;
   const uid = String(from.id);
+  const store = async (requiredChannel: string | null) => { if (row.save) await row.save(requiredChannel); else await prisma.bot.update({ where: { id: row.id }, data: { requiredChannel } }); };
   const say = (text: string, extra: Record<string, unknown> = {}) => bot.api.sendMessage(chat.id, text, extra).then(() => undefined).catch(() => undefined);
 
   if (isOwner(row, uid)) {
@@ -43,13 +45,13 @@ export async function handleForcedSub(bot: TelegramBot, row: Row, update: any): 
     const text = String(msg?.text || "").trim();
     if (text && String(msg?.reply_to_message?.text || "").startsWith(MARK)) {
       if (/^(إلغاء|الغاء|تخطي|skip|off)$/i.test(text)) {
-        await prisma.bot.update({ where: { id: row.id }, data: { requiredChannel: null } });
+        await store(null);
         await say("✅ تم إيقاف الاشتراك الإجباري.");
         return true;
       }
       const channel = normChannel(text);
       if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(channel)) { await say("معرّف غير صالح. أعد المحاولة من الزر، مثال: @MyChannel"); return true; }
-      await prisma.bot.update({ where: { id: row.id }, data: { requiredChannel: channel } });
+      await store(channel);
       const readable = await bot.api.getChatMember(`@${channel}`, Number(uid)).then(() => true).catch(() => false);
       await say(`✅ فُعّل الاشتراك الإجباري في @${channel}.${readable ? "" : "\n⚠️ أضف البوت مشرفاً في القناة، وإلا لن يستطيع التحقق."}`);
       return true;

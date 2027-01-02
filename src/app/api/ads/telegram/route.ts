@@ -18,6 +18,7 @@ import { TPL_STARS_PREFIX, markOrderPaid, orderById, renewedMessage, tplCodeMess
 import { ownerBotGetbotLink } from "@/lib/builderOwnerBot";
 import { reportError } from "@/lib/errorLog";
 import { STOP_BANNER_CALLBACK, TREASURY_BUTTON, WITHDRAWAL_CALLBACK, handleWithdrawalButton, isTreasurySection, stopUnprovenBanner, treasuryView } from "@/lib/treasury";
+import { siteBotForcedSub } from "@/lib/siteBotForcedSub";
 import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeyboard } from "@/lib/servicesInTelegram";
 
 const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the standby hosts automatically
@@ -57,6 +58,8 @@ async function handleUpdate(update: any) {
   const callback = update?.callback_query;
   const bot = await findSiteBot();
   if (!bot) return NextResponse.json({ ok: true });
+  // 📡 «قناة الاشتراك الإجباري» (off until the owner names a channel); payments are never held back
+  if (await siteBotForcedSub(bot.token, process.env.SUPER_ADMIN_TELEGRAM_ID || "", update).catch(() => false)) return NextResponse.json({ ok: true });
 
   const send = async (chatId: string | number, text: string) => {
     await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
