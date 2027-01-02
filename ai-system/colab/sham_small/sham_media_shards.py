@@ -101,7 +101,13 @@ def with_factory(kind: str, manifest: str | Path | None, work: str | Path, k: in
         if not every:
             return str(manifest) if manifest else None
         rng = random.Random(seed if seed is not None else int(__import__("time").time()) // 3600)
-        roots = [Path(r) for r in (fetch_dataset(n) for n in rng.sample(every, min(k, len(every)))) if r]
+        roots = []
+        for name in rng.sample(every, len(every)):          # a batch that arrives empty or not at all is passed over, not taken as «no data»
+            r = fetch_dataset(name)
+            if r and any(p.stat().st_size for p in Path(r).rglob("*.jsonl")):
+                roots.append(Path(r))
+            if len(roots) >= min(k, len(every)):
+                break
         if not roots:
             return str(manifest) if manifest else None
         tmp = Path(work) / "factory_all.jsonl"
