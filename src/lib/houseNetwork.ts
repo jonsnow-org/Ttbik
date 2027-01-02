@@ -70,6 +70,10 @@ export function networkPromos(lang: NetLang = "ar"): NetPromo[] {
   });
 }
 
+const COINS = ["palmyra", "zenobia"];
+// No coin promo inside these: crypto beside dating, medicine or confessions reads as a scam and gets a bot reported (2027-01-02).
+const NO_COINS_INSIDE = ["match", "medical", "confession"];
+
 /**
  * The promo for one slot: leaves out `self` (the surface's own project) and anything in `exclude`, and rotates by `seed` (a slot number,
  * a counter or the hour) so neighbouring slots and repeat visits show different projects. `prefer` puts chosen ids first in the rotation,
@@ -77,7 +81,13 @@ export function networkPromos(lang: NetLang = "ar"): NetPromo[] {
  */
 export function pickPromo(opts: { self?: string | string[]; exclude?: string[]; seed?: number; lang?: NetLang; prefer?: string[] } = {}): NetPromo | null {
   const skip = new Set([...(Array.isArray(opts.self) ? opts.self : opts.self ? [opts.self] : []), ...(opts.exclude || [])]);
-  const pool = networkPromos(opts.lang || "ar").filter((p) => !skip.has(p.id));
+  const self = Array.isArray(opts.self) ? opts.self : opts.self ? [opts.self] : [];
+  if (self.some((id) => NO_COINS_INSIDE.includes(id))) COINS.forEach((id) => skip.add(id));
+  // a coin link says which project sent the person (lib/netArrivals.ts)
+  const source = /^[a-z]{1,20}$/.test(self[0] || "") ? self[0] : "site";
+  const pool = networkPromos(opts.lang || "ar")
+    .filter((p) => !skip.has(p.id))
+    .map((p) => (COINS.includes(p.id) ? { ...p, url: `${p.url}?start=n_${source}` } : p));
   if (!pool.length) return null;
   const n = Math.abs(Math.floor(opts.seed ?? Math.floor(Date.now() / 3_600_000)));
   const first = opts.prefer?.length ? pool.filter((p) => opts.prefer!.includes(p.id)) : [];
