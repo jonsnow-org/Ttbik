@@ -2,7 +2,7 @@
 components (one per block and family: attention, experts, shared expert, router, norms, plus the embedding and the T-LDM parts), measures what each component's change really does on windows the
 training never saw, blends only the components that help (a tiny step of the way), confirms them on other windows, REPAIRS what hurts a guard set (arithmetic-free: language, code, tool use), merges the
 rest into the live weights as the next version of the ONE line, and rolls back exactly if the live weights turn out worse. Nothing foreign enters: the candidate is Qalam's own copy, trained on Qalam's own
-admitted data. No donor, no outside weight (qalam is from scratch). This module holds the decisions and the exact weight arithmetic; `train/selfimprove.py` runs it on a free runner.
+admitted data. A donor enters only through qalam/donor.py (owner 2027-01-02: taken apart, repaired, then these same gates); never a weight as it is. This module holds the decisions and the exact weight arithmetic; `train/selfimprove.py` runs it on a free runner.
 
 Nothing is merged without a number: scan -> select -> confirm (windows the selection never saw) -> compose once on an untouched slice -> guards (repair: drop the worst offender and re-compose, a few times)
 -> record -> merge -> live paired check -> automatic rollback. The gate is this file; the model never edits it (governance protects it)."""

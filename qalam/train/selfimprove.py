@@ -667,6 +667,37 @@ def practise_round(live, cfg, tok, domains: dict, step: int) -> None:
         say(f"own practice skipped: {type(exc).__name__}: {str(exc)[:160]}")
 
 
+DONOR_EVERY = int(os.environ.get("QALAM_DONOR_EVERY", "6"))          # one round in six takes pieces from a donor (0 = never)
+
+
+def donor_due(ledger: Path) -> bool:
+    try:
+        rounds = sum(1 for _ in open(ledger, encoding="utf-8"))
+    except OSError:
+        return False
+    return DONOR_EVERY > 0 and SIZE == "base" and rounds % DONOR_EVERY == DONOR_EVERY - 1
+
+
+def donor_copy(live: Qalam, domains: dict, tok, source=None) -> Qalam:
+    """A copy of the live model with a donor's pieces rewritten into it and repaired on Qalam's own rows (qalam/donor.py); the ordinary merge gates judge it next."""
+    from qalam import donor as donor_mod  # noqa: PLC0415
+    if source is None:
+        from donor_source import HFDonor  # noqa: PLC0415
+        source = HFDonor()
+    rng = random.Random(17)
+    rows = [r for d in ("ar", "en", "code") if d in domains for r in domains[d]["train"]["ids"].tolist()]
+    rng.shuffle(rows)
+    texts = [tok.decode([t for t in r if 0 < t < tok.vocab_size]) for r in rows[:96]]
+
+    def offsets(text):
+        e = tok.tok.encode(text)
+        return list(e.ids), list(e.offsets)
+
+    steps = int(os.environ.get("QALAM_DONOR_REPAIR_STEPS", "60"))
+    batches = [torch.tensor([rows[(k * 2 + i) % len(rows)][:256] for i in range(2)]) for k in range(steps)]
+    return donor_mod.build_candidate(live, source, texts, offsets, batches, steps=steps, log=say)
+
+
 def main() -> int:
     STATE.mkdir(parents=True, exist_ok=True)
     cfg = config()
@@ -706,14 +737,24 @@ def main() -> int:
     say(f"held-out loss before: " + " ".join(f"{d}={v:.3f}" for d, v in before.items()) + f" | tool choice {tool_acc_before:.2f}")
 
     max_steps = int(os.environ["QALAM_MAX_STEPS"]) if os.environ.get("QALAM_MAX_STEPS") else None
-    if MODE == "direct":
+    cand = None
+    if MODE == "donor" or (MODE == "direct" and donor_due(STATE / "selfimprove_ledger.jsonl")):
+        try:
+            cand = donor_copy(live, domains, tok)
+        except Exception as exc:  # noqa: BLE001 - no donor this time: the ordinary round runs
+            say(f"donor round skipped ({type(exc).__name__}: {str(exc)[:160]})")
+    if cand is None and MODE in ("direct", "donor"):
         return direct_round(live, domains, cfg, step, parent, tok, tok_sha, before, tool_acc_before, max_steps)
-    cand, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps)
-    say(f"the copy trained {n_steps} steps (last causal {last_loss:.3f}); taking it apart")
-    policy = Policy(alphas=tuple(float(x) for x in os.environ.get("QALAM_ALPHAS", "0.25,0.5,1.0").split(",")), max_components=int(os.environ.get("QALAM_MAX_COMPONENTS", "24")))
-    rnd, bl = decompose_round(live, cand.state_dict(), slices, guards, policy, candidate=f"own copy, {n_steps} steps on language, code and {len(tools.ORDER)} tools", log=say)
+    if cand is None:
+        cand, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps)
+        say(f"the copy trained {n_steps} steps (last causal {last_loss:.3f}); taking it apart")
+        alphas, what = os.environ.get("QALAM_ALPHAS", "0.25,0.5,1.0"), f"own copy, {n_steps} steps on language, code and {len(tools.ORDER)} tools"
+    else:
+        n_steps, alphas, what = 0, os.environ.get("QALAM_DONOR_ALPHAS", "0.05,0.1,0.25"), "donor pieces taken apart and repaired"
+    policy = Policy(alphas=tuple(float(x) for x in alphas.split(",")), max_components=int(os.environ.get("QALAM_MAX_COMPONENTS", "24")))
+    rnd, bl = decompose_round(live, cand.state_dict(), slices, guards, policy, candidate=what, log=say)
     say(f"round: {rnd.decision} ({rnd.reason})")
-    extra: dict = {"copy_steps": n_steps, "step_before": step, "live_before": weights_hash(live)[:16]}
+    extra: dict = {"donor": n_steps == 0, "copy_steps": n_steps, "step_before": step, "live_before": weights_hash(live)[:16]}
     merged = False
     if rnd.decision == "candidate":
         new_hash, snap = merge(live, bl, rnd)
@@ -740,7 +781,7 @@ def main() -> int:
     gen = sum(after.values()) / len(after)
     with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:           # the report's curve: the mean held-out loss over the domains, one line per round
         f.write(json.dumps({"step": step, "held_loss": round(gen, 4), "slice_steps": n_steps, "merged": merged, "t": int(time.time())}) + "\n")
-    summary = {"path": "decompose", "decision": rnd.decision, "reason": rnd.reason, "merged_components": list(rnd.spec), "repaired": rnd.repaired, "end_step": step, "start_step": step - (n_steps if merged else 0),
+    summary = {"path": "decompose", "donor": extra["donor"], "decision": rnd.decision, "reason": rnd.reason, "merged_components": list(rnd.spec), "repaired": rnd.repaired, "end_step": step, "start_step": step - (n_steps if merged else 0),
                "total_steps": 0, "held_before": sum(before.values()) / len(before), "held_after": gen, "loss_before": before, "loss_after": after, "tool_choice_before": tool_acc_before,
                "tool_choice_after": tool_acc_after, "tools": len(tools.ORDER), "seconds": round(time.time() - _T0), "t": int(time.time()), "data_mix": list(MIX_REPORT)}
     rot = {d: domains[d]["rotating_held"] for d in DOMAINS if "rotating_held" in domains[d]}
